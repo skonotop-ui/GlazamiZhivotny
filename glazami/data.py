@@ -69,7 +69,41 @@ FED_COUNTRY_TO_SYMBOL = {
 FED_USD_PER_UNIT = {"Australia", "Euro", "New Zealand", "United Kingdom"}
 
 
+# Годовые ставки ЦБ, % (долгосрочные средние приближения). Нужны для свопа:
+# на Форексе позиция платит/получает разницу ставок, и волатильная валюта
+# с высокой ставкой в шорте приносит carry, а не только движение цены.
+# Это приближение: реальный своп зависит от брокера, плеча и дня недели.
+POLICY_RATES: dict[str, float] = {
+    "USD": 3.0, "EUR": 1.5, "GBP": 2.5, "JPY": 0.1, "CHF": 0.0,
+    "AUD": 3.0, "CAD": 2.0, "NZD": 2.5, "NOK": 2.5, "SEK": 1.0, "SGD": 1.5,
+    "BRL": 9.0, "INR": 4.5, "KRW": 2.0, "MXN": 5.0, "THB": 1.5, "ZAR": 5.5,
+}
+# Надбавка брокера к свопу задаётся в RiskParams.swap_penalty (по умолчанию 0.5%
+# годовых), чтобы можно было проверить чувствительность результата к ней.
+# Типичный внутридневной размах в долях от |изменения закрытия| (по 6 парам на
+# реальных OHLC 2007–2026 медиана 2.1). Нужен, чтобы ATR по закрытиям не был
+# занижен вдвое.
+INTRADAY_RANGE_RATIO = 2.1
+
+
+def _carry_for(symbol: str) -> tuple[float, float]:
+    """(carry_long, carry_short) как годовая доля номинала.
+
+    Цена — USD за единицу базовой валюты. Длинная позиция = купить базовую
+    валюту, профинансировать в USD: получаем ставку базовой, платим ставку USD.
+    Сверх этого всегда платим спред брокера.
+    """
+    base = symbol[:3] if symbol[:3] in POLICY_RATES else None
+    quote = symbol[3:] if symbol[3:] in POLICY_RATES else None
+    if base is None or quote is None:
+        return 0.0, 0.0
+    diff = (POLICY_RATES[base] - POLICY_RATES[quote]) / 100.0
+    # чистая разница ставок; надбавку брокера движок вычитает отдельно
+    return diff, -diff
+
+
 def _fx(symbol: str, spread_bps: float, slippage_bps: float = 1.0) -> Instrument:
+    carry_long, carry_short = _carry_for(symbol)
     return Instrument(
         symbol=symbol,
         point_value=1.0,
@@ -77,6 +111,9 @@ def _fx(symbol: str, spread_bps: float, slippage_bps: float = 1.0) -> Instrument
         lot_step=1_000.0,
         spread_bps=spread_bps,
         slippage_bps=slippage_bps,
+        carry_long=carry_long,
+        carry_short=carry_short,
+        intraday_range_ratio=INTRADAY_RANGE_RATIO,
     )
 
 
@@ -144,6 +181,9 @@ class MarketData:
     close: pd.DataFrame
     instruments: dict[str, Instrument]
     name: str = "market"
+    # True, если high/low синтезированы из закрытий: тогда стоп внутри бара
+    # невозможен, и об этом должен знать отчёт.
+    close_only: bool = False
 
     @property
     def symbols(self) -> list[str]:
@@ -159,10 +199,30 @@ class MarketData:
         instruments: dict[str, Instrument],
         name: str = "market",
     ) -> "MarketData":
-        """Данные только с ценами закрытия: OHLC синтезируются равными close."""
+        """Данные только с ценами закрытия.
+
+        high/low синтезируются из закрытий, но с поправкой на типичный
+        внутридневной размах (``Instrument.intraday_range_ratio``): без неё
+        ATR занижается примерно вдвое, а размер позиции завышается.
+        Стопы при этом всё равно исполняются не внутри бара, а по цене
+        закрытия следующего — это отмечено флагом ``close_only``.
+        """
         close = _fill_active(close.astype(float).sort_index())
-        frame = close.copy()
-        return cls(open=frame, high=frame.copy(), low=frame.copy(), close=close, instruments=instruments, name=name)
+        open_ = close.copy()
+        high = close.copy()
+        low = close.copy()
+        step = close.diff().abs()
+        for column in close.columns:
+            symbol = column
+            inst = instruments.get(symbol)
+            ratio = float(getattr(inst, "intraday_range_ratio", 0.0) or 0.0)
+            if ratio <= 0:
+                continue
+            # полдиапазона вверх и вниз от закрытия: TR ≈ |dClose| * ratio
+            half = 0.5 * ratio * step[column].fillna(0.0)
+            high[column] = close[column] + half
+            low[column] = close[column] - half
+        return cls(open=open_, high=high, low=low, close=close, instruments=instruments, name=name, close_only=True)
 
     @classmethod
     def from_frames(
@@ -196,6 +256,7 @@ class MarketData:
             close=fields["close"],
             instruments=instruments,
             name=name,
+            close_only=False,
         )
 
     def iloc(self, start: int, end: int) -> "MarketData":
@@ -207,6 +268,7 @@ class MarketData:
             close=self.close.iloc[start:end],
             instruments=self.instruments,
             name=self.name,
+            close_only=self.close_only,
         )
 
     def quality_report(self) -> pd.DataFrame:

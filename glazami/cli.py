@@ -55,15 +55,37 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--signal", choices=("tsmom", "breakout"), default="breakout")
     parser.add_argument("--lookbacks", default="20,60,120,250", help="горизонты тренда, дней, через запятую")
     parser.add_argument("--atr-period", type=int, default=20)
-    parser.add_argument("--risk-atr", type=float, default=3.0, help="риск-единица в ATR (определяет размер позиции)")
+    parser.add_argument(
+        "--risk-atr",
+        type=float,
+        default=None,
+        help="вручную задать 1R в ATR; по умолчанию 1R = стоп (0 — тоже «как стоп»)",
+    )
     parser.add_argument("--stop-atr", type=float, default=8.0, help="скользящий стоп в ATR; 0 — без стопа")
     parser.add_argument("--delay", type=int, default=None, help="задержка исполнения, баров")
     parser.add_argument("--equity", type=float, default=100_000.0, help="начальный капитал")
     parser.add_argument("--risk", type=float, default=1.0, help="риск на сделку (1R), %")
-    parser.add_argument("--max-heat", type=float, default=6.0, help="суммарный риск открытых позиций, %")
+    parser.add_argument("--max-heat", type=float, default=6.0, help="суммарный риск до стопов, %")
+    parser.add_argument(
+        "--swap-penalty",
+        type=float,
+        default=0.5,
+        help="надбавка брокера к свопу, %% годовых; 0 — только разница ставок ЦБ",
+    )
+    parser.add_argument(
+        "--max-corr-heat",
+        type=float,
+        default=10.0,
+        help="риск с учётом корреляций (sqrt(w'Cw)), %; 0 — выключить",
+    )
     parser.add_argument("--max-leverage", type=float, default=5.0, help="лимит валового рычага")
     parser.add_argument("--target-vol", type=float, default=10.0, help="целевая волатильность портфеля, %; 0 — выключить")
-    parser.add_argument("--daily-loss-limit", type=float, default=5.0, help="дневной лимит потерь, %; 0 — выключить")
+    parser.add_argument(
+        "--daily-loss-limit",
+        type=float,
+        default=15.0,
+        help="дневной лимит потерь, %%; 0 — выключить (5%% на дневных данных не срабатывает)",
+    )
     parser.add_argument("--max-dd-stop", type=float, default=0.0, help="остановка при просадке, %; 0 — выключить")
 
 
@@ -93,11 +115,12 @@ def _load_data(args: argparse.Namespace) -> MarketData:
 
 def _strategy(args: argparse.Namespace) -> StrategyParams:
     lookbacks = tuple(int(x) for x in args.lookbacks.split(",") if x.strip())
+    risk_atr = None if args.risk_atr is None or args.risk_atr <= 0 else args.risk_atr
     return StrategyParams(
         signal=args.signal,
         lookbacks=lookbacks,
         atr_period=args.atr_period,
-        risk_atr=args.risk_atr,
+        risk_atr=risk_atr,
         stop_atr=None if args.stop_atr <= 0 else args.stop_atr,
     )
 
@@ -107,10 +130,12 @@ def _risk(args: argparse.Namespace, **overrides) -> RiskParams:
         initial_equity=args.equity,
         risk_per_trade=args.risk / 100.0,
         max_portfolio_heat=args.max_heat / 100.0 if args.max_heat > 0 else None,
+        max_correlated_heat=args.max_corr_heat / 100.0 if args.max_corr_heat > 0 else None,
         max_gross_leverage=args.max_leverage if args.max_leverage > 0 else None,
         target_vol=args.target_vol / 100.0 if args.target_vol > 0 else None,
         daily_loss_limit=args.daily_loss_limit / 100.0 if args.daily_loss_limit > 0 else None,
         max_drawdown_stop=args.max_dd_stop / 100.0 if args.max_dd_stop > 0 else None,
+        swap_penalty=args.swap_penalty / 100.0,
     )
     params.update(overrides)
     return RiskParams(**params)
@@ -140,9 +165,11 @@ def _auto_warmup(strategy: StrategyParams) -> int:
 
 def _title(args: argparse.Namespace, data: MarketData) -> str:
     stop = "без стопа" if args.stop_atr <= 0 else f"стоп {args.stop_atr:g}×ATR"
+    risk_unit = "1R = стоп" if args.risk_atr is None or args.risk_atr <= 0 else f"1R = {args.risk_atr:g}×ATR"
+    data_note = "закрытия (OHLC синтезирован)" if data.close_only else "OHLC"
     return (
-        f"Бэктест: {args.signal} ({args.lookbacks}), {stop}, риск {args.risk:g}%/сделку, "
-        f"цель вол. {args.target_vol:g}%  [{data.name}, {len(data.symbols)} инстр.]"
+        f"Бэктест: {args.signal} ({args.lookbacks}), {stop}, {risk_unit}, риск {args.risk:g}%/сделку, "
+        f"цель вол. {args.target_vol:g}%  [{data.name}, {len(data.symbols)} инстр., {data_note}]"
     )
 
 
@@ -207,6 +234,11 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     window, bt = _window(data, args, _auto_warmup(strategy))
     result = run_backtest(window, strategy, _risk(args), bt)
     summary = performance_summary(result)
+    if data.close_only:
+        print(
+            "ВНИМАНИЕ: данные только с ценами закрытия. ATR скорректирован на типичный\n"
+            "внутридневной размах, но стопы исполняются по закрытию, а не внутри бара."
+        )
     print(format_report(summary, _title(args, data)))
     if args.plot:
         path = plot_report(result, args.plot, _title(args, data))
@@ -393,7 +425,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("validate", help="перебор параметров, walk-forward, Монте-Карло")
     _add_common(p)
     p.add_argument("--grid-lookbacks", default="20,60,120,250;60,120,250;50,100,200", help="варианты горизонтов через ';'")
-    p.add_argument("--grid-stops", default="5,8,none", help="варианты стопа в ATR через запятую (none — без стопа)")
+    p.add_argument("--grid-stops", default="6,8,10,none", help="варианты стопа в ATR через запятую (none — без стопа)")
     p.add_argument("--grid-signals", default="tsmom,breakout")
     p.add_argument("--is-days", type=int, default=1260)
     p.add_argument("--oos-days", type=int, default=252)

@@ -47,15 +47,20 @@ def _breakout_state(close: pd.DataFrame, high: pd.DataFrame, low: pd.DataFrame, 
 def compute_signals(data: MarketData, params: StrategyParams) -> Signals:
     if not params.lookbacks or min(params.lookbacks) < 1:
         raise ValueError("lookbacks must contain positive integers")
-    if params.risk_atr <= 0:
-        raise ValueError("risk_atr must be positive")
+    if params.risk_unit_atr() <= 0:
+        raise ValueError("risk unit (stop_atr or risk_atr) must be positive")
     close = data.close
     atr_df = atr(data.high, data.low, data.close, params.atr_period)
 
     if params.signal == "tsmom":
         states = [_tsmom_state(close, n) for n in params.lookbacks]
     elif params.signal == "breakout":
-        states = [_breakout_state(close, data.high, data.low, n) for n in params.lookbacks]
+        # для данных «только закрытия» high/low синтетические: подмешивать их в
+        # сигнал нельзя, иначе пробой считается против несуществующего размаха.
+        # Сигнал — по наблюдаемым закрытиям, поправка ATR остаётся только в размере.
+        highs = close if getattr(data, "close_only", False) else data.high
+        lows = close if getattr(data, "close_only", False) else data.low
+        states = [_breakout_state(close, highs, lows, n) for n in params.lookbacks]
     else:
         raise ValueError(f"unknown signal type: {params.signal!r}")
 

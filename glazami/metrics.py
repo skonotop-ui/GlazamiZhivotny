@@ -144,6 +144,26 @@ def deflated_sharpe_ratio(
     return probabilistic_sharpe_ratio(sr, len(r), float(r.skew()), float(r.kurt() + 3.0), sr0)
 
 
+def _risk_and_carry_stats(trades: pd.DataFrame) -> dict:
+    """Фактический риск на входе и своп. Работает и на усечённой таблице сделок."""
+    out = {
+        "avg_risk_pct": float("nan"),
+        "max_risk_pct": float("nan"),
+        "worst_loss_pct": float("nan"),
+        "total_carry": float("nan"),
+    }
+    if {"risk_dollars", "entry_equity"} <= set(trades.columns) and len(trades):
+        frac = trades["risk_dollars"] / trades["entry_equity"].replace(0, np.nan)
+        out["avg_risk_pct"] = float(frac.mean())
+        out["max_risk_pct"] = float(frac.max())
+        loss = trades["r_multiple"] * frac if "r_multiple" in trades else None
+        if loss is not None:
+            out["worst_loss_pct"] = float(loss.min())
+    if "carry" in trades.columns and len(trades):
+        out["total_carry"] = float(trades["carry"].sum())
+    return out
+
+
 def trade_stats(trades: pd.DataFrame) -> dict:
     """Статистика сделок в R-кратных (R = прибыль / риск до стопа)."""
     if trades.empty:
@@ -184,6 +204,7 @@ def trade_stats(trades: pd.DataFrame) -> dict:
         "t_stat_r": t_stat(r),
         "long_share": float((trades["side"] > 0).mean()),
         "total_costs": float(trades["costs"].sum()),
+        **_risk_and_carry_stats(trades),
     }
 
 
@@ -226,6 +247,8 @@ def performance_summary(result: BacktestResult, periods: float = 252.0) -> dict:
         "max_positions": int(result.n_positions.max()),
         "avg_heat": float(result.heat.mean()),
         "max_heat": float(result.heat.max()),
+        "avg_heat_correlated": float(result.heat_correlated.mean()),
+        "max_heat_correlated": float(result.heat_correlated.max()),
         "risk_events": int(len(result.events)),
         "ruin_date": result.ruin_date,
         "stopped_date": result.stopped_date,

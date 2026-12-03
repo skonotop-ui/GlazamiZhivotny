@@ -25,7 +25,7 @@ from glazami.data import EXTENDED_SYMBOLS, MAJOR_SYMBOLS, load_sample_universe  
 from glazami.metrics import performance_summary  # noqa: E402
 
 WARMUP = 282
-STRATEGY = StrategyParams(signal="breakout", lookbacks=(20, 60, 120, 250), stop_atr=8.0)
+STRATEGY = StrategyParams(signal="breakout", lookbacks=(20, 60, 120, 250), stop_atr=10.0)
 
 VARIANTS = {
     "фикс. 1%": (RiskParams(daily_loss_limit=None), None),

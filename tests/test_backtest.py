@@ -188,7 +188,7 @@ def test_drawdown_stop_flattens_and_halts_trading():
     data = synthetic_market_data(n_days=1200, n_instruments=4, seed=6)
     result = run_backtest(
         data,
-        StrategyParams(),
+        StrategyParams(signal="tsmom", stop_atr=4.0),
         RiskParams(max_drawdown_stop=0.02, daily_loss_limit=None, target_vol=None),
     )
     events = result.events[result.events["type"] == "max_drawdown_stop"]
@@ -250,3 +250,88 @@ def test_too_few_bars_raises():
     data = synthetic_market_data(n_days=2, n_instruments=1, seed=1)
     with pytest.raises(ValueError, match="not enough bars"):
         run_backtest(data)
+
+
+def test_risk_unit_defaults_to_stop_distance():
+    """1R должен совпадать со стопом: тогда при стопе теряется ровно риск на сделку."""
+    narrow = replace(BREAKOUT, stop_atr=2.0, risk_atr=None)
+    assert narrow.risk_unit_atr() == 2.0
+    # явное значение остаётся для сравнений и старых отчётов
+    assert replace(BREAKOUT, risk_atr=3.0, stop_atr=8.0).risk_unit_atr() == 3.0
+    # без стопа риск-единица — отдельное число ATR, иначе размер не определить
+    assert replace(BREAKOUT, stop_atr=None, risk_atr=None).risk_unit_atr() == 3.0
+
+
+def test_full_stop_loses_about_one_risk_unit():
+    """1R = стоп: капитал на входе под риском ровно risk_per_trade, а стоп даёт −1R."""
+    result = run_backtest(scenario(), BREAKOUT, RiskParams(target_vol=None), BT)
+    trade = result.trades.iloc[0]
+    # размер округляется вниз до шага лота, поэтому чуть меньше 1%
+    assert trade["risk_dollars"] == pytest.approx(0.01 * trade["entry_equity"], rel=2e-3)
+    assert trade["r_multiple"] >= -1.0 - 1e-9
+
+    # при стопе 8 ATR и той же риск-доле размер позиции вчетверо меньше,
+    # но потеря при стопе по-прежнему около 1% капитала, а не 2.7%
+    wide = replace(BREAKOUT, stop_atr=8.0, risk_atr=None)
+    wide_result = run_backtest(scenario(), wide, RiskParams(target_vol=None), BT)
+    assert len(wide_result.trades) == 0  # стоп не тронут: сценарий кончается раньше
+    # деньги под риском до стопа остаются ~1% капитала, хотя стоп вчетверо шире
+    open_risk = wide_result.heat.iloc[-1] * wide_result.equity.iloc[-1]
+    assert open_risk < 0.011 * wide_result.equity.iloc[-1]
+
+
+def test_swap_is_charged_per_year_not_per_day():
+    """Надбавка брокера списывается как годовая ставка, а не дневная."""
+    instrument = Instrument(
+        symbol="SYN0", point_value=1.0, contract_size=1.0, lot_step=1.0,
+        spread_bps=0.0, slippage_bps=0.0, carry_long=0.0, carry_short=0.0,
+    )
+    data = scenario()
+    # одна и та же сцена, но инструмент платит 10% годовых за удержание
+    paying = {**data.instruments, "SYN0": replace(instrument, carry_long=-0.10, carry_short=-0.10)}
+    data_pay = MarketData.from_frames(
+        {"SYN0": pd.DataFrame({"open": data.open["SYN0"], "high": data.high["SYN0"],
+                               "low": data.low["SYN0"], "close": data.close["SYN0"]})},
+        paying,
+    )
+    risk = RiskParams(target_vol=None, daily_loss_limit=None)
+    charged = run_backtest(data_pay, replace(BREAKOUT, stop_atr=2.0), risk, BT)
+    carry = charged.trades["carry"].sum()
+    # сделка держится 1 бар: |carry| не больше номинала * 10% / 252
+    notional = charged.trades.iloc[0]["units"] * charged.trades.iloc[0]["entry_price"]
+    assert abs(carry) <= notional * 0.10 / 252 * 3
+
+
+def test_costs_include_both_commissions_and_carry():
+    """costs — это вся разница между движением цены и деньгами на счёте."""
+    costly = scenario(spread_bps=0.0, slippage_bps=0.0)
+    result = run_backtest(costly, BREAKOUT, RiskParams(target_vol=None), BT)
+    trade = result.trades.iloc[0]
+    assert trade["costs"] == pytest.approx(trade["gross_pnl"] - trade["net_pnl"], rel=1e-12)
+
+
+def test_correlated_heat_counts_common_factor():
+    """Коррелированные позиции дают больший риск, чем сумма тех же рисков порознь."""
+    idx = pd.bdate_range("2021-01-04", periods=120)
+    common = np.sin(np.arange(120) / 3.0) * 0.01          # общий фактор
+    frames, instruments = {}, {}
+    for k in range(4):
+        noise = np.random.default_rng(k).normal(0, 0.001, 120)
+        path = 100 * np.exp(np.cumsum(common + noise))
+        frames[f"SYN{k}"] = pd.DataFrame(
+            {"open": path, "high": path * 1.002, "low": path * 0.998, "close": path}, index=idx
+        )
+        instruments[f"SYN{k}"] = Instrument(
+            symbol=f"SYN{k}", point_value=1.0, contract_size=1.0, lot_step=1.0,
+            spread_bps=0.0, slippage_bps=0.0,
+        )
+    data = MarketData.from_frames(frames, instruments)
+    result = run_backtest(
+        data,
+        StrategyParams(signal="tsmom", lookbacks=(20,), stop_atr=4.0),
+        RiskParams(target_vol=None, max_portfolio_heat=None, max_correlated_heat=None, daily_loss_limit=None),
+    )
+    assert result.n_positions.max() >= 2
+    # позиции почти всегда одного знака: корреляционный риск близок к сумме
+    mask = result.n_positions >= 2
+    assert result.heat_correlated[mask].max() > 0.9 * result.heat[mask].max()

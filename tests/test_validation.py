@@ -9,7 +9,7 @@ from glazami.validation import default_grid, monte_carlo, run_grid, walk_forward
 
 def test_default_grid_size_and_uniqueness():
     grid = default_grid()
-    assert len(grid) == 2 * 3 * 3  # сигнала x набора горизонтов x ширины стопа
+    assert len(grid) == 2 * 3 * 4  # сигнала x набора горизонтов x ширины стопа
     assert len(set((p.signal, p.lookbacks, p.stop_atr) for p in grid)) == len(grid)
     assert {p.signal for p in grid} == {"tsmom", "breakout"}
 

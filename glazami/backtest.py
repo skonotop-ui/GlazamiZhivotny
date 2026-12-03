@@ -8,7 +8,8 @@
   * издержки: половина спреда + проскальзывание на каждой стороне, комиссия, керри.
 
 Контроль риска на уровне портфеля:
-  * фиксированный риск на сделку (риск-единица risk_atr * ATR);
+  * фиксированный риск на сделку: 1R = стоп (stop_atr * ATR), поэтому
+    потеря при полном стопе равна заявленному риску;
   * лимит суммарного риска открытых позиций (heat);
   * лимит валового рычага;
   * целевая волатильность портфеля (ковариация со сжатием);
@@ -38,6 +39,7 @@ TRADE_COLUMNS = [
     "entry_price",
     "exit_price",
     "gross_pnl",
+    "carry",
     "costs",
     "net_pnl",
     "risk_dollars",
@@ -94,6 +96,7 @@ class BacktestResult:
     returns: pd.Series
     gross_leverage: pd.Series
     heat: pd.Series
+    heat_correlated: pd.Series
     n_positions: pd.Series
     positions: pd.DataFrame
     trades: pd.DataFrame
@@ -165,6 +168,7 @@ def run_backtest(
     entry_equity = np.zeros(n_inst)
     risk_dollars = np.zeros(n_inst)
     entry_comm = np.zeros(n_inst)
+    carry_paid = np.zeros(n_inst)  # накопленный своп по открытой позиции (+ доход)
     last_close = np.full(n_inst, np.nan)
 
     # приказы: индекс бара исполнения -> список (direction, exit, risk, stop, conviction)
@@ -195,6 +199,7 @@ def run_backtest(
     cash_series = np.full(n_bars, np.nan)
     gross = np.zeros(n_bars)
     heat = np.zeros(n_bars)
+    heat_corr = np.zeros(n_bars)
     npos = np.zeros(n_bars, dtype=int)
     pos_hist = np.zeros((n_bars, n_inst))
     trades: list[dict] = []
@@ -216,15 +221,39 @@ def run_backtest(
     def position_risk(j: int, px: float) -> float:
         """Текущий риск позиции j в деньгах — расстояние до стопа в его сторону.
 
-        Вход ограничивается 1R (risk_atr * ATR), но если цена ушла против позиции,
-        до стопа остаётся меньше, а если в пользу — больше. Поэтому heat может
-        превышать сумму входных risk_dollars: при стопе 8 ATR позиция с 1R
-        риска на входе в худшей точке рискует стопом в 2.7R, а при движении
-        против неё сразу после входа риск ниже 1R.
+        На входе 1R = расстояние до стопа, поэтому heat равен risk_dollars.
+        Дальше расстояние до стопа меняется вместе с ценой, и heat может быть
+        и меньше, и больше входного риска: при уходе в прибыль стоп уезжает за
+        ценой, и до него становится дальше.
         """
         if units[j] > 0:
             return units[j] * max(0.0, px - stop[j]) * pv[j] if has_stop[j] else units[j] * risk_dist[j] * pv[j]
         return -units[j] * max(0.0, stop[j] - px) * pv[j] if has_stop[j] else -units[j] * risk_dist[j] * pv[j]
+
+    def correlated_risk(total_risk: float, t: int) -> float:
+        """Риск портфеля с учётом корреляций: sqrt(w' C w).
+
+        Сумма рисков до стопов (heat) считает позиции независимыми. На Форексе
+        они двигаются вместе: «семь независимых сделок» часто одна ставка на
+        доллар. Здесь риски взвешиваются корреляционной матрицей доходностей.
+        """
+        open_idx = np.flatnonzero(units != 0)
+        if len(open_idx) == 0 or total_risk <= 0:
+            return 0.0
+        risks = np.array([abs(position_risk(j, last_close[j])) for j in open_idx])
+        cov = get_cov(t)
+        sub = cov[np.ix_(open_idx, open_idx)]
+        vol = np.sqrt(np.clip(np.diag(sub), 0.0, None))
+        vol[vol <= 0] = 1e-12
+        corr = sub / np.outer(vol, vol)
+        np.fill_diagonal(corr, 1.0)
+        signs = np.sign(units[open_idx])
+        # риски одного знака складываются, противоположные — частично гасятся
+        var = 0.0
+        for a in range(len(open_idx)):
+            for b in range(len(open_idx)):
+                var += signs[a] * signs[b] * risks[a] * risks[b] * corr[a, b]
+        return float(np.sqrt(max(var, 0.0)))
 
     def close_position(i: int, t: int, price: float, reason: str) -> None:
         nonlocal cash
@@ -232,8 +261,13 @@ def run_backtest(
         qty = abs(units[i])
         fill = price - side * price * half_cost[i]
         exit_comm = qty * price * pv[i] * comm_rate[i]
+        # gross — по средним ценам без спреда и комиссий, net — то, что реально
+        # осталось на счёте. costs = всё, что съели издержки, включая обе
+        # комиссии; раньше комиссия выхода в это поле не попадала.
         gross_pnl = units[i] * (price - entry_mid[i]) * pv[i]
-        net = units[i] * (fill - entry_fill[i]) * pv[i] - entry_comm[i] - exit_comm
+        # керри тоже издержка (или доход) сделки: без него costs показывал только
+        # спред и комиссию, а своп — самая большая статья на Форексе
+        net = units[i] * (fill - entry_fill[i]) * pv[i] - entry_comm[i] - exit_comm + carry_paid[i]
         cash += net
         r_mult = net / risk_dollars[i] if risk_dollars[i] > 0 else float("nan")
         trades.append(
@@ -247,6 +281,7 @@ def run_backtest(
                 "entry_price": entry_mid[i],
                 "exit_price": price,
                 "gross_pnl": gross_pnl,
+                "carry": carry_paid[i],
                 "costs": gross_pnl - net,
                 "net_pnl": net,
                 "risk_dollars": risk_dollars[i],
@@ -258,7 +293,7 @@ def run_backtest(
         schedule.record(net, r_mult)
         units[i] = 0.0
         entry_mid[i] = entry_fill[i] = stop[i] = extreme[i] = 0.0
-        entry_equity[i] = risk_dollars[i] = entry_comm[i] = risk_dist[i] = 0.0
+        entry_equity[i] = risk_dollars[i] = entry_comm[i] = risk_dist[i] = carry_paid[i] = 0.0
         has_stop[i] = False
         entry_idx[i] = 0
 
@@ -280,10 +315,9 @@ def run_backtest(
             return False
         wanted = risk_budget / (unit_risk * pv[i])
 
-        # лимит суммарного риска открытых позиций (heat)
-        # heat считается как расстояние до стопа, поэтому и новая позиция должна
-        # резервировать столько же: иначе каждая сделка пробивает лимит в
-        # stop_atr / risk_atr раз.
+        # heat — текущий риск до стопа; новая позиция резервирует столько же,
+        # иначе каждая сделка пробивает лимит в stop_atr / risk_atr раз
+        # (актуально только при ручном risk_atr, отличном от стопа)
         heat_unit_risk = stop_distance if np.isfinite(stop_distance) else unit_risk
         if risk.max_portfolio_heat is not None:
             current_heat = 0.0
@@ -291,6 +325,38 @@ def run_backtest(
                 current_heat += position_risk(j, last_close[j])
             room = risk.max_portfolio_heat * equity_prev - current_heat
             wanted = min(wanted, max(0.0, room) / (heat_unit_risk * pv[i]))
+
+        # корреляционный лимит: та же логика, но позиции не считаются независимыми.
+        # Решаем бисекцией, потому что при отрицательных корреляциях риск растёт
+        # нелинейно и «комнаты» в долларах не существует.
+        if risk.max_correlated_heat is not None:
+            limit = risk.max_correlated_heat * equity_prev
+
+            def _corr_with(size: float) -> float:
+                idx_open = np.flatnonzero(units != 0)
+                risks = [abs(position_risk(j, last_close[j])) for j in idx_open] + [size * heat_unit_risk * pv[i]]
+                signs = list(np.sign(units[idx_open])) + [direction]
+                cov = get_cov(t)
+                ids = list(idx_open) + [i]
+                sub = cov[np.ix_(ids, ids)]
+                vol = np.sqrt(np.clip(np.diag(sub), 0.0, None))
+                vol[vol <= 0] = 1e-12
+                corr = sub / np.outer(vol, vol)
+                np.fill_diagonal(corr, 1.0)
+                r = np.asarray(risks)
+                sgn = np.asarray(signs)
+                var = float(sgn @ (np.outer(r, r) * corr) @ sgn)
+                return float(np.sqrt(max(var, 0.0)))
+
+            if _corr_with(wanted) > limit:
+                lo, hi = 0.0, wanted
+                for _ in range(30):
+                    mid = 0.5 * (lo + hi)
+                    if _corr_with(mid) > limit:
+                        hi = mid
+                    else:
+                        lo = mid
+                wanted = lo
 
         # лимит валового рычага
         if risk.max_gross_leverage is not None:
@@ -383,7 +449,13 @@ def run_backtest(
         if t > 0:
             for i in np.flatnonzero(units != 0):
                 rate = carry_long[i] if units[i] > 0 else carry_short[i]
-                cash += units[i] * last_close[i] * pv[i] * rate
+                # надбавку брокера платим только там, где вообще есть своп
+                if carry_long[i] != 0.0 or carry_short[i] != 0.0:
+                    # carry_* уже поделены на число дней в году — надбавку тоже
+                    rate -= risk.swap_penalty / bt.annualization
+                amount = units[i] * last_close[i] * pv[i] * rate
+                cash += amount
+                carry_paid[i] += amount
 
         # 4b. скользящие стопы (Chandelier) двигаются только в пользу позиции;
         #     обновляем их до оценки риска, чтобы heat отражал актуальный стоп
@@ -409,10 +481,12 @@ def run_backtest(
             open_heat += position_risk(i, px)
 
         eq = cash + unrealized
+        # скользящие стопы обновляются ниже, но heat считается по актуальным
         equity[t] = eq
         cash_series[t] = cash
         gross[t] = gross_notional / eq if eq > 0 else 0.0
         heat[t] = open_heat / eq if eq > 0 else 0.0
+        heat_corr[t] = correlated_risk(open_heat, t) / eq if eq > 0 else 0.0
         npos[t] = int(np.count_nonzero(units))
         pos_hist[t] = units
 
@@ -473,7 +547,8 @@ def run_backtest(
                 if current == 0 and open_count >= risk.max_positions:
                     continue
                 direction[i] = tg
-                unit_risk[i] = strategy.risk_atr * a
+                # 1R — это полный стоп: тогда потеря при стопе равна заявленному риску
+                unit_risk[i] = strategy.risk_unit_atr() * a
                 stop_distance[i] = float(strategy.stop_atr) * a if use_stop else np.inf
                 conv[i] = conviction[t, i]
                 if current == 0:
@@ -494,6 +569,7 @@ def run_backtest(
         returns=eq_series.pct_change(),
         gross_leverage=pd.Series(gross[first:][mask], index=out_index, name="gross_leverage"),
         heat=pd.Series(heat[first:][mask], index=out_index, name="heat"),
+        heat_correlated=pd.Series(heat_corr[first:][mask], index=out_index, name="heat_correlated"),
         n_positions=pd.Series(npos[first:][mask], index=out_index, name="n_positions"),
         positions=pd.DataFrame(pos_hist[first:][mask], index=out_index, columns=symbols),
         trades=pd.DataFrame(trades, columns=TRADE_COLUMNS),

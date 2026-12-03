@@ -23,11 +23,15 @@ from .metrics import annualized_return, annualized_vol, max_drawdown_info, sharp
 
 def default_grid(
     lookbacks: list[tuple[int, ...]] | None = None,
-    stop_atrs: tuple[float | None, ...] = (5.0, 8.0, None),
+    stop_atrs: tuple[float | None, ...] = (6.0, 8.0, 10.0, None),
     signals: tuple[str, ...] = ("tsmom", "breakout"),
-    risk_atr: float = 3.0,
+    risk_atr: float | None = None,
 ) -> list[StrategyParams]:
-    """Стандартная сетка: тип сигнала x горизонты тренда x ширина стопа."""
+    """Стандартная сетка: тип сигнала x горизонты тренда x ширина стопа.
+
+    1R по умолчанию равен стопу, поэтому «риск 1% на сделку» — это и есть
+    максимальная потеря при стопе, а не 2.7% от неё.
+    """
     if lookbacks is None:
         lookbacks = [(20, 60, 120, 250), (60, 120, 250), (50, 100, 200)]
     grid: list[StrategyParams] = []
@@ -211,35 +215,66 @@ def monte_carlo(
     seed: int = 0,
     ruin_level: float = 0.5,
 ) -> dict:
-    """Бутстрап последовательности сделок (R-кратных) при фиксированном риске.
+    """Блочный бутстрап: пересэмплируем *дни*, а не отдельные сделки.
 
-    Сделки перемешиваются с возвращением n_sims раз; капитал компаундируется
-    по правилу «риск risk_fraction на сделку». Это приближение: в реальном
-    портфеле позиции перекрываются, а размер зависит от волатильности.
+    Почему не по сделкам. Сделки кластеризуются по датам и коррелированы
+    (общий долларовый фактор, гэпы): тасовка отдельных R-кратных делает
+    убытки независимыми и систематически занижает риск серии. Поэтому
+    сначала сворачиваем сделки по дате выхода в дневной P&L портфеля,
+    затем тянем блоки дней (block_days) с возвращением.
+
+    Внутри блока порядок и совместность сделок сохраняются, значит
+    сохраняются и «плохие дни», в которые закрылось много позиций сразу.
     """
-    r = trades["r_multiple"].dropna().to_numpy(dtype=float)
-    if len(r) == 0:
-        raise ValueError("no trades to simulate")
+    frame = trades.copy()
+    if "exit_date" in frame.columns:
+        frame["exit_date"] = pd.to_datetime(frame["exit_date"])
+    else:
+        # синтетическая последовательность: каждая сделка — отдельный «день»
+        frame["exit_date"] = pd.date_range("2000-01-01", periods=len(frame), freq="D")
     if risk_fraction is None:
-        risk_fraction = float((trades["risk_dollars"] / trades["entry_equity"]).median())
+        rf = frame["risk_dollars"] / frame["entry_equity"].replace(0, np.nan)
+        risk_fraction = float(rf.dropna().median())
+
+    # дневной вклад сделок в капитал, в долях (риск-доля × R)
+    frame["frac"] = (frame["risk_dollars"] / frame["entry_equity"].replace(0, np.nan)).fillna(risk_fraction) * frame["r_multiple"]
+    daily = frame.groupby("exit_date")["frac"].sum().sort_index()
+    daily = daily[np.isfinite(daily)]
+    if len(daily) == 0:
+        raise ValueError("no trades to simulate")
+
     rng = np.random.default_rng(seed)
-    paths = rng.choice(r, size=(n_sims, len(r)), replace=True)
-    growth = np.maximum(1.0 + risk_fraction * paths, 0.0)
-    equity = np.cumprod(growth, axis=1)
-    final = equity[:, -1]
-    peaks = np.maximum.accumulate(equity, axis=1)
-    dd = (equity / peaks - 1.0).min(axis=1)
+    values = daily.to_numpy(dtype=float)
+    n = len(values)
+    # блок 21 день (месяц) или меньше, если истории мало
+    block = int(min(21, max(1, n // 5)))
+    starts = np.arange(0, max(n - block + 1, 1))
+    n_blocks = int(np.ceil(n / block))
+
+    finals = np.empty(n_sims)
+    max_dds = np.empty(n_sims)
+    for k in range(n_sims):
+        picks = rng.choice(starts, size=n_blocks, replace=True)
+        path = np.concatenate([values[p : p + block] for p in picks])[:n]
+        growth = np.maximum(1.0 + path, 0.0)
+        equity = np.cumprod(growth)
+        finals[k] = equity[-1]
+        peaks = np.maximum.accumulate(equity)
+        max_dds[k] = float((equity / peaks - 1.0).min())
+
     return {
         "n_sims": int(n_sims),
-        "n_trades": int(len(r)),
+        "n_trades": int(len(frame)),
+        "n_days": int(len(daily)),
+        "block_days": int(block),
         "risk_fraction": float(risk_fraction),
-        "final_equity_median": float(np.median(final)),
-        "final_equity_p05": float(np.percentile(final, 5)),
-        "final_equity_p95": float(np.percentile(final, 95)),
-        "final_equity_min": float(final.min()),
-        "max_drawdown_median": float(np.median(dd)),
-        "max_drawdown_p05": float(np.percentile(dd, 5)),
-        "loss_probability": float(np.mean(final < 1.0)),
-        "ruin_probability": float(np.mean(final < ruin_level)),
+        "final_equity_median": float(np.median(finals)),
+        "final_equity_p05": float(np.percentile(finals, 5)),
+        "final_equity_p95": float(np.percentile(finals, 95)),
+        "final_equity_min": float(finals.min()),
+        "max_drawdown_median": float(np.median(max_dds)),
+        "max_drawdown_p05": float(np.percentile(max_dds, 5)),
+        "loss_probability": float(np.mean(finals < 1.0)),
+        "ruin_probability": float(np.mean(finals < ruin_level)),
         "ruin_level": float(ruin_level),
     }

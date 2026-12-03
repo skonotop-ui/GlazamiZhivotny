@@ -68,12 +68,20 @@ def format_report(summary: dict, title: str = "") -> str:
         f"t-стат {_ratio(summary['t_stat_r'])}   в среднем {_ratio(summary['avg_bars'], 1)} дн."
     )
     lines.append(
+        f"Издержки:          всего {summary['total_costs']:,.0f}, из них своп {summary['total_carry']:,.0f}"
+    )
+    lines.append(
         f"Экспозиция:        в рынке {_pct(summary['time_in_market'])} дней   плечо в среднем "
         f"{_ratio(summary['avg_gross_leverage'])}× (макс. {_ratio(summary['max_gross_leverage'])}×)   "
         f"позиций {_ratio(summary['avg_positions'], 1)} (макс. {summary['max_positions']})"
     )
     lines.append(
-        f"Риск:              heat в среднем {_pct(summary['avg_heat'], 2)} (макс. {_pct(summary['max_heat'], 2)})   "
+        f"Риск:              риск на входе {_pct(summary['avg_risk_pct'], 2)} "
+        f"(макс. {_pct(summary['max_risk_pct'], 2)}), худший убыток сделки {_pct(summary['worst_loss_pct'], 2)}"
+    )
+    lines.append(
+        f"                   heat сумма {_pct(summary['avg_heat'], 1)}/{_pct(summary['max_heat'], 1)}, "
+        f"с корреляцией {_pct(summary['avg_heat_correlated'], 1)}/{_pct(summary['max_heat_correlated'], 1)}   "
         f"событий риск-контроля {summary['risk_events']}"
     )
     if summary.get("stopped_date") is not None:
@@ -85,9 +93,10 @@ def format_report(summary: dict, title: str = "") -> str:
 
 def format_monte_carlo(mc: dict) -> str:
     lines = [
-        "Монте-Карло по сделкам (бутстрап R-кратных, фиксированный риск)",
+        "Монте-Карло по дням (блочный бутстрап, кластеры сделок сохранены)",
         "-" * 66,
-        f"Симуляций: {mc['n_sims']}   сделок в каждой: {mc['n_trades']}   риск на сделку {_pct(mc['risk_fraction'], 2)}",
+        f"Симуляций: {mc['n_sims']}   сделок: {mc['n_trades']}   дней: {mc['n_days']}   "
+        f"блок {mc['block_days']} дн.   риск на сделку {_pct(mc['risk_fraction'], 2)}",
         f"Итоговый капитал:  медиана ×{_ratio(mc['final_equity_median'])}   5% ×{_ratio(mc['final_equity_p05'])}   "
         f"95% ×{_ratio(mc['final_equity_p95'])}   минимум ×{_ratio(mc['final_equity_min'])}",
         f"Макс. просадка:    медиана {_pct(mc['max_drawdown_median'], 1, sign=True)}   5-й перцентиль {_pct(mc['max_drawdown_p05'], 1, sign=True)}",
