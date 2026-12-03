@@ -1,0 +1,252 @@
+from dataclasses import replace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from glazami.backtest import FixedRisk, MartingaleRisk, run_backtest
+from glazami.config import BacktestParams, Instrument, RiskParams, StrategyParams
+from glazami.data import MarketData, synthetic_market_data
+from glazami.metrics import max_drawdown_info
+
+
+def scenario(n_instruments: int = 1, spread_bps: float = 0.0, slippage_bps: float = 0.0) -> MarketData:
+    """Детерминированный сценарий: синусоида, пробой на баре 60, стоп на баре 62.
+
+    Данные заканчиваются на баре 62, поэтому повторного входа после стопа нет.
+    """
+    n = 63
+    idx = pd.bdate_range("2021-01-04", periods=n)
+    i = np.arange(n)
+    close = 100 + np.sin(i / 3.0)
+    open_ = close.copy()
+    high = close + 0.5
+    low = close - 0.5
+    close[60], open_[60], high[60], low[60] = 103.0, 102.0, 103.5, 101.5
+    open_[61], high[61], low[61], close[61] = 103.0, 104.0, 102.5, 103.5
+    open_[62], high[62], low[62], close[62] = 103.5, 103.6, 99.0, 100.0
+    frames = {}
+    instruments = {}
+    for k in range(n_instruments):
+        symbol = f"SYN{k}"
+        frames[symbol] = pd.DataFrame({"open": open_, "high": high, "low": low, "close": close}, index=idx)
+        instruments[symbol] = Instrument(
+            symbol=symbol, point_value=1.0, contract_size=1.0, lot_step=1.0,
+            spread_bps=spread_bps, slippage_bps=slippage_bps,
+        )
+    return MarketData.from_frames(frames, instruments, name="scenario")
+
+
+BREAKOUT = StrategyParams(signal="breakout", lookbacks=(20,), risk_atr=2.0, stop_atr=2.0)
+BT = BacktestParams(warmup=40)  # торговля начинается с бара 40, сигнал на 60-м успевает сработать
+
+
+def test_single_trade_hits_stop_within_one_r():
+    data = scenario()
+    result = run_backtest(data, BREAKOUT, RiskParams(), BT)
+    trades = result.trades
+    assert len(trades) == 1
+    trade = trades.iloc[0]
+    assert trade["side"] == 1
+    assert trade["reason"] == "stop"
+    assert trade["entry_date"] == data.close.index[61]  # открытие бара после пробоя
+    assert trade["exit_date"] == data.close.index[62]  # стоп внутри следующего бара
+    assert -1.0001 <= trade["r_multiple"] < 0.0
+    assert result.equity.iloc[-1] == pytest.approx(100_000 + trade["net_pnl"], rel=1e-12)
+
+
+def test_risk_per_trade_is_respected():
+    result = run_backtest(scenario(), BREAKOUT, RiskParams(), BT, schedule=FixedRisk(0.01))
+    trade = result.trades.iloc[0]
+    assert trade["risk_dollars"] == pytest.approx(1_000.0, rel=1e-3)  # размер округлён вниз до целых единиц
+    # стоп сработал внутри бара без гэпа и издержек — убыток не превышает риск
+    assert trade["net_pnl"] >= -trade["risk_dollars"] - 1e-6
+
+
+def test_costs_reduce_pnl():
+    free = run_backtest(scenario(), BREAKOUT, RiskParams(), BT)
+    costly = run_backtest(scenario(spread_bps=10.0, slippage_bps=5.0), BREAKOUT, RiskParams(), BT)
+    assert free.trades["costs"].iloc[0] == pytest.approx(0.0, abs=1e-9)
+    assert costly.trades["costs"].iloc[0] > 0
+    assert costly.trades["net_pnl"].iloc[0] < free.trades["net_pnl"].iloc[0]
+    assert costly.equity.iloc[-1] < free.equity.iloc[-1]
+
+
+def test_heat_cap_limits_simultaneous_entries():
+    params = dict(risk_per_trade=0.005, target_vol=None)
+    capped = run_backtest(
+        scenario(n_instruments=5),
+        BREAKOUT,
+        RiskParams(max_portfolio_heat=0.01, **params),
+        BT,
+    )
+    uncapped = run_backtest(
+        scenario(n_instruments=5),
+        BREAKOUT,
+        RiskParams(max_portfolio_heat=None, **params),
+        BT,
+    )
+    # без ограничения открываются все пять; с ограничением 1% — меньше
+    assert uncapped.n_positions.max() == 5
+    assert 0 < capped.n_positions.max() < 5
+    # на входе риск ни одной сделки не превышает лимит суммарного риска
+    assert (capped.trades["risk_dollars"] <= 0.01 * capped.trades["entry_equity"] + 1e-6).all()
+
+
+def test_heat_measures_risk_to_stop_and_caps_position_size():
+    """heat — риск до стопа, а не входной 1R, поэтому лимит heat режет размер.
+
+    Стоп 8 ATR при риск-единице 2 ATR: до стопа вчетверо дальше, чем 1R,
+    значит одна позиция с риском 1% на входе занимает ~4% heat.
+    """
+    wide = replace(BREAKOUT, stop_atr=8.0)
+    uncapped = run_backtest(
+        scenario(n_instruments=3),
+        wide,
+        RiskParams(risk_per_trade=0.01, max_portfolio_heat=None, target_vol=None),
+        BT,
+    )
+    capped = run_backtest(
+        scenario(n_instruments=3),
+        wide,
+        RiskParams(risk_per_trade=0.01, max_portfolio_heat=0.04, target_vol=None),
+        BT,
+    )
+    assert uncapped.n_positions.max() == 3
+    assert uncapped.heat.max() > 0.09  # три позиции по ~4% — больше любого входного 1R
+    assert capped.n_positions.max() == 1
+    assert capped.heat.max() <= 0.04 + 1e-9  # лимит соблюдается в каждый момент
+
+
+def test_max_positions_limit():
+    result = run_backtest(
+        scenario(n_instruments=5),
+        BREAKOUT,
+        RiskParams(max_positions=1, max_portfolio_heat=None, target_vol=None),
+        BT,
+    )
+    assert len(result.trades) == 1
+    assert result.n_positions.max() == 1
+
+
+def test_leverage_cap_limits_notional():
+    capped = run_backtest(
+        scenario(),
+        BREAKOUT,
+        RiskParams(risk_per_trade=0.02, max_gross_leverage=0.5, target_vol=None),
+        BT,
+    )
+    trade = capped.trades.iloc[0]
+    notional = trade["units"] * trade["entry_price"]
+    assert notional <= 0.5 * 100_000 * (1 + 1e-9)
+    assert trade["risk_dollars"] < 0.02 * 100_000  # риск урезан лимитом плеча
+
+
+def test_vol_target_reduces_exposure():
+    data = synthetic_market_data(n_days=700, n_instruments=5, seed=5)
+    uncapped = run_backtest(data, StrategyParams(), RiskParams(target_vol=None))
+    capped = run_backtest(data, StrategyParams(), RiskParams(target_vol=0.02))
+    assert capped.gross_leverage.max() < uncapped.gross_leverage.max()
+    assert capped.gross_leverage.max() < 1.0
+
+
+def test_flat_market_produces_no_trades():
+    idx = pd.bdate_range("2020-01-01", periods=400)
+    close = pd.DataFrame({"A": np.full(400, 100.0), "B": np.full(400, 50.0)}, index=idx)
+    data = MarketData.from_close(close, {"A": Instrument("A"), "B": Instrument("B")})
+    result = run_backtest(data)
+    assert result.trades.empty
+    assert result.equity.iloc[-1] == pytest.approx(100_000.0)
+    assert (result.n_positions == 0).all()
+
+
+def test_no_lookahead_truncation_invariance():
+    data = synthetic_market_data(n_days=900, n_instruments=4, seed=9)
+    full = run_backtest(data)
+    cut = 600
+    part = run_backtest(data.iloc(0, cut))
+
+    pd.testing.assert_series_equal(full.equity.iloc[: len(part.equity)], part.equity, check_names=False)
+    pd.testing.assert_frame_equal(
+        full.positions.iloc[: len(part.positions)], part.positions, check_names=False
+    )
+    closed = full.trades[full.trades["exit_date"] < data.close.index[cut]]
+    pd.testing.assert_frame_equal(closed.reset_index(drop=True), part.trades.reset_index(drop=True))
+
+
+def test_cash_accounting_identity():
+    data = synthetic_market_data(n_days=900, n_instruments=4, seed=4)
+    result = run_backtest(data)
+    assert result.cash.iloc[-1] == pytest.approx(100_000 + result.trades["net_pnl"].sum(), rel=1e-9)
+    identity = result.trades["gross_pnl"] - result.trades["costs"] - result.trades["net_pnl"]
+    assert identity.abs().max() < 1e-6
+    assert (result.trades["costs"] >= 0).all()
+    assert (result.trades["r_multiple"].dropna() != 0).all()
+
+
+def test_drawdown_stop_flattens_and_halts_trading():
+    data = synthetic_market_data(n_days=1200, n_instruments=4, seed=6)
+    result = run_backtest(
+        data,
+        StrategyParams(),
+        RiskParams(max_drawdown_stop=0.02, daily_loss_limit=None, target_vol=None),
+    )
+    events = result.events[result.events["type"] == "max_drawdown_stop"]
+    assert len(events) == 1
+    assert result.stopped_date == events["date"].iloc[0]
+    after = result.n_positions.loc[result.stopped_date :]
+    assert after.iloc[1:].eq(0).all()  # после остановки позиций нет
+    assert result.equity.iloc[-1] > 0
+
+
+def test_daily_loss_limit_pauses_entries():
+    data = synthetic_market_data(n_days=1200, n_instruments=4, seed=6)
+    result = run_backtest(
+        data,
+        StrategyParams(),
+        RiskParams(daily_loss_limit=0.001, pause_days=5, target_vol=None),
+    )
+    events = result.events[result.events["type"] == "daily_loss_limit"]
+    assert not events.empty
+    for date in events["date"]:
+        window = result.n_positions.loc[date : date + pd.Timedelta(days=15)]
+        assert window.iloc[1:6].eq(0).all()  # следующие 5 баров — без позиций
+
+
+def test_martingale_schedule_doubles_after_losses():
+    schedule = MartingaleRisk(base_fraction=0.01, multiplier=2.0, max_fraction=0.08)
+    assert schedule.next_fraction() == 0.01
+    schedule.record(-100.0, -1.0)
+    assert schedule.next_fraction() == 0.02
+    schedule.record(-200.0, -1.0)
+    assert schedule.next_fraction() == 0.04
+    schedule.record(-400.0, -1.0)
+    assert schedule.next_fraction() == 0.08
+    schedule.record(-800.0, -1.0)
+    assert schedule.next_fraction() == 0.08  # потолок
+    schedule.record(500.0, 0.6)
+    assert schedule.next_fraction() == 0.01
+
+
+def test_martingale_takes_more_risk_than_fixed():
+    data = synthetic_market_data(n_days=1500, n_instruments=5, seed=11)
+    fixed = run_backtest(data, StrategyParams(), RiskParams())
+    aggressive = RiskParams(
+        risk_per_trade=0.01,
+        max_portfolio_heat=None,
+        target_vol=None,
+        max_gross_leverage=50.0,
+        daily_loss_limit=None,
+        max_drawdown_stop=None,
+    )
+    martingale = run_backtest(data, StrategyParams(), aggressive, schedule=MartingaleRisk(0.01, 2.0, 0.5))
+    assert martingale.gross_leverage.max() > fixed.gross_leverage.max()
+    fixed_dd = max_drawdown_info(fixed.equity)["depth"]
+    martingale_dd = max_drawdown_info(martingale.equity)["depth"]
+    assert martingale_dd <= fixed_dd  # просадка глубже (значения отрицательные)
+
+
+def test_too_few_bars_raises():
+    data = synthetic_market_data(n_days=2, n_instruments=1, seed=1)
+    with pytest.raises(ValueError, match="not enough bars"):
+        run_backtest(data)

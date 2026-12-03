@@ -1,0 +1,126 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from glazami.config import Instrument
+from glazami.data import (
+    MarketData,
+    load_fed_rates,
+    load_ohlc_csv,
+    normalize_fx_symbol,
+    synthetic_market_data,
+)
+
+
+def test_normalize_fx_symbol():
+    assert normalize_fx_symbol("EURUSD") == ("EURUSD", False)
+    assert normalize_fx_symbol("usdjpy") == ("JPYUSD", True)
+    assert normalize_fx_symbol("USD/CHF") == ("CHFUSD", True)
+    assert normalize_fx_symbol("XAUUSD") == ("XAUUSD", False)
+    assert normalize_fx_symbol("US500") == ("US500", False)
+
+
+def test_load_ohlc_csv_mt4_format(tmp_path):
+    path = tmp_path / "EURUSD.csv"
+    path.write_text(
+        "Gmt time,Open,High,Low,Close,Volume\n"
+        "10.09.2014 00:00:00.000,1.29409,1.29629,1.28838,1.29167,199871\n"
+        "11.09.2014 00:00:00.000,1.29166,1.29517,1.28970,1.29224,200440\n",
+        encoding="utf-8",
+    )
+    symbol, frame = load_ohlc_csv(path)
+    assert symbol == "EURUSD"
+    assert list(frame.columns) == ["open", "high", "low", "close"]
+    assert frame.index[0] == pd.Timestamp("2014-09-10")
+    assert frame.index[1] == pd.Timestamp("2014-09-11")
+    assert frame["close"].iloc[0] == pytest.approx(1.29167)
+
+
+def test_load_ohlc_csv_inverts_usd_base_pair(tmp_path):
+    path = tmp_path / "USDJPY.csv"
+    path.write_text(
+        "Date,Open,High,Low,Close\n"
+        "2020-01-02,108.0,109.0,107.0,108.5\n"
+        "2020-01-03,108.5,110.0,108.0,109.5\n",
+        encoding="utf-8",
+    )
+    symbol, frame = load_ohlc_csv(path)
+    assert symbol == "JPYUSD"
+    # при инверсии бывший максимум становится минимумом
+    assert frame["low"].iloc[0] == pytest.approx(1 / 109.0)
+    assert frame["high"].iloc[0] == pytest.approx(1 / 107.0)
+    assert frame["close"].iloc[1] == pytest.approx(1 / 109.5)
+
+
+def test_load_ohlc_csv_epoch_seconds(tmp_path):
+    path = tmp_path / "eurusd.csv"
+    path.write_text("timestamp,open,high,low,close\n1262304000,1.44,1.45,1.43,1.442\n", encoding="utf-8")
+    symbol, frame = load_ohlc_csv(path)
+    assert symbol == "EURUSD"
+    assert frame.index[0] == pd.Timestamp("2010-01-01")
+
+
+def test_load_ohlc_csv_missing_column(tmp_path):
+    path = tmp_path / "EURUSD.csv"
+    path.write_text("Date,Open,High,Close\n2020-01-02,1.1,1.2,1.15\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="low"):
+        load_ohlc_csv(path)
+
+
+def test_from_close_fills_only_inside_active_range():
+    idx = pd.date_range("2020-01-01", periods=6, freq="D")
+    close = pd.DataFrame({"A": [np.nan, 1.0, np.nan, 3.0, np.nan, np.nan], "B": [1.0] * 6}, index=idx)
+    data = MarketData.from_close(close, {"A": Instrument("A"), "B": Instrument("B")})
+    a = data.close["A"]
+    assert np.isnan(a.iloc[0])  # до начала торгов
+    assert a.iloc[2] == 1.0  # пропуск внутри периода заполнен
+    assert a.iloc[3] == 3.0
+    assert np.isnan(a.iloc[4]) and np.isnan(a.iloc[5])  # после окончания
+    pd.testing.assert_frame_equal(data.open, data.close)
+    pd.testing.assert_frame_equal(data.high, data.close)
+
+
+def test_load_fed_rates_inverts_and_keeps_conventions(tmp_path):
+    path = tmp_path / "fed.csv"
+    path.write_text(
+        "Date,Country,Exchange rate\n"
+        "2020-01-02,Euro,1.12\n"
+        "2020-01-02,Japan,108.0\n"
+        "2020-01-03,Euro,1.13\n"
+        "2020-01-03,Japan,109.0\n",
+        encoding="utf-8",
+    )
+    data = load_fed_rates(path, symbols=["EURUSD", "JPYUSD"])
+    assert data.symbols == ["EURUSD", "JPYUSD"]
+    assert data.close["EURUSD"].iloc[0] == pytest.approx(1.12)
+    assert data.close["JPYUSD"].iloc[1] == pytest.approx(1 / 109.0)
+    assert data.instruments["JPYUSD"].point_value == 1.0
+
+
+def test_load_fed_rates_unknown_symbol(tmp_path):
+    path = tmp_path / "fed.csv"
+    path.write_text("Date,Country,Exchange rate\n2020-01-02,Euro,1.12\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="not found"):
+        load_fed_rates(path, symbols=["XXXUSD"])
+
+
+def test_synthetic_market_data_is_well_formed():
+    data = synthetic_market_data(n_days=300, n_instruments=3, seed=1)
+    assert len(data) == 300
+    assert len(data.symbols) == 3
+    assert not data.close.isna().any().any()
+    assert (data.high >= data.close).all().all()
+    assert (data.low <= data.close).all().all()
+    assert (data.low <= data.open).all().all()
+    assert (data.high >= data.open).all().all()
+    window = data.iloc(50, 120)
+    assert len(window) == 70
+    assert window.close.index[0] == data.close.index[50]
+
+
+def test_quality_report_columns():
+    data = synthetic_market_data(n_days=200, n_instruments=2, seed=3)
+    report = data.quality_report()
+    assert list(report.index) == data.symbols
+    assert {"start", "end", "bars", "missing_pct", "max_abs_return"} <= set(report.columns)
+    assert (report["missing_pct"] == 0).all()
