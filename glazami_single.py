@@ -1,0 +1,2509 @@
+#!/usr/bin/env python3
+"""GlazamiZhivotny — один файл: тренд-фолловинг с фиксированным риском вместо мартингейла.
+
+Собран из пакета glazami/ без изменения логики: модули склеены, импорты
+подняты наверх. Проверено 72 тестами пакета и запусками команд ниже.
+
+    python glazami_single.py download
+    python glazami_single.py data
+    python glazami_single.py backtest --stop-atr 10 --plot reports/backtest.png
+    python glazami_single.py validate --jobs 2
+    python glazami_single.py compare --plot reports/compare.png
+    python glazami_single.py size --equity 10000 --risk 0.5 --stop-pips 25 --pair EURUSD
+
+Зависимости: numpy, pandas; matplotlib — только для --plot.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import re
+import shutil
+import sys
+import time
+import urllib.request
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, replace
+from pathlib import Path
+from statistics import NormalDist
+from typing import Literal, Protocol
+
+import numpy as np
+import pandas as pd
+
+# =============================================================================
+# config.py
+# =============================================================================
+
+SignalType = Literal["tsmom", "breakout"]
+
+
+@dataclass(frozen=True)
+class Instrument:
+    """Описание торгуемого инструмента.
+
+    Цена всегда трактуется как «USD за одну единицу базового актива»
+    (EURUSD, JPYUSD, XAUUSD). Тогда P&L в USD = units * dPrice * point_value,
+    и пересчёт валют не нужен.
+    """
+
+    symbol: str
+    point_value: float = 1.0  # USD за движение цены на 1.0 на одну единицу
+    contract_size: float = 100_000.0  # единиц в одном лоте (только для отображения)
+    lot_step: float = 1_000.0  # минимальный шаг размера в единицах
+    spread_bps: float = 2.0  # полный спред, bps от цены
+    slippage_bps: float = 1.0  # дополнительное проскальзывание на сторону, bps
+    commission_bps: float = 0.0  # комиссия на сторону, bps от номинала
+    carry_long: float = 0.0  # годовой керри для длинной позиции (доля номинала)
+    carry_short: float = 0.0  # годовой керри для короткой позиции
+    # Размах внутри дня относительно |дневного изменения закрытия|. Нужен только
+    # для данных «только закрытия»: там high=low=close, и без поправки ATR
+    # занижается примерно вдвое, а значит размер позиции завышается вдвое.
+    intraday_range_ratio: float = 0.0
+
+
+@dataclass(frozen=True)
+class StrategyParams:
+    """Сигнал входа и правила выхода.
+
+    signal:
+      tsmom    — знак доходности за lookbacks дней (time-series momentum);
+      breakout — пробой максимума/минимума за lookbacks дней; состояние
+                 сохраняется до противоположного пробоя.
+    Итоговый сигнал — среднее по горизонтам (ансамбль), размер позиции
+    пропорционален степени согласия (conviction).
+
+    stop_atr — ширина скользящего стопа в ATR (None — стопа нет, выход только
+               по смене сигнала). Стоп шире 1 ATR: тренд должен иметь право на
+               «дыхание», а частые выбивания съедают доходность.
+    risk_atr — вручную заданная риск-единица в ATR. По умолчанию None, и тогда
+               1R = stop_atr * ATR: потеря при полном стопе равна заявленному
+               риску на сделку. Число здесь означает «1R = N * ATR» и почти
+               всегда даёт фактический риск больше номинального — это только
+               для сравнений и старых отчётов.
+    """
+
+    signal: SignalType = "tsmom"
+    lookbacks: tuple[int, ...] = (20, 60, 120, 250)
+    atr_period: int = 20
+    risk_atr: float | None = None
+    stop_atr: float | None = 8.0
+
+    def risk_unit_atr(self) -> float:
+        """Сколько ATR составляет 1R (и, значит, полный стоп)."""
+        if self.risk_atr is not None:
+            return float(self.risk_atr)
+        return float(self.stop_atr) if self.stop_atr is not None else 3.0
+
+
+@dataclass(frozen=True)
+class RiskParams:
+    """Управление риском — то, что отличает систему от мартингейла."""
+
+    initial_equity: float = 100_000.0
+    risk_per_trade: float = 0.01  # риск-единица (1R) на сделку при полном согласии сигналов
+    max_portfolio_heat: float | None = 0.06  # суммарный риск до стопов, доля капитала
+    max_correlated_heat: float | None = 0.10  # риск с учётом корреляции (sqrt(w'Cw)); None — выключить
+    max_gross_leverage: float | None = 5.0  # валовой рычаг (номинал / капитал)
+    target_vol: float | None = 0.10  # целевая годовая волатильность; heat и плечо ограничены явно
+    max_positions: int = 20
+    daily_loss_limit: float | None = 0.15  # дневной лимит потерь -> пауза (5% не срабатывало никогда)
+    max_drawdown_stop: float | None = None  # просадка -> остановка до конца периода
+    pause_days: int = 5
+    swap_penalty: float = 0.005  # надбавка брокера к свопу, годовых долей номинала
+    min_risk_fraction: float = 0.2  # сделка меньше 20% планового риска не открывается
+
+
+@dataclass(frozen=True)
+class BacktestParams:
+    warmup: int | None = None  # None -> считается автоматически
+    execution_delay: int = 1  # через сколько баров после сигнала исполняется приказ
+    cov_lookback: int = 60  # окно оценки ковариации, дней
+    cov_shrinkage: float = 0.5  # сжатие ковариации к модели постоянной корреляции
+    annualization: float = 252.0
+
+
+# =============================================================================
+# indicators.py
+# =============================================================================
+
+def true_range(high: pd.DataFrame, low: pd.DataFrame, close: pd.DataFrame) -> pd.DataFrame:
+    prev_close = close.shift(1)
+    a = (high - low).to_numpy(dtype=float)
+    b = (high - prev_close).abs().to_numpy(dtype=float)
+    c = (low - prev_close).abs().to_numpy(dtype=float)
+    # fmax игнорирует NaN: на первом баре prev_close не определён, и TR = high - low
+    tr = np.fmax.reduce([a, b, c])
+    return pd.DataFrame(tr, index=close.index, columns=close.columns)
+
+
+def atr(high: pd.DataFrame, low: pd.DataFrame, close: pd.DataFrame, period: int = 20) -> pd.DataFrame:
+    """Average True Range по Уайлдеру.
+
+    Первые period значений усредняются простым средним, далее
+    ATR[i] = (ATR[i-1] * (period - 1) + TR[i]) / period.
+    Пропуски (NaN) не сбрасывают состояние: оно продолжается со следующего
+    доступного значения.
+    """
+    if period < 1:
+        raise ValueError("period must be >= 1")
+    tr = true_range(high, low, close)
+    values = tr.to_numpy(dtype=float)
+    n_rows, n_cols = values.shape
+    out = np.full((n_rows, n_cols), np.nan)
+    state = np.full(n_cols, np.nan)
+    seen = np.zeros(n_cols, dtype=int)
+    acc = np.zeros(n_cols)
+    for i in range(n_rows):
+        row = values[i]
+        valid = np.isfinite(row)
+        if not valid.any():
+            continue
+        starting = valid & (seen < period)
+        acc = np.where(starting, acc + np.where(valid, row, 0.0), acc)
+        seen = seen + starting
+        seeded = starting & (seen >= period)
+        state = np.where(seeded, acc / period, state)
+        running = valid & (seen >= period) & ~seeded
+        state = np.where(running, (state * (period - 1) + row) / period, state)
+        out[i] = np.where(valid, state, np.nan)
+    return pd.DataFrame(out, index=tr.index, columns=tr.columns)
+
+
+def prior_high(high: pd.DataFrame, n: int) -> pd.DataFrame:
+    """Максимум за n предыдущих баров (текущий бар не включается)."""
+    return high.rolling(n, min_periods=n).max().shift(1)
+
+
+def prior_low(low: pd.DataFrame, n: int) -> pd.DataFrame:
+    """Минимум за n предыдущих баров (текущий бар не включается)."""
+    return low.rolling(n, min_periods=n).min().shift(1)
+
+
+# =============================================================================
+# sizing.py
+# =============================================================================
+
+def round_down(value: float, step: float) -> float:
+    """Округлить вниз до шага (например, до 0,01 лота)."""
+    if step <= 0:
+        return float(value)
+    return float(np.floor(value / step + 1e-9) * step)
+
+
+def position_size(
+    equity: float,
+    risk_fraction: float,
+    stop_distance: float,
+    point_value: float = 1.0,
+    lot_step: float = 1.0,
+) -> float:
+    """Размер позиции при фиксированном риске до стопа.
+
+    Риск в деньгах = equity * risk_fraction. Размер в единицах:
+        units = risk_dollars / (stop_distance * point_value)
+    то есть при срабатывании стопа теряется ровно risk_fraction капитала.
+    """
+    if equity <= 0 or risk_fraction <= 0 or stop_distance <= 0 or point_value <= 0:
+        return 0.0
+    return round_down(equity * risk_fraction / (stop_distance * point_value), lot_step)
+
+
+def shrunk_covariance(window: np.ndarray, shrinkage: float = 0.5) -> np.ndarray:
+    """Ковариация дневных доходностей со сжатием к модели постоянной корреляции.
+
+    window: матрица (L, n) доходностей; NaN — инструмент не торговался в окне.
+    Нужна для устойчивой оценки риска портфеля на коротких окнах.
+    """
+    n = window.shape[1]
+    valid = np.isfinite(window).all(axis=0)
+    n_valid = int(valid.sum())
+    if n_valid < 2 or window.shape[0] < 5:
+        var = 0.005**2
+        cov = np.full((n, n), 0.2 * var)
+        np.fill_diagonal(cov, var)
+        return cov
+
+    x = window[:, valid]
+    sample = np.cov(x, rowvar=False, ddof=1)
+    sd = np.sqrt(np.clip(np.diag(sample), 1e-16, None))
+    corr = sample / np.outer(sd, sd)
+    rho = float(np.clip((corr.sum() - n_valid) / (n_valid * (n_valid - 1)), 0.0, 0.95))
+    target = rho * np.outer(sd, sd)
+    np.fill_diagonal(target, np.diag(sample))
+    shrunk = (1.0 - shrinkage) * sample + shrinkage * target
+
+    var_med = float(np.median(np.diag(sample)))
+    full = np.full((n, n), rho * var_med)
+    np.fill_diagonal(full, var_med)
+    idx = np.flatnonzero(valid)
+    full[np.ix_(idx, idx)] = shrunk
+    return full
+
+
+def ex_ante_vol(weights: np.ndarray, cov: np.ndarray, annualization: float = 252.0) -> float:
+    """Ожидаемая годовая волатильность портфеля.
+
+    weights — подписанные доли номинала в капитале (units * price * point_value / equity).
+    """
+    variance = float(weights @ cov @ weights)
+    return float(np.sqrt(max(variance, 0.0)) * np.sqrt(annualization))
+
+
+# =============================================================================
+# data.py
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Данные Федерального резервного банка Нью-Йорка (H.10, noon buying rates),
+# публичный набор datasets/exchange-rates (PDDL). Длинный формат: Date, Country, rate.
+# ---------------------------------------------------------------------------
+RAW_BASE = "https://raw.githubusercontent.com/{repo}/main/{path}"
+
+# Публичные наборы (ODC-PDDL): курсы ФРС и спотовые цены энергоносителей (EIA).
+SAMPLE_FILES = {
+    "fed_daily.csv": ("datasets/exchange-rates", "data/daily.csv"),
+    "brent-daily.csv": ("datasets/oil-prices", "data/brent-daily.csv"),
+    "wti-daily.csv": ("datasets/oil-prices", "data/wti-daily.csv"),
+    "natural-gas-daily.csv": ("datasets/natural-gas", "data/daily.csv"),
+}
+
+COMMODITY_FILES = {
+    "BRENT": "brent-daily.csv",
+    "WTI": "wti-daily.csv",
+    "NATGAS": "natural-gas-daily.csv",
+}
+
+FED_URL = RAW_BASE.format(repo=SAMPLE_FILES["fed_daily.csv"][0], path=SAMPLE_FILES["fed_daily.csv"][1])
+
+FED_COUNTRY_TO_SYMBOL = {
+    "Australia": "AUDUSD",
+    "Brazil": "BRLUSD",
+    "Canada": "CADUSD",
+    "China": "CNYUSD",
+    "Denmark": "DKKUSD",
+    "Euro": "EURUSD",
+    "Hong Kong": "HKDUSD",
+    "India": "INRUSD",
+    "Japan": "JPYUSD",
+    "Malaysia": "MYRUSD",
+    "Mexico": "MXNUSD",
+    "New Zealand": "NZDUSD",
+    "Norway": "NOKUSD",
+    "Singapore": "SGDUSD",
+    "South Africa": "ZARUSD",
+    "South Korea": "KRWUSD",
+    "Sweden": "SEKUSD",
+    "Switzerland": "CHFUSD",
+    "Taiwan": "TWDUSD",
+    "Thailand": "THBUSD",
+    "United Kingdom": "GBPUSD",
+    "Venezuela": "VESUSD",
+}
+
+# Эти валюты ФРС котирует как «USD за единицу валюты», остальные — как «валюта за USD».
+FED_USD_PER_UNIT = {"Australia", "Euro", "New Zealand", "United Kingdom"}
+
+
+# Годовые ставки ЦБ, % (долгосрочные средние приближения). Нужны для свопа:
+# на Форексе позиция платит/получает разницу ставок, и волатильная валюта
+# с высокой ставкой в шорте приносит carry, а не только движение цены.
+# Это приближение: реальный своп зависит от брокера, плеча и дня недели.
+POLICY_RATES: dict[str, float] = {
+    "USD": 3.0, "EUR": 1.5, "GBP": 2.5, "JPY": 0.1, "CHF": 0.0,
+    "AUD": 3.0, "CAD": 2.0, "NZD": 2.5, "NOK": 2.5, "SEK": 1.0, "SGD": 1.5,
+    "BRL": 9.0, "INR": 4.5, "KRW": 2.0, "MXN": 5.0, "THB": 1.5, "ZAR": 5.5,
+}
+# Надбавка брокера к свопу задаётся в RiskParams.swap_penalty (по умолчанию 0.5%
+# годовых), чтобы можно было проверить чувствительность результата к ней.
+# Типичный внутридневной размах в долях от |изменения закрытия| (по 6 парам на
+# реальных OHLC 2007–2026 медиана 2.1). Нужен, чтобы ATR по закрытиям не был
+# занижен вдвое.
+INTRADAY_RANGE_RATIO = 2.1
+
+
+def _carry_for(symbol: str) -> tuple[float, float]:
+    """(carry_long, carry_short) как годовая доля номинала.
+
+    Цена — USD за единицу базовой валюты. Длинная позиция = купить базовую
+    валюту, профинансировать в USD: получаем ставку базовой, платим ставку USD.
+    Сверх этого всегда платим спред брокера.
+    """
+    base = symbol[:3] if symbol[:3] in POLICY_RATES else None
+    quote = symbol[3:] if symbol[3:] in POLICY_RATES else None
+    if base is None or quote is None:
+        return 0.0, 0.0
+    diff = (POLICY_RATES[base] - POLICY_RATES[quote]) / 100.0
+    # чистая разница ставок; надбавку брокера движок вычитает отдельно
+    return diff, -diff
+
+
+def _fx(symbol: str, spread_bps: float, slippage_bps: float = 1.0) -> Instrument:
+    carry_long, carry_short = _carry_for(symbol)
+    return Instrument(
+        symbol=symbol,
+        point_value=1.0,
+        contract_size=100_000.0,
+        lot_step=1_000.0,
+        spread_bps=spread_bps,
+        slippage_bps=slippage_bps,
+        carry_long=carry_long,
+        carry_short=carry_short,
+        intraday_range_ratio=INTRADAY_RANGE_RATIO,
+    )
+
+
+# Спреды — консервативные допущения в bps от цены (не фактические котировки).
+FED_INSTRUMENTS: dict[str, Instrument] = {
+    "AUDUSD": _fx("AUDUSD", 2.5),
+    "CADUSD": _fx("CADUSD", 2.5),
+    "CHFUSD": _fx("CHFUSD", 2.5),
+    "EURUSD": _fx("EURUSD", 2.0),
+    "GBPUSD": _fx("GBPUSD", 2.0),
+    "JPYUSD": _fx("JPYUSD", 2.0),
+    "NOKUSD": _fx("NOKUSD", 4.0),
+    "NZDUSD": _fx("NZDUSD", 3.0),
+    "SEKUSD": _fx("SEKUSD", 4.0),
+    "SGDUSD": _fx("SGDUSD", 4.0),
+    # развивающиеся рынки: шире спред, данные имеют особенности (пеги, девальвации)
+    "BRLUSD": _fx("BRLUSD", 12.0, 3.0),
+    "INRUSD": _fx("INRUSD", 10.0, 3.0),
+    "KRWUSD": _fx("KRWUSD", 8.0, 2.0),
+    "MXNUSD": _fx("MXNUSD", 8.0, 2.0),
+    "THBUSD": _fx("THBUSD", 8.0, 2.0),
+    "TWDUSD": _fx("TWDUSD", 8.0, 2.0),
+    "ZARUSD": _fx("ZARUSD", 10.0, 3.0),
+}
+
+# Сырьё: цена — USD за единицу (баррель нефти, MMBtu газа). Спреды — оценка.
+COMMODITY_INSTRUMENTS: dict[str, Instrument] = {
+    "BRENT": Instrument("BRENT", contract_size=1_000.0, lot_step=1.0, spread_bps=5.0, slippage_bps=2.0),
+    "WTI": Instrument("WTI", contract_size=1_000.0, lot_step=1.0, spread_bps=5.0, slippage_bps=2.0),
+    "NATGAS": Instrument("NATGAS", contract_size=10_000.0, lot_step=1.0, spread_bps=20.0, slippage_bps=5.0),
+}
+MULTI_SYMBOLS = ["BRENT", "WTI", "NATGAS"]
+
+MAJOR_SYMBOLS = [
+    "AUDUSD",
+    "CADUSD",
+    "CHFUSD",
+    "EURUSD",
+    "GBPUSD",
+    "JPYUSD",
+    "NOKUSD",
+    "NZDUSD",
+    "SEKUSD",
+    "SGDUSD",
+]
+# Развивающиеся рынки. TWD исключён: курс управляемый, движения в пределах полосы.
+# HKD, CNY, DKK, MYR (пеги) и VES (неtradable) в наборы не входят.
+EXTENDED_SYMBOLS = ["BRLUSD", "INRUSD", "KRWUSD", "MXNUSD", "THBUSD", "ZARUSD"]
+
+
+# ---------------------------------------------------------------------------
+# Контейнер рыночных данных
+# ---------------------------------------------------------------------------
+@dataclass
+class MarketData:
+    """Выровненные матрицы OHLC: индекс — даты, столбцы — инструменты.
+
+    Вне периода, где инструмент торговался, значения NaN. Внутри периода
+    пропуски (праздники) заполняются последним известным значением.
+    """
+
+    open: pd.DataFrame
+    high: pd.DataFrame
+    low: pd.DataFrame
+    close: pd.DataFrame
+    instruments: dict[str, Instrument]
+    name: str = "market"
+    # True, если high/low синтезированы из закрытий: тогда стоп внутри бара
+    # невозможен, и об этом должен знать отчёт.
+    close_only: bool = False
+
+    @property
+    def symbols(self) -> list[str]:
+        return list(self.close.columns)
+
+    def __len__(self) -> int:
+        return len(self.close)
+
+    @classmethod
+    def from_close(
+        cls,
+        close: pd.DataFrame,
+        instruments: dict[str, Instrument],
+        name: str = "market",
+    ) -> "MarketData":
+        """Данные только с ценами закрытия.
+
+        high/low синтезируются из закрытий, но с поправкой на типичный
+        внутридневной размах (``Instrument.intraday_range_ratio``): без неё
+        ATR занижается примерно вдвое, а размер позиции завышается.
+        Стопы при этом всё равно исполняются не внутри бара, а по цене
+        закрытия следующего — это отмечено флагом ``close_only``.
+        """
+        close = _fill_active(close.astype(float).sort_index())
+        open_ = close.copy()
+        high = close.copy()
+        low = close.copy()
+        step = close.diff().abs()
+        for column in close.columns:
+            symbol = column
+            inst = instruments.get(symbol)
+            ratio = float(getattr(inst, "intraday_range_ratio", 0.0) or 0.0)
+            if ratio <= 0:
+                continue
+            # полдиапазона вверх и вниз от закрытия: TR ≈ |dClose| * ratio
+            half = 0.5 * ratio * step[column].fillna(0.0)
+            high[column] = close[column] + half
+            low[column] = close[column] - half
+        return cls(open=open_, high=high, low=low, close=close, instruments=instruments, name=name, close_only=True)
+
+    @classmethod
+    def from_frames(
+        cls,
+        frames: dict[str, pd.DataFrame],
+        instruments: dict[str, Instrument],
+        name: str = "market",
+    ) -> "MarketData":
+        """frames: symbol -> DataFrame со столбцами open, high, low, close."""
+        if not frames:
+            raise ValueError("no instrument frames supplied")
+        index = None
+        for frame in frames.values():
+            idx = pd.DatetimeIndex(frame.index)
+            index = idx if index is None else index.union(idx)
+        index = index.sort_values()
+        fields = {}
+        for field in ("open", "high", "low", "close"):
+            cols = {}
+            for symbol, frame in frames.items():
+                if field not in frame:
+                    raise ValueError(f"{symbol}: missing column {field!r}")
+                s = frame[field].astype(float)
+                s = s[~s.index.duplicated(keep="last")]
+                cols[symbol] = s.reindex(index)
+            fields[field] = _fill_active(pd.DataFrame(cols, index=index))
+        return cls(
+            open=fields["open"],
+            high=fields["high"],
+            low=fields["low"],
+            close=fields["close"],
+            instruments=instruments,
+            name=name,
+            close_only=False,
+        )
+
+    def iloc(self, start: int, end: int) -> "MarketData":
+        """Срез по позициям [start, end)."""
+        return MarketData(
+            open=self.open.iloc[start:end],
+            high=self.high.iloc[start:end],
+            low=self.low.iloc[start:end],
+            close=self.close.iloc[start:end],
+            instruments=self.instruments,
+            name=self.name,
+            close_only=self.close_only,
+        )
+
+    def quality_report(self) -> pd.DataFrame:
+        """Сводка качества данных по каждому инструменту."""
+        rows = []
+        for symbol in self.symbols:
+            s = self.close[symbol]
+            valid = s.dropna()
+            rets = valid.pct_change().dropna()
+            n = len(s)
+            active = len(valid)
+            rows.append(
+                {
+                    "symbol": symbol,
+                    "start": valid.index.min() if active else pd.NaT,
+                    "end": valid.index.max() if active else pd.NaT,
+                    "bars": active,
+                    "missing_pct": 0.0 if n == 0 else 100.0 * (1 - active / n),
+                    "max_abs_return": float(rets.abs().max()) if len(rets) else float("nan"),
+                    "worst_return": float(rets.min()) if len(rets) else float("nan"),
+                }
+            )
+        return pd.DataFrame(rows).set_index("symbol")
+
+
+def _fill_active(df: pd.DataFrame) -> pd.DataFrame:
+    """Forward-fill внутри периода активности; вне него оставить NaN."""
+    out = df.copy()
+    for col in out.columns:
+        s = out[col]
+        first = s.first_valid_index()
+        if first is None:
+            continue
+        last = s.last_valid_index()
+        filled = s.ffill()
+        filled.loc[filled.index < first] = np.nan
+        filled.loc[filled.index > last] = np.nan
+        out[col] = filled
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Загрузчики
+# ---------------------------------------------------------------------------
+def download_fed_rates(dest: str | Path, url: str = FED_URL, timeout: int = 120) -> Path:
+    """Скачать дневные курсы ФРС (H.10) в CSV."""
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(url, timeout=timeout) as response, open(dest, "wb") as handle:
+        shutil.copyfileobj(response, handle)
+    return dest
+
+
+def _fed_close_frame(path: str | Path) -> pd.DataFrame:
+    raw = pd.read_csv(path)
+    raw.columns = [str(c).strip() for c in raw.columns]
+    date_col, country_col, rate_col = raw.columns[:3]
+    raw[date_col] = pd.to_datetime(raw[date_col])
+    wide = raw.pivot(index=date_col, columns=country_col, values=rate_col).sort_index()
+
+    close: dict[str, pd.Series] = {}
+    for country, symbol in FED_COUNTRY_TO_SYMBOL.items():
+        if country not in wide.columns:
+            continue
+        s = pd.to_numeric(wide[country], errors="coerce")
+        s = s.where(s > 0)
+        close[symbol] = s if country in FED_USD_PER_UNIT else 1.0 / s
+    return pd.DataFrame(close).sort_index()
+
+
+def load_fed_rates(path: str | Path, symbols: list[str] | None = None) -> MarketData:
+    """Загрузить дневные курсы ФРС и привести к виду «USD за единицу валюты»."""
+    frame = _fed_close_frame(path)
+    if symbols is not None:
+        missing = [s for s in symbols if s not in frame.columns]
+        if missing:
+            raise ValueError(f"symbols not found in Fed data: {missing}")
+        frame = frame[symbols]
+    instruments = {symbol: FED_INSTRUMENTS.get(symbol, _fx(symbol, 5.0, 2.0)) for symbol in frame.columns}
+    return MarketData.from_close(frame, instruments, name="fed-h10")
+
+
+def download_sample_data(dest_dir: str | Path, timeout: int = 120) -> list[Path]:
+    """Скачать публичные наборы (курсы ФРС, нефть Brent/WTI, природный газ)."""
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    saved: list[Path] = []
+    for filename, (repo, path) in SAMPLE_FILES.items():
+        dest = dest_dir / filename
+        with urllib.request.urlopen(RAW_BASE.format(repo=repo, path=path), timeout=timeout) as response:
+            with open(dest, "wb") as handle:
+                shutil.copyfileobj(response, handle)
+        saved.append(dest)
+    return saved
+
+
+def load_sample_universe(directory: str | Path, symbols: list[str] | None = None) -> MarketData:
+    """Собрать вселенную из публичных наборов: валюты ФРС + энергоносители.
+
+    Ожидаются файлы из ``download_sample_data`` в одной директории. Если часть
+    файлов отсутствует, соответствующие инструменты просто не включаются.
+    """
+    directory = Path(directory)
+    frames: dict[str, pd.Series] = {}
+    fed_path = directory / "fed_daily.csv"
+    if fed_path.exists():
+        fed = _fed_close_frame(fed_path)
+        for symbol in fed.columns:
+            frames[symbol] = fed[symbol]
+    for symbol, filename in COMMODITY_FILES.items():
+        path = directory / filename
+        if not path.exists():
+            continue
+        raw = pd.read_csv(path)
+        dates = pd.to_datetime(raw.iloc[:, 0])
+        prices = pd.to_numeric(raw.iloc[:, 1], errors="coerce")
+        series = pd.Series(prices.to_numpy(), index=pd.DatetimeIndex(dates))
+        series = series[~series.index.duplicated(keep="last")].sort_index()
+        frames[symbol] = series.where(series > 0)
+
+    if not frames:
+        raise ValueError(f"no sample data files found in {directory}")
+    if symbols is not None:
+        missing = [s for s in symbols if s not in frames]
+        if missing:
+            raise ValueError(f"symbols not available in sample data: {missing}")
+        frames = {s: frames[s] for s in symbols}
+
+    instruments: dict[str, Instrument] = {}
+    for symbol in frames:
+        if symbol in COMMODITY_INSTRUMENTS:
+            instruments[symbol] = COMMODITY_INSTRUMENTS[symbol]
+        else:
+            instruments[symbol] = FED_INSTRUMENTS.get(symbol, _fx(symbol, 5.0, 2.0))
+    close = pd.DataFrame(frames).sort_index()
+    return MarketData.from_close(close, instruments, name="sample")
+
+
+_DOT_DATE = re.compile(r"^\s*\d{1,2}\.\d{1,2}\.\d{2,4}")
+
+
+def _parse_dates(values: pd.Series) -> pd.DatetimeIndex:
+    if pd.api.types.is_numeric_dtype(values):
+        # эпоха в секундах
+        return pd.to_datetime(values, unit="s")
+    text = values.astype(str)
+    dayfirst = bool(text.str.match(_DOT_DATE).mean() > 0.9)
+    return pd.to_datetime(text, dayfirst=dayfirst, format="mixed")
+
+
+def normalize_fx_symbol(symbol: str) -> tuple[str, bool]:
+    """Привести символ к виду BASEUSD. Возвращает (символ, нужно ли инвертировать).
+
+    USDJPY -> ("JPYUSD", True); EURUSD -> ("EURUSD", False); XAUUSD -> ("XAUUSD", False).
+    """
+    sym = symbol.upper().replace("/", "").replace("-", "").replace("_", "")
+    if len(sym) == 6 and sym.startswith("USD") and not sym.endswith("USD"):
+        return sym[3:] + "USD", True
+    return sym, False
+
+
+def load_ohlc_csv(
+    path: str | Path,
+    symbol: str | None = None,
+    invert: bool | None = None,
+) -> tuple[str, pd.DataFrame]:
+    """Загрузить OHLC из CSV (выгрузки MT4/MT5, cTrader и т.п.).
+
+    Распознаются столбцы time/date/datetime и open/high/low/close в любом регистре.
+    Если символ имеет вид USDxxx, цены инвертируются (если invert не задан явно).
+    """
+    path = Path(path)
+    symbol = symbol or path.stem
+    sym, auto_invert = normalize_fx_symbol(symbol)
+    invert = auto_invert if invert is None else invert
+
+    raw = pd.read_csv(path)
+    lower = {str(c).strip().lower(): c for c in raw.columns}
+    date_col = next(
+        (lower[k] for k in ("time", "date", "datetime", "gmt time", "timestamp") if k in lower),
+        raw.columns[0],
+    )
+    for field in ("open", "high", "low", "close"):
+        if field not in lower:
+            raise ValueError(f"{path.name}: column {field!r} not found")
+    dates = _parse_dates(raw[date_col])
+    frame = pd.DataFrame(
+        {field: pd.to_numeric(raw[lower[field]], errors="coerce").to_numpy() for field in ("open", "high", "low", "close")},
+        index=pd.DatetimeIndex(dates),
+    )
+    frame = frame[~frame.index.duplicated(keep="last")].sort_index()
+    frame = frame.where(frame > 0)
+    if invert:
+        frame = pd.DataFrame(
+            {
+                "open": 1.0 / frame["open"],
+                "high": 1.0 / frame["low"],
+                "low": 1.0 / frame["high"],
+                "close": 1.0 / frame["close"],
+            },
+            index=frame.index,
+        )
+    return sym, frame
+
+
+def load_ohlc_dir(
+    directory: str | Path,
+    pattern: str = "*.csv",
+    spread_bps: float = 2.5,
+    slippage_bps: float = 1.0,
+) -> MarketData:
+    """Загрузить все CSV из директории как отдельные инструменты."""
+    frames: dict[str, pd.DataFrame] = {}
+    instruments: dict[str, Instrument] = {}
+    for path in sorted(Path(directory).glob(pattern)):
+        symbol, frame = load_ohlc_csv(path)
+        if symbol in frames:
+            raise ValueError(f"duplicate symbol after normalization: {symbol} ({path.name})")
+        frames[symbol] = frame
+        instruments[symbol] = _fx(symbol, spread_bps, slippage_bps)
+    if not frames:
+        raise ValueError(f"no CSV files matching {pattern!r} in {directory}")
+    return MarketData.from_frames(frames, instruments, name=Path(directory).name)
+
+
+# ---------------------------------------------------------------------------
+# Синтетические данные для тестов и демонстрации
+# ---------------------------------------------------------------------------
+def synthetic_market_data(
+    n_days: int = 1200,
+    n_instruments: int = 5,
+    seed: int = 7,
+    daily_vol: float = 0.006,
+    trend: float = 0.0008,
+) -> MarketData:
+    """Случайные данные с режимами тренда (для тестов, не для оценки доходности)."""
+    rng = np.random.default_rng(seed)
+    dates = pd.bdate_range("2010-01-04", periods=n_days)
+    frames: dict[str, pd.DataFrame] = {}
+    for k in range(n_instruments):
+        drift = np.zeros(n_days)
+        pos = 0
+        while pos < n_days:
+            length = int(rng.integers(40, 160))
+            direction = -1.0 if rng.random() < 0.5 else 1.0
+            drift[pos : pos + length] = direction * trend * float(rng.uniform(0.5, 1.5))
+            pos += length
+        r = drift + daily_vol * rng.standard_normal(n_days)
+        close = 100.0 * np.exp(np.cumsum(r))
+        wiggle = daily_vol * 0.5 * np.abs(rng.standard_normal(n_days))
+        open_ = close * np.exp(0.3 * r)
+        high = np.maximum(open_, close) * (1.0 + wiggle)
+        low = np.minimum(open_, close) * (1.0 - wiggle)
+        frames[f"SYN{k}"] = pd.DataFrame(
+            {"open": open_, "high": high, "low": low, "close": close}, index=dates
+        )
+    instruments = {
+        symbol: Instrument(symbol=symbol, point_value=1.0, contract_size=1.0, lot_step=1.0, spread_bps=2.0, slippage_bps=0.5)
+        for symbol in frames
+    }
+    return MarketData.from_frames(frames, instruments, name="synthetic")
+
+
+# =============================================================================
+# strategy.py
+# =============================================================================
+
+@dataclass(frozen=True)
+class Signals:
+    target: pd.DataFrame  # -1 / 0 / +1
+    conviction: pd.DataFrame  # сила сигнала в [0, 1]
+    atr: pd.DataFrame  # ATR на закрытии бара
+
+
+def _tsmom_state(close: pd.DataFrame, n: int) -> pd.DataFrame:
+    """Знак доходности за n баров: +1 или -1."""
+    return np.sign(close / close.shift(n) - 1.0)
+
+
+def _breakout_state(close: pd.DataFrame, high: pd.DataFrame, low: pd.DataFrame, n: int) -> pd.DataFrame:
+    """Состояние пробоя: +1 после пробоя максимума, -1 после пробоя минимума.
+
+    Состояние сохраняется до противоположного пробоя (ffill), то есть
+    «тренд продолжается, пока не пробит обратный уровень».
+    """
+    up = prior_high(high, n)
+    dn = prior_low(low, n)
+    state = pd.DataFrame(np.nan, index=close.index, columns=close.columns)
+    state = state.mask(close > up, 1.0).mask(close < dn, -1.0)
+    return state.ffill().fillna(0.0)
+
+
+def compute_signals(data: MarketData, params: StrategyParams) -> Signals:
+    if not params.lookbacks or min(params.lookbacks) < 1:
+        raise ValueError("lookbacks must contain positive integers")
+    if params.risk_unit_atr() <= 0:
+        raise ValueError("risk unit (stop_atr or risk_atr) must be positive")
+    close = data.close
+    atr_df = atr(data.high, data.low, data.close, params.atr_period)
+
+    if params.signal == "tsmom":
+        states = [_tsmom_state(close, n) for n in params.lookbacks]
+    elif params.signal == "breakout":
+        # для данных «только закрытия» high/low синтетические: подмешивать их в
+        # сигнал нельзя, иначе пробой считается против несуществующего размаха.
+        # Сигнал — по наблюдаемым закрытиям, поправка ATR остаётся только в размере.
+        highs = close if getattr(data, "close_only", False) else data.high
+        lows = close if getattr(data, "close_only", False) else data.low
+        states = [_breakout_state(close, highs, lows, n) for n in params.lookbacks]
+    else:
+        raise ValueError(f"unknown signal type: {params.signal!r}")
+
+    score = sum(states) / float(len(states))
+    raw = np.sign(score)
+    # при нулевом счёте сохраняем предыдущее направление (гистерезис)
+    target = raw.replace(0.0, np.nan).ffill().fillna(0.0)
+    conviction = score.abs()
+
+    tradable = close.notna()
+    target = target.where(tradable, 0.0)
+    conviction = conviction.where(tradable, 0.0)
+    return Signals(target=target, conviction=conviction, atr=atr_df)
+
+
+# =============================================================================
+# backtest.py
+# =============================================================================
+
+TRADE_COLUMNS = [
+    "symbol",
+    "side",
+    "units",
+    "entry_date",
+    "exit_date",
+    "bars_held",
+    "entry_price",
+    "exit_price",
+    "gross_pnl",
+    "carry",
+    "costs",
+    "net_pnl",
+    "risk_dollars",
+    "r_multiple",
+    "entry_equity",
+    "reason",
+]
+
+
+class RiskSchedule(Protocol):
+    """Правило, задающее долю капитала под риском на следующую сделку."""
+
+    def next_fraction(self) -> float: ...
+
+    def record(self, pnl: float, r_multiple: float) -> None: ...
+
+
+@dataclass
+class FixedRisk:
+    """Фиксированный процент риска — базовый режим системы."""
+
+    fraction: float
+
+    def next_fraction(self) -> float:
+        return float(self.fraction)
+
+    def record(self, pnl: float, r_multiple: float) -> None:
+        return None
+
+
+@dataclass
+class MartingaleRisk:
+    """Мартингейл: удвоение риска после каждого убытка, сброс после прибыли.
+
+    Используется только для сравнения — в системе не применяется.
+    """
+
+    base_fraction: float
+    multiplier: float = 2.0
+    max_fraction: float = 1.0
+    losses: int = 0
+
+    def next_fraction(self) -> float:
+        return float(min(self.base_fraction * self.multiplier**self.losses, self.max_fraction))
+
+    def record(self, pnl: float, r_multiple: float) -> None:
+        self.losses = 0 if pnl > 0 else self.losses + 1
+
+
+@dataclass
+class BacktestResult:
+    equity: pd.Series
+    cash: pd.Series
+    returns: pd.Series
+    gross_leverage: pd.Series
+    heat: pd.Series
+    heat_correlated: pd.Series
+    n_positions: pd.Series
+    positions: pd.DataFrame
+    trades: pd.DataFrame
+    events: pd.DataFrame
+    ruin_date: pd.Timestamp | None
+    stopped_date: pd.Timestamp | None
+    strategy: StrategyParams
+    risk: RiskParams
+    backtest: BacktestParams
+    symbols: list[str]
+
+
+def auto_warmup(strategy: StrategyParams, bt: BacktestParams) -> int:
+    """Сколько баров нужно, чтобы сигналы и ковариация были определены."""
+    return max(max(strategy.lookbacks), strategy.atr_period, bt.cov_lookback) + 2
+
+
+def run_backtest(
+    data: MarketData,
+    strategy: StrategyParams | None = None,
+    risk: RiskParams | None = None,
+    bt: BacktestParams | None = None,
+    schedule: RiskSchedule | None = None,
+) -> BacktestResult:
+    strategy = strategy or StrategyParams()
+    risk = risk or RiskParams()
+    bt = bt or BacktestParams()
+    if schedule is None:
+        schedule = FixedRisk(risk.risk_per_trade)
+
+    signals = compute_signals(data, strategy)
+    index = data.close.index
+    symbols = list(data.close.columns)
+    n_bars, n_inst = len(index), len(symbols)
+    if n_bars < 3:
+        raise ValueError("not enough bars to run a backtest")
+
+    o = data.open.to_numpy(dtype=float)
+    h = data.high.to_numpy(dtype=float)
+    l = data.low.to_numpy(dtype=float)
+    c = data.close.to_numpy(dtype=float)
+    target = signals.target.to_numpy(dtype=float)
+    conviction = signals.conviction.to_numpy(dtype=float)
+    atr_arr = signals.atr.to_numpy(dtype=float)
+    use_stop = strategy.stop_atr is not None
+
+    specs = [data.instruments[s] for s in symbols]
+    pv = np.array([s.point_value for s in specs], dtype=float)
+    lot_step = np.array([s.lot_step for s in specs], dtype=float)
+    half_cost = np.array([(s.spread_bps / 2.0 + s.slippage_bps) * 1e-4 for s in specs])
+    comm_rate = np.array([s.commission_bps * 1e-4 for s in specs])
+    carry_long = np.array([s.carry_long for s in specs]) / bt.annualization
+    carry_short = np.array([s.carry_short for s in specs]) / bt.annualization
+
+    warmup = bt.warmup if bt.warmup is not None else auto_warmup(strategy, bt)
+    start = max(min(warmup, n_bars - 1), 1)
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rets = c[1:] / c[:-1] - 1.0
+
+    # --- состояние портфеля -------------------------------------------------
+    units = np.zeros(n_inst)
+    entry_mid = np.zeros(n_inst)
+    entry_fill = np.zeros(n_inst)
+    stop = np.zeros(n_inst)
+    has_stop = np.zeros(n_inst, dtype=bool)
+    risk_dist = np.zeros(n_inst)
+    extreme = np.zeros(n_inst)
+    entry_idx = np.zeros(n_inst, dtype=int)
+    entry_equity = np.zeros(n_inst)
+    risk_dollars = np.zeros(n_inst)
+    entry_comm = np.zeros(n_inst)
+    carry_paid = np.zeros(n_inst)  # накопленный своп по открытой позиции (+ доход)
+    last_close = np.full(n_inst, np.nan)
+
+    # приказы: индекс бара исполнения -> список (direction, exit, risk, stop, conviction)
+    orders: dict[int, list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]]] = {}
+
+    def place_order(
+        exec_bar: int,
+        direction: np.ndarray,
+        force_exit: np.ndarray,
+        unit_risk: np.ndarray,
+        stop_distance: np.ndarray,
+        conv: np.ndarray,
+    ) -> None:
+        orders.setdefault(exec_bar, []).append(
+            (direction.copy(), force_exit.copy(), unit_risk.copy(), stop_distance.copy(), conv.copy())
+        )
+
+    cash = float(risk.initial_equity)
+    equity_prev = cash
+    peak = cash
+    pause_until = 0
+    ruined = False
+    stopped = False
+    ruin_date: pd.Timestamp | None = None
+    stopped_date: pd.Timestamp | None = None
+
+    equity = np.full(n_bars, np.nan)
+    cash_series = np.full(n_bars, np.nan)
+    gross = np.zeros(n_bars)
+    heat = np.zeros(n_bars)
+    heat_corr = np.zeros(n_bars)
+    npos = np.zeros(n_bars, dtype=int)
+    pos_hist = np.zeros((n_bars, n_inst))
+    trades: list[dict] = []
+    events: list[dict] = []
+
+    cov_cache_t = -1
+    cov_cache: np.ndarray | None = None
+
+    def get_cov(t: int) -> np.ndarray:
+        nonlocal cov_cache_t, cov_cache
+        if cov_cache_t != t:
+            lo = max(0, t - 1 - bt.cov_lookback)
+            hi = max(0, t - 1)
+            cov_cache = shrunk_covariance(rets[lo:hi], bt.cov_shrinkage)
+            cov_cache_t = t
+        assert cov_cache is not None
+        return cov_cache
+
+    def position_risk(j: int, px: float) -> float:
+        """Текущий риск позиции j в деньгах — расстояние до стопа в его сторону.
+
+        На входе 1R = расстояние до стопа, поэтому heat равен risk_dollars.
+        Дальше расстояние до стопа меняется вместе с ценой, и heat может быть
+        и меньше, и больше входного риска: при уходе в прибыль стоп уезжает за
+        ценой, и до него становится дальше.
+        """
+        if units[j] > 0:
+            return units[j] * max(0.0, px - stop[j]) * pv[j] if has_stop[j] else units[j] * risk_dist[j] * pv[j]
+        return -units[j] * max(0.0, stop[j] - px) * pv[j] if has_stop[j] else -units[j] * risk_dist[j] * pv[j]
+
+    def correlated_risk(total_risk: float, t: int) -> float:
+        """Риск портфеля с учётом корреляций: sqrt(w' C w).
+
+        Сумма рисков до стопов (heat) считает позиции независимыми. На Форексе
+        они двигаются вместе: «семь независимых сделок» часто одна ставка на
+        доллар. Здесь риски взвешиваются корреляционной матрицей доходностей.
+        """
+        open_idx = np.flatnonzero(units != 0)
+        if len(open_idx) == 0 or total_risk <= 0:
+            return 0.0
+        risks = np.array([abs(position_risk(j, last_close[j])) for j in open_idx])
+        cov = get_cov(t)
+        sub = cov[np.ix_(open_idx, open_idx)]
+        vol = np.sqrt(np.clip(np.diag(sub), 0.0, None))
+        vol[vol <= 0] = 1e-12
+        corr = sub / np.outer(vol, vol)
+        np.fill_diagonal(corr, 1.0)
+        signs = np.sign(units[open_idx])
+        # риски одного знака складываются, противоположные — частично гасятся
+        var = 0.0
+        for a in range(len(open_idx)):
+            for b in range(len(open_idx)):
+                var += signs[a] * signs[b] * risks[a] * risks[b] * corr[a, b]
+        return float(np.sqrt(max(var, 0.0)))
+
+    def close_position(i: int, t: int, price: float, reason: str) -> None:
+        nonlocal cash
+        side = 1.0 if units[i] > 0 else -1.0
+        qty = abs(units[i])
+        fill = price - side * price * half_cost[i]
+        exit_comm = qty * price * pv[i] * comm_rate[i]
+        # gross — по средним ценам без спреда и комиссий, net — то, что реально
+        # осталось на счёте. costs = всё, что съели издержки, включая обе
+        # комиссии; раньше комиссия выхода в это поле не попадала.
+        gross_pnl = units[i] * (price - entry_mid[i]) * pv[i]
+        # керри тоже издержка (или доход) сделки: без него costs показывал только
+        # спред и комиссию, а своп — самая большая статья на Форексе
+        net = units[i] * (fill - entry_fill[i]) * pv[i] - entry_comm[i] - exit_comm + carry_paid[i]
+        cash += net
+        r_mult = net / risk_dollars[i] if risk_dollars[i] > 0 else float("nan")
+        trades.append(
+            {
+                "symbol": symbols[i],
+                "side": int(side),
+                "units": qty,
+                "entry_date": index[entry_idx[i]],
+                "exit_date": index[t],
+                "bars_held": t - int(entry_idx[i]),
+                "entry_price": entry_mid[i],
+                "exit_price": price,
+                "gross_pnl": gross_pnl,
+                "carry": carry_paid[i],
+                "costs": gross_pnl - net,
+                "net_pnl": net,
+                "risk_dollars": risk_dollars[i],
+                "r_multiple": r_mult,
+                "entry_equity": entry_equity[i],
+                "reason": reason,
+            }
+        )
+        schedule.record(net, r_mult)
+        units[i] = 0.0
+        entry_mid[i] = entry_fill[i] = stop[i] = extreme[i] = 0.0
+        entry_equity[i] = risk_dollars[i] = entry_comm[i] = risk_dist[i] = carry_paid[i] = 0.0
+        has_stop[i] = False
+        entry_idx[i] = 0
+
+    def open_position(
+        i: int,
+        t: int,
+        price: float,
+        direction: float,
+        unit_risk: float,
+        stop_distance: float,
+        conv: float,
+    ) -> bool:
+        nonlocal cash
+        if not np.isfinite(unit_risk) or unit_risk <= 0 or equity_prev <= 0:
+            return False
+        frac = schedule.next_fraction() * (conv if np.isfinite(conv) else 0.0)
+        risk_budget = equity_prev * frac
+        if risk_budget <= 0:
+            return False
+        wanted = risk_budget / (unit_risk * pv[i])
+
+        # heat — текущий риск до стопа; новая позиция резервирует столько же,
+        # иначе каждая сделка пробивает лимит в stop_atr / risk_atr раз
+        # (актуально только при ручном risk_atr, отличном от стопа)
+        heat_unit_risk = stop_distance if np.isfinite(stop_distance) else unit_risk
+        if risk.max_portfolio_heat is not None:
+            current_heat = 0.0
+            for j in np.flatnonzero(units != 0):
+                current_heat += position_risk(j, last_close[j])
+            room = risk.max_portfolio_heat * equity_prev - current_heat
+            wanted = min(wanted, max(0.0, room) / (heat_unit_risk * pv[i]))
+
+        # корреляционный лимит: та же логика, но позиции не считаются независимыми.
+        # Решаем бисекцией, потому что при отрицательных корреляциях риск растёт
+        # нелинейно и «комнаты» в долларах не существует.
+        if risk.max_correlated_heat is not None:
+            limit = risk.max_correlated_heat * equity_prev
+
+            def _corr_with(size: float) -> float:
+                idx_open = np.flatnonzero(units != 0)
+                risks = [abs(position_risk(j, last_close[j])) for j in idx_open] + [size * heat_unit_risk * pv[i]]
+                signs = list(np.sign(units[idx_open])) + [direction]
+                cov = get_cov(t)
+                ids = list(idx_open) + [i]
+                sub = cov[np.ix_(ids, ids)]
+                vol = np.sqrt(np.clip(np.diag(sub), 0.0, None))
+                vol[vol <= 0] = 1e-12
+                corr = sub / np.outer(vol, vol)
+                np.fill_diagonal(corr, 1.0)
+                r = np.asarray(risks)
+                sgn = np.asarray(signs)
+                var = float(sgn @ (np.outer(r, r) * corr) @ sgn)
+                return float(np.sqrt(max(var, 0.0)))
+
+            if _corr_with(wanted) > limit:
+                lo, hi = 0.0, wanted
+                for _ in range(30):
+                    mid = 0.5 * (lo + hi)
+                    if _corr_with(mid) > limit:
+                        hi = mid
+                    else:
+                        lo = mid
+                wanted = lo
+
+        # лимит валового рычага
+        if risk.max_gross_leverage is not None:
+            current_gross = float(np.nansum(np.abs(units) * last_close * pv))
+            room = risk.max_gross_leverage * equity_prev - current_gross
+            wanted = min(wanted, max(0.0, room) / (price * pv[i]))
+
+        # целевая волатильность портфеля
+        if risk.target_vol is not None:
+            cov = get_cov(t)
+            base_w = np.nan_to_num(units * last_close * pv) / equity_prev
+            unit_w = direction * price * pv[i] / equity_prev
+
+            def vol_with(size: float) -> float:
+                w = base_w.copy()
+                w[i] = unit_w * size
+                return ex_ante_vol(w, cov, bt.annualization)
+
+            if vol_with(wanted) > risk.target_vol:
+                lo, hi = 0.0, wanted
+                for _ in range(24):
+                    mid = 0.5 * (lo + hi)
+                    if vol_with(mid) > risk.target_vol:
+                        hi = mid
+                    else:
+                        lo = mid
+                wanted = lo
+
+        if wanted * unit_risk * pv[i] < risk.min_risk_fraction * risk_budget:
+            return False
+        qty = round_down(wanted, lot_step[i])
+        if qty <= 0:
+            return False
+
+        fill = price + direction * price * half_cost[i]
+        comm = qty * price * pv[i] * comm_rate[i]
+        cash -= comm
+        units[i] = direction * qty
+        entry_mid[i] = price
+        entry_fill[i] = fill
+        has_stop[i] = bool(np.isfinite(stop_distance))
+        stop[i] = fill - direction * stop_distance
+        risk_dist[i] = unit_risk
+        extreme[i] = fill
+        entry_idx[i] = t
+        entry_equity[i] = equity_prev
+        risk_dollars[i] = qty * unit_risk * pv[i]
+        entry_comm[i] = comm
+        return True
+
+    # --- основной цикл ------------------------------------------------------
+    for t in range(n_bars):
+        # 1. исполнение приказов, поданных на предыдущих закрытиях
+        if t > 0:
+            blocked = t < pause_until or stopped
+            for direction, force_exit, unit_risk, stop_distance, conv in orders.pop(t, []):
+                for i in np.flatnonzero((direction != 0) | force_exit):
+                    if not (np.isfinite(o[t, i]) and np.isfinite(c[t, i])):
+                        continue
+                    if units[i] != 0 and (force_exit[i] or np.sign(units[i]) != direction[i]):
+                        close_position(i, t, o[t, i], "exit" if force_exit[i] else "reverse")
+                    if direction[i] != 0 and not force_exit[i] and units[i] == 0 and not blocked:
+                        open_position(i, t, o[t, i], direction[i], unit_risk[i], stop_distance[i], conv[i])
+
+        # 2. стопы внутри бара
+        for i in np.flatnonzero(units != 0):
+            if not has_stop[i]:
+                continue
+            if not (np.isfinite(l[t, i]) and np.isfinite(h[t, i]) and np.isfinite(o[t, i])):
+                continue
+            if units[i] > 0:
+                if o[t, i] <= stop[i]:
+                    close_position(i, t, o[t, i], "stop_gap")
+                elif l[t, i] <= stop[i]:
+                    close_position(i, t, stop[i], "stop")
+            else:
+                if o[t, i] >= stop[i]:
+                    close_position(i, t, o[t, i], "stop_gap")
+                elif h[t, i] >= stop[i]:
+                    close_position(i, t, stop[i], "stop")
+
+        # 3. данные инструмента закончились — закрываем по последней цене
+        for i in np.flatnonzero(units != 0):
+            if not np.isfinite(c[t, i]) and np.isfinite(last_close[i]):
+                close_position(i, t, last_close[i], "data_end")
+
+        # 4. керри и оценка по закрытию
+        finite = np.isfinite(c[t])
+        last_close[finite] = c[t][finite]
+        if t > 0:
+            for i in np.flatnonzero(units != 0):
+                rate = carry_long[i] if units[i] > 0 else carry_short[i]
+                # надбавку брокера платим только там, где вообще есть своп
+                if carry_long[i] != 0.0 or carry_short[i] != 0.0:
+                    # carry_* уже поделены на число дней в году — надбавку тоже
+                    rate -= risk.swap_penalty / bt.annualization
+                amount = units[i] * last_close[i] * pv[i] * rate
+                cash += amount
+                carry_paid[i] += amount
+
+        # 4b. скользящие стопы (Chandelier) двигаются только в пользу позиции;
+        #     обновляем их до оценки риска, чтобы heat отражал актуальный стоп
+        if use_stop:
+            for i in np.flatnonzero(units != 0):
+                a = atr_arr[t, i]
+                if not (has_stop[i] and np.isfinite(a)):
+                    continue
+                if units[i] > 0:
+                    extreme[i] = max(extreme[i], h[t, i])
+                    stop[i] = max(stop[i], extreme[i] - float(strategy.stop_atr) * a)
+                else:
+                    extreme[i] = min(extreme[i], l[t, i])
+                    stop[i] = min(stop[i], extreme[i] + float(strategy.stop_atr) * a)
+
+        unrealized = 0.0
+        gross_notional = 0.0
+        open_heat = 0.0
+        for i in np.flatnonzero(units != 0):
+            px = last_close[i]
+            unrealized += units[i] * (px - entry_fill[i]) * pv[i]
+            gross_notional += abs(units[i]) * px * pv[i]
+            open_heat += position_risk(i, px)
+
+        eq = cash + unrealized
+        # скользящие стопы обновляются ниже, но heat считается по актуальным
+        equity[t] = eq
+        cash_series[t] = cash
+        gross[t] = gross_notional / eq if eq > 0 else 0.0
+        heat[t] = open_heat / eq if eq > 0 else 0.0
+        heat_corr[t] = correlated_risk(open_heat, t) / eq if eq > 0 else 0.0
+        npos[t] = int(np.count_nonzero(units))
+        pos_hist[t] = units
+
+        if eq > peak:
+            peak = eq
+
+        if eq <= 0:
+            ruined = True
+            ruin_date = index[t]
+            events.append({"date": index[t], "type": "ruin", "equity": eq, "drawdown": 1.0})
+            break
+
+
+        # 6. контроль риска: дневной лимит (пауза) и остановка по просадке
+        if t >= start:
+            dd = 1.0 - eq / peak
+            if (
+                risk.daily_loss_limit is not None
+                and t > 0
+                and npos[t] > 0
+                and eq < equity_prev * (1.0 - risk.daily_loss_limit)
+            ):
+                pause_until = max(pause_until, t + 1 + risk.pause_days)
+                place_order(t + 1, np.zeros(n_inst), units != 0, np.zeros(n_inst), np.zeros(n_inst), np.zeros(n_inst))
+                events.append({"date": index[t], "type": "daily_loss_limit", "equity": eq, "drawdown": dd})
+            if risk.max_drawdown_stop is not None and not stopped and dd > risk.max_drawdown_stop:
+                stopped = True
+                stopped_date = index[t]
+                orders.clear()  # снимаем ещё не исполненные приказы
+                place_order(t + 1, np.zeros(n_inst), units != 0, np.zeros(n_inst), np.zeros(n_inst), np.zeros(n_inst))
+                events.append({"date": index[t], "type": "max_drawdown_stop", "equity": eq, "drawdown": dd})
+
+        # 7. сигналы на закрытии t -> исполнение на открытии t + execution_delay
+        delay = max(int(bt.execution_delay), 1)
+        if t >= start - delay and t + delay < n_bars and not ruined and not stopped:
+            paused = (t + 1) < pause_until
+            open_count = int(np.count_nonzero(units))
+            direction = np.zeros(n_inst)
+            unit_risk = np.full(n_inst, np.nan)
+            stop_distance = np.full(n_inst, np.nan)
+            conv = np.zeros(n_inst)
+            for i in range(n_inst):
+                tg = target[t, i]
+                if not (np.isfinite(tg) and tg != 0 and np.isfinite(c[t, i])):
+                    continue
+                current = units[i]
+                a = atr_arr[t, i]
+                if not (np.isfinite(a) and a > 0):
+                    continue
+                opposite = current != 0 and np.sign(tg) != np.sign(current)
+                if current != 0 and not opposite:
+                    continue  # позиция уже в нужную сторону
+                if paused:
+                    if opposite:
+                        # во время паузы только закрываем, и сразу
+                        place_order(t + 1, np.zeros(n_inst), np.arange(n_inst) == i, np.zeros(n_inst), np.zeros(n_inst), np.zeros(n_inst))
+                    continue
+                if current == 0 and open_count >= risk.max_positions:
+                    continue
+                direction[i] = tg
+                # 1R — это полный стоп: тогда потеря при стопе равна заявленному риску
+                unit_risk[i] = strategy.risk_unit_atr() * a
+                stop_distance[i] = float(strategy.stop_atr) * a if use_stop else np.inf
+                conv[i] = conviction[t, i]
+                if current == 0:
+                    open_count += 1
+            if np.any(direction != 0):
+                place_order(t + delay, direction, np.zeros(n_inst, dtype=bool), unit_risk, stop_distance, conv)
+
+        equity_prev = eq
+
+    # --- результат ----------------------------------------------------------
+    first = start - 1
+    mask = np.isfinite(equity[first:])
+    out_index = index[first:][mask]
+    eq_series = pd.Series(equity[first:][mask], index=out_index, name="equity")
+    return BacktestResult(
+        equity=eq_series,
+        cash=pd.Series(cash_series[first:][mask], index=out_index, name="cash"),
+        returns=eq_series.pct_change(),
+        gross_leverage=pd.Series(gross[first:][mask], index=out_index, name="gross_leverage"),
+        heat=pd.Series(heat[first:][mask], index=out_index, name="heat"),
+        heat_correlated=pd.Series(heat_corr[first:][mask], index=out_index, name="heat_correlated"),
+        n_positions=pd.Series(npos[first:][mask], index=out_index, name="n_positions"),
+        positions=pd.DataFrame(pos_hist[first:][mask], index=out_index, columns=symbols),
+        trades=pd.DataFrame(trades, columns=TRADE_COLUMNS),
+        events=pd.DataFrame(events, columns=["date", "type", "equity", "drawdown"]),
+        ruin_date=ruin_date,
+        stopped_date=stopped_date,
+        strategy=strategy,
+        risk=risk,
+        backtest=bt,
+        symbols=symbols,
+    )
+
+
+# =============================================================================
+# metrics.py
+# =============================================================================
+
+_EULER = 0.5772156649015329
+
+
+def drawdown_series(equity: pd.Series) -> pd.Series:
+    """Просадка от последнего максимума (отрицательные значения, доля)."""
+    return equity / equity.cummax() - 1.0
+
+
+def max_drawdown_info(equity: pd.Series) -> dict:
+    """Глубина максимальной просадки, даты пика, дна и восстановления."""
+    dd = drawdown_series(equity)
+    if dd.empty:
+        return {"depth": float("nan"), "peak": None, "trough": None, "recovery": None}
+    trough = dd.idxmin()
+    depth = float(dd.loc[trough])
+    peak = equity.loc[:trough].idxmax()
+    after = equity.loc[trough:]
+    recovered = after[after >= equity.loc[peak]]
+    recovery = recovered.index[0] if len(recovered) else None
+    return {"depth": depth, "peak": peak, "trough": trough, "recovery": recovery}
+
+
+def annualized_return(equity: pd.Series, periods: float = 252.0) -> float:
+    n = len(equity) - 1
+    if n <= 0 or equity.iloc[0] <= 0 or equity.iloc[-1] <= 0:
+        return float("nan")
+    return float((equity.iloc[-1] / equity.iloc[0]) ** (periods / n) - 1.0)
+
+
+def annualized_vol(returns: pd.Series, periods: float = 252.0) -> float:
+    r = returns.dropna()
+    if len(r) < 2:
+        return float("nan")
+    return float(r.std(ddof=1) * math.sqrt(periods))
+
+
+def sharpe(returns: pd.Series, periods: float = 252.0, rf: float = 0.0) -> float:
+    r = returns.dropna() - rf / periods
+    if len(r) < 2:
+        return float("nan")
+    sd = r.std(ddof=1)
+    return float(r.mean() / sd * math.sqrt(periods)) if sd > 0 else float("nan")
+
+
+def sortino(returns: pd.Series, periods: float = 252.0, rf: float = 0.0) -> float:
+    r = returns.dropna() - rf / periods
+    if len(r) < 2:
+        return float("nan")
+    downside = np.minimum(r.to_numpy(), 0.0)
+    dd = float(np.sqrt(np.mean(downside**2)))
+    return float(r.mean() / dd * math.sqrt(periods)) if dd > 0 else float("nan")
+
+
+def ulcer_index(equity: pd.Series) -> float:
+    dd = drawdown_series(equity)
+    return float(np.sqrt(np.mean(dd.to_numpy() ** 2)))
+
+
+def tail_metrics(returns: pd.Series) -> dict:
+    r = returns.dropna()
+    if len(r) < 2:
+        return {}
+    var95 = float(np.percentile(r, 5))
+    tail = r[r <= var95]
+    return {
+        "var95_daily": var95,
+        "cvar95_daily": float(tail.mean()) if len(tail) else float("nan"),
+        "worst_day": float(r.min()),
+        "best_day": float(r.max()),
+        "skew": float(r.skew()),
+        "kurtosis": float(r.kurt() + 3.0),  # «сырой» эксцесс (нормальное = 3)
+    }
+
+
+def t_stat(values: pd.Series) -> float:
+    x = values.dropna()
+    if len(x) < 2:
+        return float("nan")
+    sd = x.std(ddof=1)
+    return float(x.mean() / (sd / math.sqrt(len(x)))) if sd > 0 else float("nan")
+
+
+def probabilistic_sharpe_ratio(
+    sr: float,
+    n: int,
+    skew: float,
+    kurtosis: float,
+    sr_benchmark: float = 0.0,
+) -> float:
+    """Вероятность того, что истинный Sharpe выше эталона.
+
+    sr и sr_benchmark — в единицах на одно наблюдение (не annualized).
+    Формула Бейли и Лопеса де Прадо (2012).
+    """
+    if n < 2 or not np.isfinite(sr):
+        return float("nan")
+    denom = math.sqrt(max(1.0 - skew * sr + (kurtosis - 1.0) / 4.0 * sr**2, 1e-12))
+    z = (sr - sr_benchmark) * math.sqrt(n - 1) / denom
+    return float(NormalDist().cdf(z))
+
+
+def expected_max_sharpe(sr_variance: float, n_trials: int) -> float:
+    """Ожидаемый максимальный Sharpe среди n_trials неудачных попыток."""
+    if n_trials <= 1 or sr_variance <= 0:
+        return 0.0
+    nd = NormalDist()
+    z1 = nd.inv_cdf(1.0 - 1.0 / n_trials)
+    z2 = nd.inv_cdf(1.0 - 1.0 / (n_trials * math.e))
+    return float(math.sqrt(sr_variance) * ((1.0 - _EULER) * z1 + _EULER * z2))
+
+
+def deflated_sharpe_ratio(
+    returns: pd.Series,
+    n_trials: int,
+    sr_variance: float | None = None,
+) -> float:
+    """Deflated Sharpe Ratio: Sharpe с поправкой на число перебранных вариантов.
+
+    sr_variance — дисперсия Sharpe (на одно наблюдение) между испробованными
+    вариантами. Если не задана, берётся консервативная оценка 1/n.
+    """
+    r = returns.dropna()
+    if len(r) < 3:
+        return float("nan")
+    sd = r.std(ddof=1)
+    if sd <= 0:
+        return float("nan")
+    sr = float(r.mean() / sd)
+    if sr_variance is None:
+        sr_variance = 1.0 / len(r)
+    sr0 = expected_max_sharpe(sr_variance, n_trials)
+    return probabilistic_sharpe_ratio(sr, len(r), float(r.skew()), float(r.kurt() + 3.0), sr0)
+
+
+def _risk_and_carry_stats(trades: pd.DataFrame) -> dict:
+    """Фактический риск на входе и своп. Работает и на усечённой таблице сделок."""
+    out = {
+        "avg_risk_pct": float("nan"),
+        "max_risk_pct": float("nan"),
+        "worst_loss_pct": float("nan"),
+        "total_carry": float("nan"),
+    }
+    if {"risk_dollars", "entry_equity"} <= set(trades.columns) and len(trades):
+        frac = trades["risk_dollars"] / trades["entry_equity"].replace(0, np.nan)
+        out["avg_risk_pct"] = float(frac.mean())
+        out["max_risk_pct"] = float(frac.max())
+        loss = trades["r_multiple"] * frac if "r_multiple" in trades else None
+        if loss is not None:
+            out["worst_loss_pct"] = float(loss.min())
+    if "carry" in trades.columns and len(trades):
+        out["total_carry"] = float(trades["carry"].sum())
+    return out
+
+
+def trade_stats(trades: pd.DataFrame) -> dict:
+    """Статистика сделок в R-кратных (R = прибыль / риск до стопа)."""
+    if trades.empty:
+        return {
+            "trades": 0,
+            "win_rate": float("nan"),
+            "avg_win_r": float("nan"),
+            "avg_loss_r": float("nan"),
+            "payoff_ratio": float("nan"),
+            "profit_factor": float("nan"),
+            "expectancy_r": float("nan"),
+            "median_r": float("nan"),
+            "best_r": float("nan"),
+            "worst_r": float("nan"),
+            "avg_bars": float("nan"),
+            "t_stat_r": float("nan"),
+            "long_share": float("nan"),
+            "total_costs": 0.0,
+        }
+    r = trades["r_multiple"].astype(float)
+    wins = r[r > 0]
+    losses = r[r <= 0]
+    avg_win = float(wins.mean()) if len(wins) else float("nan")
+    avg_loss = float(losses.mean()) if len(losses) else float("nan")
+    loss_sum = float(-losses.sum())
+    return {
+        "trades": int(len(r)),
+        "win_rate": float(len(wins) / len(r)),
+        "avg_win_r": avg_win,
+        "avg_loss_r": avg_loss,
+        "payoff_ratio": float(avg_win / abs(avg_loss)) if len(losses) and avg_loss != 0 else float("nan"),
+        "profit_factor": float(wins.sum() / loss_sum) if loss_sum > 0 else float("nan"),
+        "expectancy_r": float(r.mean()),
+        "median_r": float(r.median()),
+        "best_r": float(r.max()),
+        "worst_r": float(r.min()),
+        "avg_bars": float(trades["bars_held"].mean()),
+        "t_stat_r": t_stat(r),
+        "long_share": float((trades["side"] > 0).mean()),
+        "total_costs": float(trades["costs"].sum()),
+        **_risk_and_carry_stats(trades),
+    }
+
+
+def performance_summary(result: BacktestResult, periods: float = 252.0) -> dict:
+    """Сводка по результату бэктеста."""
+    equity = result.equity
+    returns = result.returns
+    mdd = max_drawdown_info(equity)
+    cagr = annualized_return(equity, periods)
+    depth = -mdd["depth"] if np.isfinite(mdd["depth"]) else float("nan")
+
+    underwater_days = 0
+    if mdd["peak"] is not None and mdd["trough"] is not None:
+        end = mdd["recovery"] if mdd["recovery"] is not None else equity.index[-1]
+        underwater_days = int((end - mdd["peak"]).days)
+
+    summary = {
+        "start": equity.index[0],
+        "end": equity.index[-1],
+        "years": (equity.index[-1] - equity.index[0]).days / 365.25,
+        "bars": int(len(equity)),
+        "initial_equity": float(equity.iloc[0]),
+        "final_equity": float(equity.iloc[-1]),
+        "total_return": float(equity.iloc[-1] / equity.iloc[0] - 1.0) if equity.iloc[0] > 0 else float("nan"),
+        "cagr": cagr,
+        "vol": annualized_vol(returns, periods),
+        "sharpe": sharpe(returns, periods),
+        "sortino": sortino(returns, periods),
+        "max_drawdown": float(mdd["depth"]),
+        "max_drawdown_peak": mdd["peak"],
+        "max_drawdown_trough": mdd["trough"],
+        "max_drawdown_recovery": mdd["recovery"],
+        "max_drawdown_days": underwater_days,
+        "calmar": float(cagr / depth) if depth > 0 else float("nan"),
+        "ulcer_index": ulcer_index(equity),
+        "time_in_market": float((result.n_positions > 0).mean()),
+        "avg_gross_leverage": float(result.gross_leverage.mean()),
+        "max_gross_leverage": float(result.gross_leverage.max()),
+        "avg_positions": float(result.n_positions.mean()),
+        "max_positions": int(result.n_positions.max()),
+        "avg_heat": float(result.heat.mean()),
+        "max_heat": float(result.heat.max()),
+        "avg_heat_correlated": float(result.heat_correlated.mean()),
+        "max_heat_correlated": float(result.heat_correlated.max()),
+        "risk_events": int(len(result.events)),
+        "ruin_date": result.ruin_date,
+        "stopped_date": result.stopped_date,
+    }
+    summary.update({f"tail_{k}": v for k, v in tail_metrics(returns).items()})
+    summary.update(trade_stats(result.trades))
+    return summary
+
+
+# =============================================================================
+# validation.py
+# =============================================================================
+
+def default_grid(
+    lookbacks: list[tuple[int, ...]] | None = None,
+    stop_atrs: tuple[float | None, ...] = (6.0, 8.0, 10.0, None),
+    signals: tuple[str, ...] = ("tsmom", "breakout"),
+    risk_atr: float | None = None,
+) -> list[StrategyParams]:
+    """Стандартная сетка: тип сигнала x горизонты тренда x ширина стопа.
+
+    1R по умолчанию равен стопу, поэтому «риск 1% на сделку» — это и есть
+    максимальная потеря при стопе, а не 2.7% от неё.
+    """
+    if lookbacks is None:
+        lookbacks = [(20, 60, 120, 250), (60, 120, 250), (50, 100, 200)]
+    grid: list[StrategyParams] = []
+    for signal in signals:
+        for lb in lookbacks:
+            for k in stop_atrs:
+                grid.append(
+                    StrategyParams(
+                        signal=signal,  # type: ignore[arg-type]
+                        lookbacks=tuple(lb),
+                        risk_atr=risk_atr,
+                        stop_atr=None if k is None else float(k),
+                    )
+                )
+    return grid
+
+
+def _stop_label(value: float | None) -> str:
+    return "нет" if value is None else f"{value:g}"
+
+
+def _run_task(args: tuple) -> object:
+    data, strategy, risk, bt = args
+    return run_backtest(data, strategy, risk, bt)
+
+
+def _run_many(tasks: list[tuple], n_jobs: int) -> list:
+    if n_jobs <= 1 or len(tasks) <= 1:
+        return [_run_task(task) for task in tasks]
+    with ProcessPoolExecutor(max_workers=n_jobs) as pool:
+        return list(pool.map(_run_task, tasks))
+
+
+def run_grid(
+    data: MarketData,
+    grid: list[StrategyParams],
+    risk: RiskParams | None = None,
+    bt: BacktestParams | None = None,
+    n_jobs: int = 1,
+) -> pd.DataFrame:
+    """Прогнать все комбинации параметров на одном наборе данных."""
+    risk = risk or RiskParams()
+    bt = bt or BacktestParams()
+    results = _run_many([(data, p, risk, bt) for p in grid], n_jobs)
+    rows = []
+    for params, res in zip(grid, results):
+        mdd = max_drawdown_info(res.equity)
+        rows.append(
+            {
+                "signal": params.signal,
+                "lookbacks": ",".join(str(x) for x in params.lookbacks),
+                "stop_atr": _stop_label(params.stop_atr),
+                "sharpe": sharpe(res.returns),
+                "cagr": annualized_return(res.equity),
+                "vol": annualized_vol(res.returns),
+                "max_drawdown": float(mdd["depth"]),
+                "trades": int(len(res.trades)),
+                "final_equity": float(res.equity.iloc[-1]),
+            }
+        )
+    return pd.DataFrame(rows).sort_values("sharpe", ascending=False, ignore_index=True)
+
+
+@dataclass
+class WalkForwardResult:
+    oos_returns: pd.Series
+    oos_equity: pd.Series
+    selections: pd.DataFrame
+    is_scores: pd.DataFrame
+
+    def summary(self, periods: float = 252.0) -> dict:
+        mdd = max_drawdown_info(self.oos_equity)
+        return {
+            "cagr": annualized_return(self.oos_equity, periods),
+            "vol": annualized_vol(self.oos_returns, periods),
+            "sharpe": sharpe(self.oos_returns, periods),
+            "t_stat": t_stat(self.oos_returns),
+            "max_drawdown": float(mdd["depth"]),
+            "years": (self.oos_equity.index[-1] - self.oos_equity.index[0]).days / 365.25,
+            "folds": int(len(self.selections)),
+        }
+
+
+def walk_forward(
+    data: MarketData,
+    grid: list[StrategyParams],
+    risk: RiskParams | None = None,
+    bt: BacktestParams | None = None,
+    is_days: int = 1260,
+    oos_days: int = 252,
+    step: int = 252,
+    n_jobs: int = 1,
+) -> WalkForwardResult:
+    """Скользящая проверка: выбор параметров на in-sample, проверка на out-of-sample.
+
+    На каждом шаге лучший по Sharpe вариант выбирается только по прошлому
+    (is_days), затем применяется к следующему, невиданному отрезку (oos_days).
+    Итоговая кривая собирается только из out-of-sample доходностей.
+    """
+    risk = risk or RiskParams()
+    bt = bt or BacktestParams()
+    if not grid:
+        raise ValueError("grid is empty")
+    warmup = bt.warmup if bt.warmup is not None else max(auto_warmup(p, bt) for p in grid)
+
+    index = data.close.index
+    n = len(index)
+    folds: list[tuple[int, int, int]] = []
+    a = warmup
+    while a + is_days + oos_days <= n:
+        folds.append((a, a + is_days, a + is_days + oos_days))
+        a += step
+    if not folds:
+        raise ValueError("not enough data for a single walk-forward fold")
+
+    bt_w = replace(bt, warmup=warmup)
+    tasks = [(data.iloc(a - warmup, c), p, risk, bt_w) for (a, _, c) in folds for p in grid]
+    results = _run_many(tasks, n_jobs)
+
+    selections = []
+    score_rows = []
+    oos_parts = []
+    n_grid = len(grid)
+    for k, (a, b, c) in enumerate(folds):
+        is_start, is_end = index[a], index[b - 1]
+        oos_start, oos_end = index[b], index[c - 1]
+        best_j = 0
+        best_score = -np.inf
+        for j, params in enumerate(grid):
+            res = results[k * n_grid + j]
+            is_ret = res.returns.loc[is_start:is_end]
+            score = sharpe(is_ret)
+            score_rows.append(
+                {
+                    "fold": k,
+                    "signal": params.signal,
+                    "lookbacks": ",".join(str(x) for x in params.lookbacks),
+                    "stop_atr": _stop_label(params.stop_atr),
+                    "is_sharpe": score,
+                }
+            )
+            if np.isfinite(score) and score > best_score:
+                best_score = float(score)
+                best_j = j
+        best_params = grid[best_j]
+        best_res = results[k * n_grid + best_j]
+        oos_ret = best_res.returns.loc[oos_start:oos_end]
+        oos_parts.append(oos_ret)
+        selections.append(
+            {
+                "fold": k,
+                "is_start": is_start,
+                "is_end": is_end,
+                "oos_start": oos_start,
+                "oos_end": oos_end,
+                "signal": best_params.signal,
+                "lookbacks": ",".join(str(x) for x in best_params.lookbacks),
+                "stop_atr": _stop_label(best_params.stop_atr),
+                "is_sharpe": best_score,
+                "oos_sharpe": sharpe(oos_ret),
+                "oos_return": float((1.0 + oos_ret).prod() - 1.0),
+            }
+        )
+
+    oos_returns = pd.concat(oos_parts).sort_index()
+    oos_returns = oos_returns[~oos_returns.index.duplicated(keep="first")]
+    oos_equity = float(risk.initial_equity) * (1.0 + oos_returns).cumprod()
+    oos_equity.name = "oos_equity"
+    return WalkForwardResult(
+        oos_returns=oos_returns,
+        oos_equity=oos_equity,
+        selections=pd.DataFrame(selections),
+        is_scores=pd.DataFrame(score_rows),
+    )
+
+
+def monte_carlo(
+    trades: pd.DataFrame,
+    risk_fraction: float | None = None,
+    n_sims: int = 2000,
+    seed: int = 0,
+    ruin_level: float = 0.5,
+) -> dict:
+    """Блочный бутстрап: пересэмплируем *дни*, а не отдельные сделки.
+
+    Почему не по сделкам. Сделки кластеризуются по датам и коррелированы
+    (общий долларовый фактор, гэпы): тасовка отдельных R-кратных делает
+    убытки независимыми и систематически занижает риск серии. Поэтому
+    сначала сворачиваем сделки по дате выхода в дневной P&L портфеля,
+    затем тянем блоки дней (block_days) с возвращением.
+
+    Внутри блока порядок и совместность сделок сохраняются, значит
+    сохраняются и «плохие дни», в которые закрылось много позиций сразу.
+    """
+    frame = trades.copy()
+    if "exit_date" in frame.columns:
+        frame["exit_date"] = pd.to_datetime(frame["exit_date"])
+    else:
+        # синтетическая последовательность: каждая сделка — отдельный «день»
+        frame["exit_date"] = pd.date_range("2000-01-01", periods=len(frame), freq="D")
+    if risk_fraction is None:
+        rf = frame["risk_dollars"] / frame["entry_equity"].replace(0, np.nan)
+        risk_fraction = float(rf.dropna().median())
+
+    # дневной вклад сделок в капитал, в долях (риск-доля × R)
+    frame["frac"] = (frame["risk_dollars"] / frame["entry_equity"].replace(0, np.nan)).fillna(risk_fraction) * frame["r_multiple"]
+    daily = frame.groupby("exit_date")["frac"].sum().sort_index()
+    daily = daily[np.isfinite(daily)]
+    if len(daily) == 0:
+        raise ValueError("no trades to simulate")
+
+    rng = np.random.default_rng(seed)
+    values = daily.to_numpy(dtype=float)
+    n = len(values)
+    # блок 21 день (месяц) или меньше, если истории мало
+    block = int(min(21, max(1, n // 5)))
+    starts = np.arange(0, max(n - block + 1, 1))
+    n_blocks = int(np.ceil(n / block))
+
+    finals = np.empty(n_sims)
+    max_dds = np.empty(n_sims)
+    for k in range(n_sims):
+        picks = rng.choice(starts, size=n_blocks, replace=True)
+        path = np.concatenate([values[p : p + block] for p in picks])[:n]
+        growth = np.maximum(1.0 + path, 0.0)
+        equity = np.cumprod(growth)
+        finals[k] = equity[-1]
+        peaks = np.maximum.accumulate(equity)
+        max_dds[k] = float((equity / peaks - 1.0).min())
+
+    return {
+        "n_sims": int(n_sims),
+        "n_trades": int(len(frame)),
+        "n_days": int(len(daily)),
+        "block_days": int(block),
+        "risk_fraction": float(risk_fraction),
+        "final_equity_median": float(np.median(finals)),
+        "final_equity_p05": float(np.percentile(finals, 5)),
+        "final_equity_p95": float(np.percentile(finals, 95)),
+        "final_equity_min": float(finals.min()),
+        "max_drawdown_median": float(np.median(max_dds)),
+        "max_drawdown_p05": float(np.percentile(max_dds, 5)),
+        "loss_probability": float(np.mean(finals < 1.0)),
+        "ruin_probability": float(np.mean(finals < ruin_level)),
+        "ruin_level": float(ruin_level),
+    }
+
+
+# =============================================================================
+# report.py
+# =============================================================================
+
+def _num(x: float, digits: int = 0) -> str:
+    if x is None or not np.isfinite(x):
+        return "—"
+    return f"{x:,.{digits}f}".replace(",", " ")
+
+
+def _pct(x: float, digits: int = 1, sign: bool = False) -> str:
+    if x is None or not np.isfinite(x):
+        return "—"
+    return f"{x:+.{digits}%}" if sign else f"{x:.{digits}%}"
+
+
+def _ratio(x: float, digits: int = 2) -> str:
+    if x is None or not np.isfinite(x):
+        return "—"
+    return f"{x:.{digits}f}"
+
+
+def format_report(summary: dict, title: str = "") -> str:
+    """Сводка результатов бэктеста в текстовом виде."""
+    lines: list[str] = []
+    if title:
+        lines.append(title)
+        lines.append("=" * max(len(title), 40))
+
+    start, end = summary["start"], summary["end"]
+    lines.append(f"Период:            {start:%Y-%m-%d} — {end:%Y-%m-%d} ({summary['years']:.1f} лет, {summary['bars']} баров)")
+    lines.append(
+        f"Капитал:           {_num(summary['initial_equity'])} → {_num(summary['final_equity'])} "
+        f"({_pct(summary['total_return'], 1, sign=True)})"
+    )
+    lines.append(
+        f"Доходность:        CAGR {_pct(summary['cagr'])}   волатильность {_pct(summary['vol'])}   "
+        f"Sharpe {_ratio(summary['sharpe'])}   Sortino {_ratio(summary['sortino'])}"
+    )
+    dd_days = summary["max_drawdown_days"]
+    lines.append(
+        f"Просадка:          максимум {_pct(summary['max_drawdown'], 1, sign=True)} "
+        f"(пик {summary['max_drawdown_peak']:%Y-%m-%d}, дно {summary['max_drawdown_trough']:%Y-%m-%d}, "
+        f"под водой {dd_days} дн.)"
+    )
+    lines.append(f"                   Calmar {_ratio(summary['calmar'])}   Ulcer Index {_ratio(summary['ulcer_index'])}")
+    lines.append(
+        f"Хвосты (день):     VaR95 {_pct(summary.get('tail_var95_daily'), 2, sign=True)}   "
+        f"CVaR95 {_pct(summary.get('tail_cvar95_daily'), 2, sign=True)}   "
+        f"худший {_pct(summary.get('tail_worst_day'), 2, sign=True)}   "
+        f"асимметрия {_ratio(summary.get('tail_skew'))}"
+    )
+    lines.append(
+        f"Сделки:            {summary['trades']}   винрейт {_pct(summary['win_rate'])}   "
+        f"средний выигрыш {_ratio(summary['avg_win_r'])}R   средний проигрыш {_ratio(summary['avg_loss_r'])}R"
+    )
+    lines.append(
+        f"                   проф-фактор {_ratio(summary['profit_factor'])}   матожидание {_ratio(summary['expectancy_r'], 3)}R   "
+        f"t-стат {_ratio(summary['t_stat_r'])}   в среднем {_ratio(summary['avg_bars'], 1)} дн."
+    )
+    lines.append(
+        f"Издержки:          всего {summary['total_costs']:,.0f}, из них своп {summary['total_carry']:,.0f}"
+    )
+    lines.append(
+        f"Экспозиция:        в рынке {_pct(summary['time_in_market'])} дней   плечо в среднем "
+        f"{_ratio(summary['avg_gross_leverage'])}× (макс. {_ratio(summary['max_gross_leverage'])}×)   "
+        f"позиций {_ratio(summary['avg_positions'], 1)} (макс. {summary['max_positions']})"
+    )
+    lines.append(
+        f"Риск:              риск на входе {_pct(summary['avg_risk_pct'], 2)} "
+        f"(макс. {_pct(summary['max_risk_pct'], 2)}), худший убыток сделки {_pct(summary['worst_loss_pct'], 2)}"
+    )
+    lines.append(
+        f"                   heat сумма {_pct(summary['avg_heat'], 1)}/{_pct(summary['max_heat'], 1)}, "
+        f"с корреляцией {_pct(summary['avg_heat_correlated'], 1)}/{_pct(summary['max_heat_correlated'], 1)}   "
+        f"событий риск-контроля {summary['risk_events']}"
+    )
+    if summary.get("stopped_date") is not None:
+        lines.append(f"ОСТАНОВЛЕНА:        {summary['stopped_date']:%Y-%m-%d} (достигнут лимит просадки)")
+    if summary["ruin_date"] is not None:
+        lines.append(f"СЧЁТ УНИЧТОЖЕН:     {summary['ruin_date']:%Y-%m-%d}")
+    return "\n".join(lines)
+
+
+def format_monte_carlo(mc: dict) -> str:
+    lines = [
+        "Монте-Карло по дням (блочный бутстрап, кластеры сделок сохранены)",
+        "-" * 66,
+        f"Симуляций: {mc['n_sims']}   сделок: {mc['n_trades']}   дней: {mc['n_days']}   "
+        f"блок {mc['block_days']} дн.   риск на сделку {_pct(mc['risk_fraction'], 2)}",
+        f"Итоговый капитал:  медиана ×{_ratio(mc['final_equity_median'])}   5% ×{_ratio(mc['final_equity_p05'])}   "
+        f"95% ×{_ratio(mc['final_equity_p95'])}   минимум ×{_ratio(mc['final_equity_min'])}",
+        f"Макс. просадка:    медиана {_pct(mc['max_drawdown_median'], 1, sign=True)}   5-й перцентиль {_pct(mc['max_drawdown_p05'], 1, sign=True)}",
+        f"Вероятность убытка: {_pct(mc['loss_probability'])}   вероятность потери >{_pct(mc['ruin_level'], 0)} капитала: {_pct(mc['ruin_probability'])}",
+    ]
+    return "\n".join(lines)
+
+
+def plot_report(result: BacktestResult, path: str | Path, title: str | None = None) -> Path:
+    """График: кривая капитала (лог. шкала), просадка, распределение R-кратных."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    eq = result.equity
+    fig, axes = plt.subplots(3, 1, figsize=(10, 9), gridspec_kw={"height_ratios": [3, 1.4, 1.6]})
+
+    axes[0].plot(eq.index, eq.to_numpy(), color="tab:blue", linewidth=1.3)
+    axes[0].set_yscale("log")
+    axes[0].set_ylabel("Капитал, USD (лог.)")
+    axes[0].grid(True, alpha=0.3)
+    axes[0].set_title(title or "Кривая капитала")
+
+    dd = drawdown_series(eq) * 100.0
+    axes[1].fill_between(dd.index, dd.to_numpy(), 0.0, color="tab:red", alpha=0.45)
+    axes[1].set_ylabel("Просадка, %")
+    axes[1].grid(True, alpha=0.3)
+
+    r = result.trades["r_multiple"].dropna().to_numpy(dtype=float)
+    if len(r):
+        axes[2].hist(r, bins=min(60, max(10, len(r) // 10)), color="tab:green", alpha=0.7)
+        axes[2].axvline(0.0, color="black", linewidth=0.8)
+        axes[2].axvline(float(np.mean(r)), color="tab:orange", linestyle="--", linewidth=1.2, label=f"среднее {np.mean(r):.2f}R")
+        axes[2].legend()
+    axes[2].set_xlabel("R-кратное (прибыль / риск до стопа)")
+    axes[2].set_ylabel("Сделок")
+    axes[2].grid(True, alpha=0.3)
+
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return path
+
+
+def plot_comparison(results: dict[str, BacktestResult], path: str | Path, title: str = "Сравнение") -> Path:
+    """Наложение кривых капитала и просадок нескольких прогонов."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True, gridspec_kw={"height_ratios": [2.2, 1.2]})
+    for name, res in results.items():
+        eq = res.equity
+        axes[0].plot(eq.index, eq.to_numpy(), linewidth=1.3, label=name)
+        dd = drawdown_series(eq) * 100.0
+        axes[1].plot(dd.index, dd.to_numpy(), linewidth=1.0, label=name)
+    axes[0].set_yscale("log")
+    axes[0].set_ylabel("Капитал, USD (лог.)")
+    axes[0].set_title(title)
+    axes[0].grid(True, alpha=0.3)
+    axes[0].legend()
+    axes[1].set_ylabel("Просадка, %")
+    axes[1].grid(True, alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return path
+
+
+# =============================================================================
+# cli.py
+# =============================================================================
+
+DEFAULT_DELAY = {"sample": 2, "ohlc": 1, "synthetic": 1}
+
+
+def _add_common(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--source", choices=("sample", "ohlc", "synthetic"), default="sample", help="источник данных")
+    parser.add_argument("--data", default="data", help="директория с данными")
+    parser.add_argument(
+        "--universe",
+        choices=("major", "multi", "extended", "all"),
+        default="extended",
+        help="набор инструментов: major — 10 валют; extended — валюты + развивающиеся; multi — extended + нефть",
+    )
+    parser.add_argument("--symbols", default=None, help="список инструментов через запятую")
+    parser.add_argument("--pattern", default="*.csv", help="шаблон файлов для --source ohlc")
+    parser.add_argument("--start", default=None, help="дата начала, ГГГГ-ММ-ДД (по умолчанию 1999-01-01 для sample)")
+    parser.add_argument("--end", default=None, help="дата окончания, ГГГГ-ММ-ДД")
+    parser.add_argument("--signal", choices=("tsmom", "breakout"), default="breakout")
+    parser.add_argument("--lookbacks", default="20,60,120,250", help="горизонты тренда, дней, через запятую")
+    parser.add_argument("--atr-period", type=int, default=20)
+    parser.add_argument(
+        "--risk-atr",
+        type=float,
+        default=None,
+        help="вручную задать 1R в ATR; по умолчанию 1R = стоп (0 — тоже «как стоп»)",
+    )
+    parser.add_argument("--stop-atr", type=float, default=8.0, help="скользящий стоп в ATR; 0 — без стопа")
+    parser.add_argument("--delay", type=int, default=None, help="задержка исполнения, баров")
+    parser.add_argument("--equity", type=float, default=100_000.0, help="начальный капитал")
+    parser.add_argument("--risk", type=float, default=1.0, help="риск на сделку (1R), %")
+    parser.add_argument("--max-heat", type=float, default=6.0, help="суммарный риск до стопов, %")
+    parser.add_argument(
+        "--swap-penalty",
+        type=float,
+        default=0.5,
+        help="надбавка брокера к свопу, %% годовых; 0 — только разница ставок ЦБ",
+    )
+    parser.add_argument(
+        "--max-corr-heat",
+        type=float,
+        default=10.0,
+        help="риск с учётом корреляций (sqrt(w'Cw)), %; 0 — выключить",
+    )
+    parser.add_argument("--max-leverage", type=float, default=5.0, help="лимит валового рычага")
+    parser.add_argument("--target-vol", type=float, default=10.0, help="целевая волатильность портфеля, %; 0 — выключить")
+    parser.add_argument(
+        "--daily-loss-limit",
+        type=float,
+        default=15.0,
+        help="дневной лимит потерь, %%; 0 — выключить (5%% на дневных данных не срабатывает)",
+    )
+    parser.add_argument("--max-dd-stop", type=float, default=0.0, help="остановка при просадке, %; 0 — выключить")
+
+
+def _universe_symbols(args: argparse.Namespace) -> list[str] | None:
+    if args.symbols:
+        return [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
+    if args.universe == "major":
+        return list(MAJOR_SYMBOLS)
+    if args.universe == "multi":
+        return list(MAJOR_SYMBOLS) + list(EXTENDED_SYMBOLS) + list(MULTI_SYMBOLS)
+    if args.universe == "extended":
+        return list(MAJOR_SYMBOLS) + list(EXTENDED_SYMBOLS)
+    return None
+
+
+def _load_data(args: argparse.Namespace) -> MarketData:
+    if args.source == "synthetic":
+        return synthetic_market_data()
+    if args.source == "ohlc":
+        return load_ohlc_dir(args.data, pattern=args.pattern)
+    # До 1999 года курсы развивающихся стран в H.10 часто были официальными, а не рыночными,
+    # поэтому по умолчанию расчёт начинается с 1999 года (евро, рыночные курсы).
+    if args.start is None:
+        args.start = "1999-01-01"
+    return load_sample_universe(args.data, symbols=_universe_symbols(args))
+
+
+def _strategy(args: argparse.Namespace) -> StrategyParams:
+    lookbacks = tuple(int(x) for x in args.lookbacks.split(",") if x.strip())
+    risk_atr = None if args.risk_atr is None or args.risk_atr <= 0 else args.risk_atr
+    return StrategyParams(
+        signal=args.signal,
+        lookbacks=lookbacks,
+        atr_period=args.atr_period,
+        risk_atr=risk_atr,
+        stop_atr=None if args.stop_atr <= 0 else args.stop_atr,
+    )
+
+
+def _risk(args: argparse.Namespace, **overrides) -> RiskParams:
+    params = dict(
+        initial_equity=args.equity,
+        risk_per_trade=args.risk / 100.0,
+        max_portfolio_heat=args.max_heat / 100.0 if args.max_heat > 0 else None,
+        max_correlated_heat=args.max_corr_heat / 100.0 if args.max_corr_heat > 0 else None,
+        max_gross_leverage=args.max_leverage if args.max_leverage > 0 else None,
+        target_vol=args.target_vol / 100.0 if args.target_vol > 0 else None,
+        daily_loss_limit=args.daily_loss_limit / 100.0 if args.daily_loss_limit > 0 else None,
+        max_drawdown_stop=args.max_dd_stop / 100.0 if args.max_dd_stop > 0 else None,
+        swap_penalty=args.swap_penalty / 100.0,
+    )
+    params.update(overrides)
+    return RiskParams(**params)
+
+
+def _window(data: MarketData, args: argparse.Namespace, warmup: int) -> tuple[MarketData, BacktestParams]:
+    """Вырезать период [start, end], оставив перед ним warmup баров для индикаторов."""
+    index = data.close.index
+    lo = 0 if args.start is None else int(index.searchsorted(pd.Timestamp(args.start)))
+    hi = len(index) if args.end is None else int(index.searchsorted(pd.Timestamp(args.end), side="right"))
+    lo = max(0, min(lo, len(index)))
+    hi = max(lo + 1, min(hi, len(index)))
+    w = min(warmup, lo)
+    delay = args.delay if args.delay is not None else DEFAULT_DELAY[args.source]
+    return data.iloc(lo - w, hi), BacktestParams(warmup=w, execution_delay=max(int(delay), 1))
+
+
+def cli_warmup(strategy: StrategyParams) -> int:
+    """Баров истории до начала торговли.
+
+    Нужен полный горизонт пробоя/моментума, устойчивый ATR и разогрев
+    скользящего состояния сигнала, иначе первые месяцы считаются по неполной
+    истории. Лишние бары бесплатны: они только отрезаются слева.
+    """
+    return max(max(strategy.lookbacks), 60) + 2 * strategy.atr_period + 2
+
+
+def _title(args: argparse.Namespace, data: MarketData) -> str:
+    stop = "без стопа" if args.stop_atr <= 0 else f"стоп {args.stop_atr:g}×ATR"
+    risk_unit = "1R = стоп" if args.risk_atr is None or args.risk_atr <= 0 else f"1R = {args.risk_atr:g}×ATR"
+    data_note = "закрытия (OHLC синтезирован)" if data.close_only else "OHLC"
+    return (
+        f"Бэктест: {args.signal} ({args.lookbacks}), {stop}, {risk_unit}, риск {args.risk:g}%/сделку, "
+        f"цель вол. {args.target_vol:g}%  [{data.name}, {len(data.symbols)} инстр., {data_note}]"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Команды
+# ---------------------------------------------------------------------------
+def cmd_size(args: argparse.Namespace) -> int:
+    pair = args.pair.upper().replace("/", "").replace("-", "")
+    if len(pair) != 6:
+        print(f"Некорректная пара: {args.pair}", file=sys.stderr)
+        return 2
+    base, quote = pair[:3], pair[3:]
+    pip = 0.01 if quote == "JPY" else 0.0001
+    lot_units = 100_000.0
+    if quote == "USD":
+        pip_value = lot_units * pip
+    elif base == "USD":
+        if args.price is None or args.price <= 0:
+            print("Для пар с базой USD нужна цена (--price).", file=sys.stderr)
+            return 2
+        pip_value = lot_units * pip / args.price
+    else:
+        if args.quote_usd is None or args.quote_usd <= 0:
+            print(f"Для кросса {pair} укажите --quote-usd (USD за 1 {quote}).", file=sys.stderr)
+            return 2
+        pip_value = lot_units * pip * args.quote_usd
+
+    risk_dollars = args.equity * args.risk / 100.0
+    lots_raw = risk_dollars / (args.stop_pips * pip_value)
+    lots = math.floor(lots_raw * 100.0) / 100.0
+    print(f"Пара:               {pair}")
+    print(f"Капитал:            {args.equity:,.2f}   риск {args.risk:g}% = {risk_dollars:,.2f} USD")
+    print(f"Стоп:               {args.stop_pips:g} п.   стоимость пункта на лот {pip_value:,.2f} USD")
+    print(f"Размер:             {lots:.2f} лота ({lots * lot_units:,.0f} единиц)")
+    print(f"Фактический риск:   {lots * args.stop_pips * pip_value:,.2f} USD")
+    print(f"Серия из 10 убытков подряд: −{10 * args.risk:g}% капитала (при мартингейле счёт обнуляется)")
+    return 0
+
+
+def cmd_download(args: argparse.Namespace) -> int:
+    try:
+        saved = download_sample_data(args.data)
+    except OSError as exc:
+        print(f"Не удалось скачать: {exc}", file=sys.stderr)
+        return 1
+    for path in saved:
+        print(f"Сохранено: {path}")
+    return 0
+
+
+def cmd_data(args: argparse.Namespace) -> int:
+    data = _load_data(args)
+    report = data.quality_report()
+    print(f"Источник: {data.name}   инструментов: {len(data.symbols)}   баров: {len(data)}")
+    print(report.to_string(float_format=lambda x: f"{x:.4f}"))
+    return 0
+
+
+def cmd_backtest(args: argparse.Namespace) -> int:
+    data = _load_data(args)
+    strategy = _strategy(args)
+    window, bt = _window(data, args, cli_warmup(strategy))
+    result = run_backtest(window, strategy, _risk(args), bt)
+    summary = performance_summary(result)
+    if data.close_only:
+        print(
+            "ВНИМАНИЕ: данные только с ценами закрытия. ATR скорректирован на типичный\n"
+            "внутридневной размах, но стопы исполняются по закрытию, а не внутри бара."
+        )
+    print(format_report(summary, _title(args, data)))
+    if args.plot:
+        path = plot_report(result, args.plot, _title(args, data))
+        print(f"\nГрафик: {path}")
+    if args.json:
+        import json
+
+        payload = {k: (str(v) if isinstance(v, pd.Timestamp) else v) for k, v in summary.items()}
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"JSON: {args.json}")
+    return 0
+
+
+def cmd_validate(args: argparse.Namespace) -> int:
+    data = _load_data(args)
+    base_strategy = _strategy(args)
+    window, bt = _window(data, args, cli_warmup(base_strategy))
+    risk = _risk(args)
+
+    lookbacks = [
+        tuple(int(x) for x in part.split(",") if x.strip())
+        for part in args.grid_lookbacks.split(";")
+        if part.strip()
+    ]
+    stop_atrs: list[float | None] = []
+    for token in args.grid_stops.split(","):
+        token = token.strip().lower()
+        if not token:
+            continue
+        stop_atrs.append(None if token in ("none", "нет", "0") else float(token))
+    signals = tuple(s.strip() for s in args.grid_signals.split(",") if s.strip())
+    grid = default_grid(lookbacks=lookbacks, stop_atrs=tuple(stop_atrs), signals=signals, risk_atr=args.risk_atr)
+
+    started = time.time()
+    grid_df = run_grid(window, grid, risk, bt, n_jobs=args.jobs)
+    print(f"Перебор параметров на всей выборке ({len(grid)} вариантов, {time.time() - started:.1f} с)")
+    print("-" * 78)
+    print(grid_df.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+    sharpes = grid_df["sharpe"].dropna()
+    print(
+        f"\nSharpe по вариантам: медиана {sharpes.median():.2f}, минимум {sharpes.min():.2f}, "
+        f"доля прибыльных {float((grid_df['final_equity'] > risk.initial_equity).mean()):.0%}"
+    )
+
+    started = time.time()
+    wf = walk_forward(
+        window,
+        grid,
+        risk,
+        bt,
+        is_days=args.is_days,
+        oos_days=args.oos_days,
+        step=args.oos_days,
+        n_jobs=args.jobs,
+    )
+    print(f"\nWalk-forward: in-sample {args.is_days} дн., out-of-sample {args.oos_days} дн. ({time.time() - started:.1f} с)")
+    print("-" * 78)
+    sel = wf.selections[
+        ["fold", "oos_start", "oos_end", "signal", "lookbacks", "stop_atr", "is_sharpe", "oos_sharpe", "oos_return"]
+    ]
+    print(sel.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+    ws = wf.summary()
+    print(
+        f"\nТолько out-of-sample: CAGR {ws['cagr']:.2%}   вол. {ws['vol']:.2%}   Sharpe {ws['sharpe']:.2f}   "
+        f"t-стат {ws['t_stat']:.2f}   макс. просадка {ws['max_drawdown']:.1%}   лет {ws['years']:.1f}"
+    )
+
+    # поправка на перебор: Sharpe против числа испробованных вариантов
+    sr_variance = float(sharpes.var(ddof=1)) / 252.0 if len(sharpes) > 1 else None
+    dsr = deflated_sharpe_ratio(wf.oos_returns, n_trials=len(grid), sr_variance=sr_variance)
+    print(f"Deflated Sharpe Ratio (out-of-sample, {len(grid)} испытаний): {dsr:.2f}")
+
+    result = run_backtest(window, base_strategy, risk, bt)
+    mc = monte_carlo(result.trades, n_sims=args.mc_sims, seed=args.seed)
+    print()
+    print(format_monte_carlo(mc))
+    if args.plot:
+        path = plot_report(result, args.plot, _title(args, data))
+        print(f"\nГрафик: {path}")
+    return 0
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    data = _load_data(args)
+    strategy = _strategy(args)
+    window, bt = _window(data, args, cli_warmup(strategy))
+
+    fixed = run_backtest(window, strategy, _risk(args), bt)
+
+    # мартингейл: тот же сигнал, но риск удваивается после каждого убытка;
+    # портфельные ограничители (heat, целевая волатильность) отключены.
+    guarded = bool(args.martingale_guards)
+    martingale_risk = _risk(
+        args,
+        risk_per_trade=args.martingale_base / 100.0,
+        max_portfolio_heat=None if not guarded else _risk(args).max_portfolio_heat,
+        target_vol=None if not guarded else _risk(args).target_vol,
+        max_gross_leverage=args.martingale_leverage,
+        daily_loss_limit=None,
+        max_drawdown_stop=None,
+    )
+    schedule = MartingaleRisk(
+        base_fraction=args.martingale_base / 100.0,
+        multiplier=2.0,
+        max_fraction=args.martingale_cap / 100.0,
+    )
+    martingale = run_backtest(window, strategy, martingale_risk, bt, schedule=schedule)
+
+    fixed_summary = performance_summary(fixed)
+    martingale_summary = performance_summary(martingale)
+    print(format_report(fixed_summary, "Фиксированный риск + контроль портфеля"))
+    print()
+    guards = " с портфельными лимитами" if guarded else " без портфельных лимитов"
+    print(
+        format_report(
+            martingale_summary,
+            f"Мартингейл: база {args.martingale_base:g}%, удвоение, потолок {args.martingale_cap:g}%{guards}",
+        )
+    )
+    print()
+    print("Итог сравнения")
+    print("-" * 78)
+    print(
+        f"Капитал:      фиксированный риск {fixed_summary['final_equity']:,.0f}   "
+        f"мартингейл {martingale_summary['final_equity']:,.0f}"
+    )
+    print(
+        f"Просадка:     фиксированный риск {fixed_summary['max_drawdown']:.1%}   "
+        f"мартингейл {martingale_summary['max_drawdown']:.1%}"
+    )
+    print(
+        f"Худший день:  фиксированный риск {fixed_summary['tail_worst_day']:.1%}   "
+        f"мартингейл {martingale_summary['tail_worst_day']:.1%}"
+    )
+    if martingale_summary["ruin_date"] is not None:
+        print(f"Мартингейл обнулил счёт: {martingale_summary['ruin_date']}, через {martingale_summary['years']:.1f} года")
+    elif martingale_summary["max_drawdown"] <= -0.9:
+        print("Мартингейл не обнулился, но терял более 90% капитала от пика")
+    else:
+        print("На этом отрезке мартингейл выжил — это вопрос траектории, а не отсутствия риска")
+    if args.plot:
+        path = plot_comparison(
+            {"Фиксированный риск": fixed, "Мартингейл": martingale},
+            args.plot,
+            "Один и тот же сигнал: фиксированный риск против мартингейла",
+        )
+        print(f"\nГрафик: {path}")
+    return 0
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    args.source = "synthetic"
+    return cmd_backtest(args)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="glazami", description="Диверсифицированный тренд-фолловинг с контролем риска")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("size", help="калькулятор размера позиции по риску")
+    p.add_argument("--equity", type=float, required=True, help="капитал счёта")
+    p.add_argument("--risk", type=float, default=0.5, help="риск на сделку, %")
+    p.add_argument("--stop-pips", type=float, required=True, help="расстояние до стопа, пунктов")
+    p.add_argument("--pair", default="EURUSD")
+    p.add_argument("--price", type=float, default=None, help="текущая цена (для пар с базой USD)")
+    p.add_argument("--quote-usd", type=float, default=None, help="USD за единицу валюты котировки (для кроссов)")
+    p.set_defaults(func=cmd_size)
+
+    p = sub.add_parser("download", help="скачать публичные данные (курсы ФРС, нефть, газ)")
+    p.add_argument("--data", default="data")
+    p.set_defaults(func=cmd_download)
+
+    p = sub.add_parser("data", help="показать качество данных")
+    _add_common(p)
+    p.set_defaults(func=cmd_data)
+
+    p = sub.add_parser("backtest", help="прогон стратегии на истории")
+    _add_common(p)
+    p.add_argument("--plot", default=None, help="путь для PNG-графика")
+    p.add_argument("--json", default=None, help="путь для JSON-сводки")
+    p.set_defaults(func=cmd_backtest)
+
+    p = sub.add_parser("validate", help="перебор параметров, walk-forward, Монте-Карло")
+    _add_common(p)
+    p.add_argument("--grid-lookbacks", default="20,60,120,250;60,120,250;50,100,200", help="варианты горизонтов через ';'")
+    p.add_argument("--grid-stops", default="6,8,10,none", help="варианты стопа в ATR через запятую (none — без стопа)")
+    p.add_argument("--grid-signals", default="tsmom,breakout")
+    p.add_argument("--is-days", type=int, default=1260)
+    p.add_argument("--oos-days", type=int, default=252)
+    p.add_argument("--mc-sims", type=int, default=2000)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--jobs", type=int, default=1)
+    p.add_argument("--plot", default=None)
+    p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("compare", help="фиксированный риск против мартингейла")
+    _add_common(p)
+    p.add_argument("--martingale-base", type=float, default=0.5, help="базовый риск мартингейла, %")
+    p.add_argument("--martingale-cap", type=float, default=4.0, help="потолок риска после серии убытков, %")
+    p.add_argument("--martingale-leverage", type=float, default=100.0, help="допустимый рычаг (маржа)")
+    p.add_argument(
+        "--martingale-guards",
+        action="store_true",
+        help="оставить мартингейлу портфельные лимиты (heat, целевая волатильность)",
+    )
+    p.add_argument("--plot", default=None)
+    p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("demo", help="быстрый прогон на синтетических данных")
+    _add_common(p)
+    p.add_argument("--plot", default=None)
+    p.add_argument("--json", default=None)
+    p.set_defaults(func=cmd_demo)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+# =============================================================================
+if __name__ == "__main__":
+    raise SystemExit(main())

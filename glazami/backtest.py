@@ -109,7 +109,8 @@ class BacktestResult:
     symbols: list[str]
 
 
-def _auto_warmup(strategy: StrategyParams, bt: BacktestParams) -> int:
+def auto_warmup(strategy: StrategyParams, bt: BacktestParams) -> int:
+    """Сколько баров нужно, чтобы сигналы и ковариация были определены."""
     return max(max(strategy.lookbacks), strategy.atr_period, bt.cov_lookback) + 2
 
 
@@ -150,7 +151,7 @@ def run_backtest(
     carry_long = np.array([s.carry_long for s in specs]) / bt.annualization
     carry_short = np.array([s.carry_short for s in specs]) / bt.annualization
 
-    warmup = bt.warmup if bt.warmup is not None else _auto_warmup(strategy, bt)
+    warmup = bt.warmup if bt.warmup is not None else auto_warmup(strategy, bt)
     start = max(min(warmup, n_bars - 1), 1)
 
     with np.errstate(divide="ignore", invalid="ignore"):

@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import pandas as pd
 
-from .backtest import _auto_warmup, run_backtest
+from .backtest import auto_warmup, run_backtest
 from .config import BacktestParams, RiskParams, StrategyParams
 from .data import MarketData
 from .metrics import annualized_return, annualized_vol, max_drawdown_info, sharpe, t_stat
@@ -135,7 +135,7 @@ def walk_forward(
     bt = bt or BacktestParams()
     if not grid:
         raise ValueError("grid is empty")
-    warmup = bt.warmup if bt.warmup is not None else max(_auto_warmup(p, bt) for p in grid)
+    warmup = bt.warmup if bt.warmup is not None else max(auto_warmup(p, bt) for p in grid)
 
     index = data.close.index
     n = len(index)

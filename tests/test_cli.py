@@ -1,14 +1,14 @@
 import numpy as np
 import pandas as pd
 
-from glazami.cli import _auto_warmup, _window, build_parser
+from glazami.cli import _window, build_parser, cli_warmup
 from glazami.config import StrategyParams
 from glazami.data import synthetic_market_data
 
 
 def test_auto_warmup_covers_full_lookback_and_atr():
     strategy = StrategyParams(lookbacks=(20, 60, 120, 250), atr_period=20)
-    warmup = _auto_warmup(strategy)
+    warmup = cli_warmup(strategy)
     assert warmup >= max(strategy.lookbacks)
     assert warmup >= 2 * strategy.atr_period
 

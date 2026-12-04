@@ -153,7 +153,7 @@ def _window(data: MarketData, args: argparse.Namespace, warmup: int) -> tuple[Ma
     return data.iloc(lo - w, hi), BacktestParams(warmup=w, execution_delay=max(int(delay), 1))
 
 
-def _auto_warmup(strategy: StrategyParams) -> int:
+def cli_warmup(strategy: StrategyParams) -> int:
     """Баров истории до начала торговли.
 
     Нужен полный горизонт пробоя/моментума, устойчивый ATR и разогрев
@@ -231,7 +231,7 @@ def cmd_data(args: argparse.Namespace) -> int:
 def cmd_backtest(args: argparse.Namespace) -> int:
     data = _load_data(args)
     strategy = _strategy(args)
-    window, bt = _window(data, args, _auto_warmup(strategy))
+    window, bt = _window(data, args, cli_warmup(strategy))
     result = run_backtest(window, strategy, _risk(args), bt)
     summary = performance_summary(result)
     if data.close_only:
@@ -256,7 +256,7 @@ def cmd_backtest(args: argparse.Namespace) -> int:
 def cmd_validate(args: argparse.Namespace) -> int:
     data = _load_data(args)
     base_strategy = _strategy(args)
-    window, bt = _window(data, args, _auto_warmup(base_strategy))
+    window, bt = _window(data, args, cli_warmup(base_strategy))
     risk = _risk(args)
 
     lookbacks = [
@@ -325,7 +325,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 def cmd_compare(args: argparse.Namespace) -> int:
     data = _load_data(args)
     strategy = _strategy(args)
-    window, bt = _window(data, args, _auto_warmup(strategy))
+    window, bt = _window(data, args, cli_warmup(strategy))
 
     fixed = run_backtest(window, strategy, _risk(args), bt)
 
