@@ -82,6 +82,9 @@ class RiskParams:
     max_gross_leverage: float | None = 5.0  # валовой рычаг (номинал / капитал)
     target_vol: float | None = 0.10  # целевая годовая волатильность; heat и плечо ограничены явно
     max_positions: int = 20
+    # Максимум нетто-позиций в одну сторону по валютным парам, где доллар — вторая
+    # нога. Иначе «16 независимых инструментов» превращаются в одну ставку на доллар.
+    max_dollar_net: int | None = None
     daily_loss_limit: float | None = 0.15  # дневной лимит потерь -> пауза (5% не срабатывало никогда)
     max_drawdown_stop: float | None = None  # просадка -> остановка до конца периода
     pause_days: int = 5

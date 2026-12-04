@@ -2,12 +2,11 @@
 
 Команды:
   size       калькулятор размера позиции по риску
-  download   скачать публичные данные (курсы ФРС, нефть, газ)
+  download   скачать публичные данные (курсы ФРС H.10)
   data       показать качество загруженных данных
   backtest   прогон стратегии на истории
   validate   перебор параметров, walk-forward, Монте-Карло
   compare    фиксированный риск против мартингейла на тех же сигналах
-  demo       быстрый прогон на синтетических данных
 """
 
 from __future__ import annotations
@@ -18,6 +17,7 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from .backtest import MartingaleRisk, run_backtest
@@ -25,14 +25,14 @@ from .config import BacktestParams, RiskParams, StrategyParams
 from .data import (
     EXTENDED_SYMBOLS,
     MAJOR_SYMBOLS,
-    MULTI_SYMBOLS,
     MarketData,
     download_sample_data,
     load_ohlc_dir,
     load_sample_universe,
+    stale_runs,
     synthetic_market_data,
 )
-from .metrics import deflated_sharpe_ratio, performance_summary
+from .metrics import deflated_sharpe_ratio, dollar_beta, information_ratio, performance_summary
 from .report import format_monte_carlo, format_report, plot_comparison, plot_report
 from .validation import default_grid, monte_carlo, run_grid, walk_forward
 
@@ -44,9 +44,9 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--data", default="data", help="директория с данными")
     parser.add_argument(
         "--universe",
-        choices=("major", "multi", "extended", "all"),
+        choices=("major", "extended", "all"),
         default="extended",
-        help="набор инструментов: major — 10 валют; extended — валюты + развивающиеся; multi — extended + нефть",
+        help="major — 10 мажоров; extended — мажоры + развивающиеся; all — все доступные",
     )
     parser.add_argument("--symbols", default=None, help="список инструментов через запятую")
     parser.add_argument("--pattern", default="*.csv", help="шаблон файлов для --source ohlc")
@@ -64,8 +64,14 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--stop-atr", type=float, default=8.0, help="скользящий стоп в ATR; 0 — без стопа")
     parser.add_argument("--delay", type=int, default=None, help="задержка исполнения, баров")
     parser.add_argument("--equity", type=float, default=100_000.0, help="начальный капитал")
-    parser.add_argument("--risk", type=float, default=1.0, help="риск на сделку (1R), %")
-    parser.add_argument("--max-heat", type=float, default=6.0, help="суммарный риск до стопов, %")
+    parser.add_argument(
+        "--rf",
+        type=float,
+        default=3.0,
+        help="безрисковая ставка для Sharpe, %% годовых; 0 — «сырой» Sharpe",
+    )
+    parser.add_argument("--risk", type=float, default=1.0, help="риск на сделку (1R), процент капитала")
+    parser.add_argument("--max-heat", type=float, default=6.0, help="суммарный риск до стопов, процент капитала")
     parser.add_argument(
         "--swap-penalty",
         type=float,
@@ -73,20 +79,26 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
         help="надбавка брокера к свопу, %% годовых; 0 — только разница ставок ЦБ",
     )
     parser.add_argument(
+        "--max-dollar-net",
+        type=int,
+        default=6,
+        help="максимум нетто-позиций в одну сторону по доллару (0 — выключить)",
+    )
+    parser.add_argument(
         "--max-corr-heat",
         type=float,
         default=10.0,
-        help="риск с учётом корреляций (sqrt(w'Cw)), %; 0 — выключить",
+        help="риск с учётом корреляций (sqrt(w'Cw)), процент; 0 — выключить",
     )
     parser.add_argument("--max-leverage", type=float, default=5.0, help="лимит валового рычага")
-    parser.add_argument("--target-vol", type=float, default=10.0, help="целевая волатильность портфеля, %; 0 — выключить")
+    parser.add_argument("--target-vol", type=float, default=10.0, help="целевая волатильность портфеля, процент; 0 — выключить")
     parser.add_argument(
         "--daily-loss-limit",
         type=float,
         default=15.0,
         help="дневной лимит потерь, %%; 0 — выключить (5%% на дневных данных не срабатывает)",
     )
-    parser.add_argument("--max-dd-stop", type=float, default=0.0, help="остановка при просадке, %; 0 — выключить")
+    parser.add_argument("--max-dd-stop", type=float, default=0.0, help="остановка при просадке, процент; 0 — выключить")
 
 
 def _universe_symbols(args: argparse.Namespace) -> list[str] | None:
@@ -94,8 +106,6 @@ def _universe_symbols(args: argparse.Namespace) -> list[str] | None:
         return [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
     if args.universe == "major":
         return list(MAJOR_SYMBOLS)
-    if args.universe == "multi":
-        return list(MAJOR_SYMBOLS) + list(EXTENDED_SYMBOLS) + list(MULTI_SYMBOLS)
     if args.universe == "extended":
         return list(MAJOR_SYMBOLS) + list(EXTENDED_SYMBOLS)
     return None
@@ -131,6 +141,7 @@ def _risk(args: argparse.Namespace, **overrides) -> RiskParams:
         risk_per_trade=args.risk / 100.0,
         max_portfolio_heat=args.max_heat / 100.0 if args.max_heat > 0 else None,
         max_correlated_heat=args.max_corr_heat / 100.0 if args.max_corr_heat > 0 else None,
+        max_dollar_net=args.max_dollar_net if args.max_dollar_net > 0 else None,
         max_gross_leverage=args.max_leverage if args.max_leverage > 0 else None,
         target_vol=args.target_vol / 100.0 if args.target_vol > 0 else None,
         daily_loss_limit=args.daily_loss_limit / 100.0 if args.daily_loss_limit > 0 else None,
@@ -233,7 +244,7 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     strategy = _strategy(args)
     window, bt = _window(data, args, cli_warmup(strategy))
     result = run_backtest(window, strategy, _risk(args), bt)
-    summary = performance_summary(result)
+    summary = performance_summary(result, rf=args.rf / 100.0)
     if data.close_only:
         print(
             "ВНИМАНИЕ: данные только с ценами закрытия. ATR скорректирован на типичный\n"
@@ -250,6 +261,36 @@ def cmd_backtest(args: argparse.Namespace) -> int:
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
         Path(args.json).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"JSON: {args.json}")
+    return 0
+
+
+def cmd_analyze(args: argparse.Namespace) -> int:
+    """Разложить результат: сколько в нём стратегии, а сколько — просто доллара."""
+    data = _load_data(args)
+    strategy = _strategy(args)
+    window, bt = _window(data, args, cli_warmup(strategy))
+    result = run_backtest(window, strategy, _risk(args), bt)
+    rf = args.rf / 100.0
+    summary = performance_summary(result, rf=rf)
+
+    # долларовый фактор: равновзвешенная корзина всех инструментов
+    dollar = window.close.pct_change().mean(axis=1).reindex(result.returns.index).fillna(0.0)
+    beta = dollar_beta(result.returns, dollar)
+    ir = information_ratio(result.returns, dollar)
+    r_pair = result.returns.dropna().align(dollar.dropna(), join="inner")
+    corr = float(np.corrcoef(r_pair[0], r_pair[1])[0, 1]) if len(r_pair[0]) > 2 else float("nan")
+
+    print(format_report(summary, _title(args, data) + f"  [Sharpe с rf {args.rf:g}%]"))
+    print()
+    print("Разложение результата")
+    print("-" * 78)
+    print(f"Безрисковая ставка:        {args.rf:g}% годовых")
+    print(f"Sharpe с rf:               {summary['sharpe']:+.2f}   (без rf: {summary['sharpe_net']:+.2f})")
+    print(f"Бета к корзине валют:      {beta:+.2f}")
+    print(f"Доля дисперсии от корзины: {corr ** 2:.0%}")
+    print(f"Информационный коэффициент: {ir:+.2f}   (доходность сверх корзины на единицу отклонения)")
+    if not np.isfinite(ir) or abs(ir) < 0.15:
+        print("Вывод: результат почти неотличим от простого удержания корзины валют.")
     return 0
 
 
@@ -348,8 +389,10 @@ def cmd_compare(args: argparse.Namespace) -> int:
     )
     martingale = run_backtest(window, strategy, martingale_risk, bt, schedule=schedule)
 
-    fixed_summary = performance_summary(fixed)
-    martingale_summary = performance_summary(martingale)
+    # rf обязателен: иначе compare показывает «сырой» Sharpe, а backtest рядом —
+    # честный с безрисковой ставкой, и две команды расходятся в оценке.
+    fixed_summary = performance_summary(fixed, rf=args.rf / 100.0)
+    martingale_summary = performance_summary(martingale, rf=args.rf / 100.0)
     print(format_report(fixed_summary, "Фиксированный риск + контроль портфеля"))
     print()
     guards = " с портфельными лимитами" if guarded else " без портфельных лимитов"
@@ -390,25 +433,20 @@ def cmd_compare(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_demo(args: argparse.Namespace) -> int:
-    args.source = "synthetic"
-    return cmd_backtest(args)
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="glazami", description="Диверсифицированный тренд-фолловинг с контролем риска")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("size", help="калькулятор размера позиции по риску")
     p.add_argument("--equity", type=float, required=True, help="капитал счёта")
-    p.add_argument("--risk", type=float, default=0.5, help="риск на сделку, %")
+    p.add_argument("--risk", type=float, default=0.5, help="риск на сделку, процент")
     p.add_argument("--stop-pips", type=float, required=True, help="расстояние до стопа, пунктов")
     p.add_argument("--pair", default="EURUSD")
     p.add_argument("--price", type=float, default=None, help="текущая цена (для пар с базой USD)")
     p.add_argument("--quote-usd", type=float, default=None, help="USD за единицу валюты котировки (для кроссов)")
     p.set_defaults(func=cmd_size)
 
-    p = sub.add_parser("download", help="скачать публичные данные (курсы ФРС, нефть, газ)")
+    p = sub.add_parser("download", help="скачать публичные данные (курсы ФРС H.10)")
     p.add_argument("--data", default="data")
     p.set_defaults(func=cmd_download)
 
@@ -435,10 +473,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--plot", default=None)
     p.set_defaults(func=cmd_validate)
 
+    p = sub.add_parser("analyze", help="разложение результата: стратегия или долларовый фактор")
+    _add_common(p)
+    p.set_defaults(func=cmd_analyze)
+
     p = sub.add_parser("compare", help="фиксированный риск против мартингейла")
     _add_common(p)
-    p.add_argument("--martingale-base", type=float, default=0.5, help="базовый риск мартингейла, %")
-    p.add_argument("--martingale-cap", type=float, default=4.0, help="потолок риска после серии убытков, %")
+    p.add_argument("--martingale-base", type=float, default=0.5, help="базовый риск мартингейла, процент")
+    p.add_argument("--martingale-cap", type=float, default=4.0, help="потолок риска после серии убытков, процент")
     p.add_argument("--martingale-leverage", type=float, default=100.0, help="допустимый рычаг (маржа)")
     p.add_argument(
         "--martingale-guards",
@@ -447,12 +489,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--plot", default=None)
     p.set_defaults(func=cmd_compare)
-
-    p = sub.add_parser("demo", help="быстрый прогон на синтетических данных")
-    _add_common(p)
-    p.add_argument("--plot", default=None)
-    p.add_argument("--json", default=None)
-    p.set_defaults(func=cmd_demo)
 
     return parser
 

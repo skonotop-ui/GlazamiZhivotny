@@ -11,6 +11,8 @@ from glazami.metrics import (
     annualized_return,
     annualized_vol,
     deflated_sharpe_ratio,
+    dollar_beta,
+    information_ratio,
     drawdown_series,
     expected_max_sharpe,
     max_drawdown_info,
@@ -127,3 +129,31 @@ def test_performance_summary_on_backtest():
     assert summary["max_positions"] <= result.risk.max_positions
     assert summary["tail_kurtosis"] >= 0
     assert summary["ruin_date"] is None
+
+
+def test_sharpe_honours_risk_free_rate():
+    """Sharpe с безрисковой ставкой должен быть ниже «сырого» ровно на её вклад."""
+    idx = pd.bdate_range("2020-01-01", periods=252)
+    returns = pd.Series(np.full(252, 0.0004), index=idx)  # 10% годовых без волатильности
+    returns.iloc[::2] += 0.0002
+    returns.iloc[1::2] -= 0.0002
+    raw = sharpe(returns)
+    net = sharpe(returns, rf=0.03)
+    assert net < raw
+    # при ставке 3% годовых дневная надбавка 0.03/252
+    expected = (returns.mean() - 0.03 / 252) / returns.std(ddof=1) * np.sqrt(252)
+    assert net == pytest.approx(expected, rel=1e-9)
+
+
+def test_information_ratio_is_zero_for_identical_series():
+    idx = pd.bdate_range("2020-01-01", periods=200)
+    rng = np.random.default_rng(0)
+    series = pd.Series(rng.normal(0, 0.01, 200), index=idx)
+    assert information_ratio(series, series) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_dollar_beta_of_doubled_series_is_two():
+    idx = pd.bdate_range("2020-01-01", periods=200)
+    rng = np.random.default_rng(1)
+    dollar = pd.Series(rng.normal(0, 0.01, 200), index=idx)
+    assert dollar_beta(2.0 * dollar, dollar) == pytest.approx(2.0, rel=1e-9)

@@ -97,6 +97,7 @@ class BacktestResult:
     gross_leverage: pd.Series
     heat: pd.Series
     heat_correlated: pd.Series
+    dollar_net: pd.Series
     n_positions: pd.Series
     positions: pd.DataFrame
     trades: pd.DataFrame
@@ -201,6 +202,7 @@ def run_backtest(
     gross = np.zeros(n_bars)
     heat = np.zeros(n_bars)
     heat_corr = np.zeros(n_bars)
+    dollar_net = np.zeros(n_bars)
     npos = np.zeros(n_bars, dtype=int)
     pos_hist = np.zeros((n_bars, n_inst))
     trades: list[dict] = []
@@ -255,6 +257,19 @@ def run_backtest(
             for b in range(len(open_idx)):
                 var += signs[a] * signs[b] * risks[a] * risks[b] * corr[a, b]
         return float(np.sqrt(max(var, 0.0)))
+
+    # инструменты, где цена = USD за единицу ВАЛЮТЫ: лонг = короткий доллар.
+    # Для пар вида USDXXX (не используются) знак был бы обратным.
+    usd_leg = np.array([1.0 if s.endswith("USD") else (-1.0 if s.startswith("USD") else 0.0) for s in symbols])
+
+    def dollar_net_after(i: int, direction: float) -> float:
+        """Нетто-позиции в сторону доллара с учётом новой сделки по i (знак).
+
+        +N значит N длинных валют против доллара (короткий доллар),
+        -N — наоборот. Инструменты без долларовой ноги не учитываются.
+        """
+        net_now = float(np.sum(np.sign(units) * usd_leg))
+        return net_now + direction * usd_leg[i]
 
     def close_position(i: int, t: int, price: float, reason: str) -> None:
         nonlocal cash
@@ -315,6 +330,12 @@ def run_backtest(
         if risk_budget <= 0:
             return False
         wanted = risk_budget / (unit_risk * pv[i])
+
+        # нетто-экспозиция к доллару: не даём всем сделкам стать одной ставкой
+        if risk.max_dollar_net is not None and usd_leg[i] != 0.0:
+            net = dollar_net_after(i, direction)
+            if abs(net) > float(risk.max_dollar_net):
+                return False
 
         # heat — текущий риск до стопа; новая позиция резервирует столько же,
         # иначе каждая сделка пробивает лимит в stop_atr / risk_atr раз
@@ -488,6 +509,7 @@ def run_backtest(
         gross[t] = gross_notional / eq if eq > 0 else 0.0
         heat[t] = open_heat / eq if eq > 0 else 0.0
         heat_corr[t] = correlated_risk(open_heat, t) / eq if eq > 0 else 0.0
+        dollar_net[t] = float(np.sum(np.sign(units) * usd_leg))
         npos[t] = int(np.count_nonzero(units))
         pos_hist[t] = units
 
@@ -571,6 +593,7 @@ def run_backtest(
         gross_leverage=pd.Series(gross[first:][mask], index=out_index, name="gross_leverage"),
         heat=pd.Series(heat[first:][mask], index=out_index, name="heat"),
         heat_correlated=pd.Series(heat_corr[first:][mask], index=out_index, name="heat_correlated"),
+        dollar_net=pd.Series(dollar_net[first:][mask], index=out_index, name="dollar_net"),
         n_positions=pd.Series(npos[first:][mask], index=out_index, name="n_positions"),
         positions=pd.DataFrame(pos_hist[first:][mask], index=out_index, columns=symbols),
         trades=pd.DataFrame(trades, columns=TRADE_COLUMNS),

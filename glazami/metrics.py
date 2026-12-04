@@ -208,7 +208,33 @@ def trade_stats(trades: pd.DataFrame) -> dict:
     }
 
 
-def performance_summary(result: BacktestResult, periods: float = 252.0) -> dict:
+def information_ratio(returns: pd.Series, benchmark: pd.Series, periods: float = 252.0) -> float:
+    """Информационный коэффициент: доходность сверх бенчмарка на единицу отклонения.
+
+    Нужен, чтобы отделить «стратегия что-то умеет» от «стратегия просто была
+    в рынке». Если IR около нуля — вся доходность объясняется бенчмарком.
+    """
+    r = returns.dropna().align(benchmark.dropna(), join="inner")[0]
+    b = returns.dropna().align(benchmark.dropna(), join="inner")[1]
+    active = r - b
+    sd = active.std(ddof=1)
+    if not np.isfinite(sd):
+        return float("nan")
+    if sd == 0:
+        return 0.0 if abs(float(active.mean())) < 1e-15 else float("inf")
+    return float(active.mean() / sd * math.sqrt(periods))
+
+
+def dollar_beta(returns: pd.Series, dollar_returns: pd.Series) -> float:
+    """Бета к долларовому фактору: сколько из результата — просто ставка на доллар."""
+    r, d = returns.dropna().align(dollar_returns.dropna(), join="inner")
+    var = float(d.var(ddof=1))
+    if var <= 0:
+        return float("nan")
+    return float(r.cov(d) / var)
+
+
+def performance_summary(result: BacktestResult, periods: float = 252.0, rf: float = 0.0) -> dict:
     """Сводка по результату бэктеста."""
     equity = result.equity
     returns = result.returns
@@ -231,8 +257,10 @@ def performance_summary(result: BacktestResult, periods: float = 252.0) -> dict:
         "total_return": float(equity.iloc[-1] / equity.iloc[0] - 1.0) if equity.iloc[0] > 0 else float("nan"),
         "cagr": cagr,
         "vol": annualized_vol(returns, periods),
-        "sharpe": sharpe(returns, periods),
-        "sortino": sortino(returns, periods),
+        "sharpe": sharpe(returns, periods, rf=rf),
+        "sharpe_net": sharpe(returns, periods),
+        "sortino": sortino(returns, periods, rf=rf),
+        "risk_free": float(rf),
         "max_drawdown": float(mdd["depth"]),
         "max_drawdown_peak": mdd["peak"],
         "max_drawdown_trough": mdd["trough"],

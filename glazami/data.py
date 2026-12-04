@@ -24,18 +24,10 @@ from .config import Instrument
 # ---------------------------------------------------------------------------
 RAW_BASE = "https://raw.githubusercontent.com/{repo}/main/{path}"
 
-# Публичные наборы (ODC-PDDL): курсы ФРС и спотовые цены энергоносителей (EIA).
+# Публичный набор (ODC-PDDL): курсы ФРС H.10. Единственный источник по умолчанию:
+# это рыночные дневные курсы с 1971 года, лицензия чистая, история длинная.
 SAMPLE_FILES = {
     "fed_daily.csv": ("datasets/exchange-rates", "data/daily.csv"),
-    "brent-daily.csv": ("datasets/oil-prices", "data/brent-daily.csv"),
-    "wti-daily.csv": ("datasets/oil-prices", "data/wti-daily.csv"),
-    "natural-gas-daily.csv": ("datasets/natural-gas", "data/daily.csv"),
-}
-
-COMMODITY_FILES = {
-    "BRENT": "brent-daily.csv",
-    "WTI": "wti-daily.csv",
-    "NATGAS": "natural-gas-daily.csv",
 }
 
 FED_URL = RAW_BASE.format(repo=SAMPLE_FILES["fed_daily.csv"][0], path=SAMPLE_FILES["fed_daily.csv"][1])
@@ -139,13 +131,9 @@ FED_INSTRUMENTS: dict[str, Instrument] = {
     "ZARUSD": _fx("ZARUSD", 10.0, 3.0),
 }
 
-# Сырьё: цена — USD за единицу (баррель нефти, MMBtu газа). Спреды — оценка.
-COMMODITY_INSTRUMENTS: dict[str, Instrument] = {
-    "BRENT": Instrument("BRENT", contract_size=1_000.0, lot_step=1.0, spread_bps=5.0, slippage_bps=2.0),
-    "WTI": Instrument("WTI", contract_size=1_000.0, lot_step=1.0, spread_bps=5.0, slippage_bps=2.0),
-    "NATGAS": Instrument("NATGAS", contract_size=10_000.0, lot_step=1.0, spread_bps=20.0, slippage_bps=5.0),
-}
-MULTI_SYMBOLS = ["BRENT", "WTI", "NATGAS"]
+# Сырьевые спотовые ряды (Brent/WTI/Henry Hub) из проекта убраны: они не торгуемые
+# фьючерсы, содержат выбросы (+319% за день у газа) и не улучшали ни Sharpe, ни
+# просадку. Свои фьючерсные данные можно подать через --source ohlc.
 
 MAJOR_SYMBOLS = [
     "AUDUSD",
@@ -352,7 +340,7 @@ def load_fed_rates(path: str | Path, symbols: list[str] | None = None) -> Market
 
 
 def download_sample_data(dest_dir: str | Path, timeout: int = 120) -> list[Path]:
-    """Скачать публичные наборы (курсы ФРС, нефть Brent/WTI, природный газ)."""
+    """Скачать курсы ФРС H.10 (единственный источник по умолчанию)."""
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
@@ -378,17 +366,6 @@ def load_sample_universe(directory: str | Path, symbols: list[str] | None = None
         fed = _fed_close_frame(fed_path)
         for symbol in fed.columns:
             frames[symbol] = fed[symbol]
-    for symbol, filename in COMMODITY_FILES.items():
-        path = directory / filename
-        if not path.exists():
-            continue
-        raw = pd.read_csv(path)
-        dates = pd.to_datetime(raw.iloc[:, 0])
-        prices = pd.to_numeric(raw.iloc[:, 1], errors="coerce")
-        series = pd.Series(prices.to_numpy(), index=pd.DatetimeIndex(dates))
-        series = series[~series.index.duplicated(keep="last")].sort_index()
-        frames[symbol] = series.where(series > 0)
-
     if not frames:
         raise ValueError(f"no sample data files found in {directory}")
     if symbols is not None:
@@ -397,12 +374,9 @@ def load_sample_universe(directory: str | Path, symbols: list[str] | None = None
             raise ValueError(f"symbols not available in sample data: {missing}")
         frames = {s: frames[s] for s in symbols}
 
-    instruments: dict[str, Instrument] = {}
-    for symbol in frames:
-        if symbol in COMMODITY_INSTRUMENTS:
-            instruments[symbol] = COMMODITY_INSTRUMENTS[symbol]
-        else:
-            instruments[symbol] = FED_INSTRUMENTS.get(symbol, _fx(symbol, 5.0, 2.0))
+    instruments: dict[str, Instrument] = {
+        symbol: FED_INSTRUMENTS.get(symbol, _fx(symbol, 5.0, 2.0)) for symbol in frames
+    }
     close = pd.DataFrame(frames).sort_index()
     return MarketData.from_close(close, instruments, name="sample")
 
@@ -417,6 +391,36 @@ def _parse_dates(values: pd.Series) -> pd.DatetimeIndex:
     text = values.astype(str)
     dayfirst = bool(text.str.match(_DOT_DATE).mean() > 0.9)
     return pd.to_datetime(text, dayfirst=dayfirst, format="mixed")
+
+
+def stale_runs(close: pd.DataFrame, min_days: int = 5) -> pd.DataFrame:
+    """Найти серии одинаковых цен длиннее min_days — признак залипших котировок.
+
+    Для валют ФРС это нормально на коротких отрезках (выходные, пеги), но длинная
+    серия означает, что в данные попал административный курс, а не рынок: ATR
+    около нуля, размер позиции взрывается, а «пробои» становятся фиктивными.
+    """
+    rows = []
+    for symbol in close.columns:
+        s = close[symbol].dropna()
+        if len(s) < 2:
+            continue
+        changed = s.diff().abs() > 0
+        # длины серий без изменений
+        run = 0
+        longest = 0
+        for flag in changed.to_numpy()[1:]:
+            if flag:
+                longest = max(longest, run)
+                run = 0
+            else:
+                run += 1
+        longest = max(longest, run)
+        rows.append({"symbol": symbol, "longest_flat_days": int(longest), "bars": int(len(s))})
+    frame = pd.DataFrame(rows).set_index("symbol") if rows else pd.DataFrame()
+    if not frame.empty:
+        frame["stale"] = frame["longest_flat_days"] >= min_days
+    return frame
 
 
 def normalize_fx_symbol(symbol: str) -> tuple[str, bool]:

@@ -5,15 +5,15 @@
 Логика не переписана: модули и тесты перенесены как есть, изменены только
 импорты и добавлен мини-раннер тестов (pytest не нужен).
 
-    python glazami_single.py selftest                 # 72 теста
+    python glazami_single.py selftest                 # все тесты из tests/
     python glazami_single.py selftest -v              # с именами тестов
     python glazami_single.py download
     python glazami_single.py data
     python glazami_single.py backtest --stop-atr 10 --plot reports/backtest.png
     python glazami_single.py validate --jobs 2
+    python glazami_single.py analyze                  # стратегия или долларовый фактор
     python glazami_single.py compare --plot reports/compare.png
     python glazami_single.py size --equity 10000 --risk 0.5 --stop-pips 25 --pair EURUSD
-    python glazami_single.py demo --source synthetic
 
 Зависимости: numpy, pandas; matplotlib — только для --plot.
 
@@ -25,7 +25,9 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import inspect
+import io
 import math
 import re
 import shutil
@@ -119,6 +121,9 @@ class RiskParams:
     max_gross_leverage: float | None = 5.0  # валовой рычаг (номинал / капитал)
     target_vol: float | None = 0.10  # целевая годовая волатильность; heat и плечо ограничены явно
     max_positions: int = 20
+    # Максимум нетто-позиций в одну сторону по валютным парам, где доллар — вторая
+    # нога. Иначе «16 независимых инструментов» превращаются в одну ставку на доллар.
+    max_dollar_net: int | None = None
     daily_loss_limit: float | None = 0.15  # дневной лимит потерь -> пауза (5% не срабатывало никогда)
     max_drawdown_stop: float | None = None  # просадка -> остановка до конца периода
     pause_days: int = 5
@@ -272,18 +277,10 @@ def ex_ante_vol(weights: np.ndarray, cov: np.ndarray, annualization: float = 252
 # ---------------------------------------------------------------------------
 RAW_BASE = "https://raw.githubusercontent.com/{repo}/main/{path}"
 
-# Публичные наборы (ODC-PDDL): курсы ФРС и спотовые цены энергоносителей (EIA).
+# Публичный набор (ODC-PDDL): курсы ФРС H.10. Единственный источник по умолчанию:
+# это рыночные дневные курсы с 1971 года, лицензия чистая, история длинная.
 SAMPLE_FILES = {
     "fed_daily.csv": ("datasets/exchange-rates", "data/daily.csv"),
-    "brent-daily.csv": ("datasets/oil-prices", "data/brent-daily.csv"),
-    "wti-daily.csv": ("datasets/oil-prices", "data/wti-daily.csv"),
-    "natural-gas-daily.csv": ("datasets/natural-gas", "data/daily.csv"),
-}
-
-COMMODITY_FILES = {
-    "BRENT": "brent-daily.csv",
-    "WTI": "wti-daily.csv",
-    "NATGAS": "natural-gas-daily.csv",
 }
 
 FED_URL = RAW_BASE.format(repo=SAMPLE_FILES["fed_daily.csv"][0], path=SAMPLE_FILES["fed_daily.csv"][1])
@@ -387,13 +384,9 @@ FED_INSTRUMENTS: dict[str, Instrument] = {
     "ZARUSD": _fx("ZARUSD", 10.0, 3.0),
 }
 
-# Сырьё: цена — USD за единицу (баррель нефти, MMBtu газа). Спреды — оценка.
-COMMODITY_INSTRUMENTS: dict[str, Instrument] = {
-    "BRENT": Instrument("BRENT", contract_size=1_000.0, lot_step=1.0, spread_bps=5.0, slippage_bps=2.0),
-    "WTI": Instrument("WTI", contract_size=1_000.0, lot_step=1.0, spread_bps=5.0, slippage_bps=2.0),
-    "NATGAS": Instrument("NATGAS", contract_size=10_000.0, lot_step=1.0, spread_bps=20.0, slippage_bps=5.0),
-}
-MULTI_SYMBOLS = ["BRENT", "WTI", "NATGAS"]
+# Сырьевые спотовые ряды (Brent/WTI/Henry Hub) из проекта убраны: они не торгуемые
+# фьючерсы, содержат выбросы (+319% за день у газа) и не улучшали ни Sharpe, ни
+# просадку. Свои фьючерсные данные можно подать через --source ohlc.
 
 MAJOR_SYMBOLS = [
     "AUDUSD",
@@ -600,7 +593,7 @@ def load_fed_rates(path: str | Path, symbols: list[str] | None = None) -> Market
 
 
 def download_sample_data(dest_dir: str | Path, timeout: int = 120) -> list[Path]:
-    """Скачать публичные наборы (курсы ФРС, нефть Brent/WTI, природный газ)."""
+    """Скачать курсы ФРС H.10 (единственный источник по умолчанию)."""
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
@@ -626,17 +619,6 @@ def load_sample_universe(directory: str | Path, symbols: list[str] | None = None
         fed = _fed_close_frame(fed_path)
         for symbol in fed.columns:
             frames[symbol] = fed[symbol]
-    for symbol, filename in COMMODITY_FILES.items():
-        path = directory / filename
-        if not path.exists():
-            continue
-        raw = pd.read_csv(path)
-        dates = pd.to_datetime(raw.iloc[:, 0])
-        prices = pd.to_numeric(raw.iloc[:, 1], errors="coerce")
-        series = pd.Series(prices.to_numpy(), index=pd.DatetimeIndex(dates))
-        series = series[~series.index.duplicated(keep="last")].sort_index()
-        frames[symbol] = series.where(series > 0)
-
     if not frames:
         raise ValueError(f"no sample data files found in {directory}")
     if symbols is not None:
@@ -645,12 +627,9 @@ def load_sample_universe(directory: str | Path, symbols: list[str] | None = None
             raise ValueError(f"symbols not available in sample data: {missing}")
         frames = {s: frames[s] for s in symbols}
 
-    instruments: dict[str, Instrument] = {}
-    for symbol in frames:
-        if symbol in COMMODITY_INSTRUMENTS:
-            instruments[symbol] = COMMODITY_INSTRUMENTS[symbol]
-        else:
-            instruments[symbol] = FED_INSTRUMENTS.get(symbol, _fx(symbol, 5.0, 2.0))
+    instruments: dict[str, Instrument] = {
+        symbol: FED_INSTRUMENTS.get(symbol, _fx(symbol, 5.0, 2.0)) for symbol in frames
+    }
     close = pd.DataFrame(frames).sort_index()
     return MarketData.from_close(close, instruments, name="sample")
 
@@ -665,6 +644,36 @@ def _parse_dates(values: pd.Series) -> pd.DatetimeIndex:
     text = values.astype(str)
     dayfirst = bool(text.str.match(_DOT_DATE).mean() > 0.9)
     return pd.to_datetime(text, dayfirst=dayfirst, format="mixed")
+
+
+def stale_runs(close: pd.DataFrame, min_days: int = 5) -> pd.DataFrame:
+    """Найти серии одинаковых цен длиннее min_days — признак залипших котировок.
+
+    Для валют ФРС это нормально на коротких отрезках (выходные, пеги), но длинная
+    серия означает, что в данные попал административный курс, а не рынок: ATR
+    около нуля, размер позиции взрывается, а «пробои» становятся фиктивными.
+    """
+    rows = []
+    for symbol in close.columns:
+        s = close[symbol].dropna()
+        if len(s) < 2:
+            continue
+        changed = s.diff().abs() > 0
+        # длины серий без изменений
+        run = 0
+        longest = 0
+        for flag in changed.to_numpy()[1:]:
+            if flag:
+                longest = max(longest, run)
+                run = 0
+            else:
+                run += 1
+        longest = max(longest, run)
+        rows.append({"symbol": symbol, "longest_flat_days": int(longest), "bars": int(len(s))})
+    frame = pd.DataFrame(rows).set_index("symbol") if rows else pd.DataFrame()
+    if not frame.empty:
+        frame["stale"] = frame["longest_flat_days"] >= min_days
+    return frame
 
 
 def normalize_fx_symbol(symbol: str) -> tuple[str, bool]:
@@ -913,6 +922,7 @@ class BacktestResult:
     gross_leverage: pd.Series
     heat: pd.Series
     heat_correlated: pd.Series
+    dollar_net: pd.Series
     n_positions: pd.Series
     positions: pd.DataFrame
     trades: pd.DataFrame
@@ -1017,6 +1027,7 @@ def run_backtest(
     gross = np.zeros(n_bars)
     heat = np.zeros(n_bars)
     heat_corr = np.zeros(n_bars)
+    dollar_net = np.zeros(n_bars)
     npos = np.zeros(n_bars, dtype=int)
     pos_hist = np.zeros((n_bars, n_inst))
     trades: list[dict] = []
@@ -1071,6 +1082,19 @@ def run_backtest(
             for b in range(len(open_idx)):
                 var += signs[a] * signs[b] * risks[a] * risks[b] * corr[a, b]
         return float(np.sqrt(max(var, 0.0)))
+
+    # инструменты, где цена = USD за единицу ВАЛЮТЫ: лонг = короткий доллар.
+    # Для пар вида USDXXX (не используются) знак был бы обратным.
+    usd_leg = np.array([1.0 if s.endswith("USD") else (-1.0 if s.startswith("USD") else 0.0) for s in symbols])
+
+    def dollar_net_after(i: int, direction: float) -> float:
+        """Нетто-позиции в сторону доллара с учётом новой сделки по i (знак).
+
+        +N значит N длинных валют против доллара (короткий доллар),
+        -N — наоборот. Инструменты без долларовой ноги не учитываются.
+        """
+        net_now = float(np.sum(np.sign(units) * usd_leg))
+        return net_now + direction * usd_leg[i]
 
     def close_position(i: int, t: int, price: float, reason: str) -> None:
         nonlocal cash
@@ -1131,6 +1155,12 @@ def run_backtest(
         if risk_budget <= 0:
             return False
         wanted = risk_budget / (unit_risk * pv[i])
+
+        # нетто-экспозиция к доллару: не даём всем сделкам стать одной ставкой
+        if risk.max_dollar_net is not None and usd_leg[i] != 0.0:
+            net = dollar_net_after(i, direction)
+            if abs(net) > float(risk.max_dollar_net):
+                return False
 
         # heat — текущий риск до стопа; новая позиция резервирует столько же,
         # иначе каждая сделка пробивает лимит в stop_atr / risk_atr раз
@@ -1304,6 +1334,7 @@ def run_backtest(
         gross[t] = gross_notional / eq if eq > 0 else 0.0
         heat[t] = open_heat / eq if eq > 0 else 0.0
         heat_corr[t] = correlated_risk(open_heat, t) / eq if eq > 0 else 0.0
+        dollar_net[t] = float(np.sum(np.sign(units) * usd_leg))
         npos[t] = int(np.count_nonzero(units))
         pos_hist[t] = units
 
@@ -1387,6 +1418,7 @@ def run_backtest(
         gross_leverage=pd.Series(gross[first:][mask], index=out_index, name="gross_leverage"),
         heat=pd.Series(heat[first:][mask], index=out_index, name="heat"),
         heat_correlated=pd.Series(heat_corr[first:][mask], index=out_index, name="heat_correlated"),
+        dollar_net=pd.Series(dollar_net[first:][mask], index=out_index, name="dollar_net"),
         n_positions=pd.Series(npos[first:][mask], index=out_index, name="n_positions"),
         positions=pd.DataFrame(pos_hist[first:][mask], index=out_index, columns=symbols),
         trades=pd.DataFrame(trades, columns=TRADE_COLUMNS),
@@ -1602,7 +1634,33 @@ def trade_stats(trades: pd.DataFrame) -> dict:
     }
 
 
-def performance_summary(result: BacktestResult, periods: float = 252.0) -> dict:
+def information_ratio(returns: pd.Series, benchmark: pd.Series, periods: float = 252.0) -> float:
+    """Информационный коэффициент: доходность сверх бенчмарка на единицу отклонения.
+
+    Нужен, чтобы отделить «стратегия что-то умеет» от «стратегия просто была
+    в рынке». Если IR около нуля — вся доходность объясняется бенчмарком.
+    """
+    r = returns.dropna().align(benchmark.dropna(), join="inner")[0]
+    b = returns.dropna().align(benchmark.dropna(), join="inner")[1]
+    active = r - b
+    sd = active.std(ddof=1)
+    if not np.isfinite(sd):
+        return float("nan")
+    if sd == 0:
+        return 0.0 if abs(float(active.mean())) < 1e-15 else float("inf")
+    return float(active.mean() / sd * math.sqrt(periods))
+
+
+def dollar_beta(returns: pd.Series, dollar_returns: pd.Series) -> float:
+    """Бета к долларовому фактору: сколько из результата — просто ставка на доллар."""
+    r, d = returns.dropna().align(dollar_returns.dropna(), join="inner")
+    var = float(d.var(ddof=1))
+    if var <= 0:
+        return float("nan")
+    return float(r.cov(d) / var)
+
+
+def performance_summary(result: BacktestResult, periods: float = 252.0, rf: float = 0.0) -> dict:
     """Сводка по результату бэктеста."""
     equity = result.equity
     returns = result.returns
@@ -1625,8 +1683,10 @@ def performance_summary(result: BacktestResult, periods: float = 252.0) -> dict:
         "total_return": float(equity.iloc[-1] / equity.iloc[0] - 1.0) if equity.iloc[0] > 0 else float("nan"),
         "cagr": cagr,
         "vol": annualized_vol(returns, periods),
-        "sharpe": sharpe(returns, periods),
-        "sortino": sortino(returns, periods),
+        "sharpe": sharpe(returns, periods, rf=rf),
+        "sharpe_net": sharpe(returns, periods),
+        "sortino": sortino(returns, periods, rf=rf),
+        "risk_free": float(rf),
         "max_drawdown": float(mdd["depth"]),
         "max_drawdown_peak": mdd["peak"],
         "max_drawdown_trough": mdd["trough"],
@@ -2092,9 +2152,9 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--data", default="data", help="директория с данными")
     parser.add_argument(
         "--universe",
-        choices=("major", "multi", "extended", "all"),
+        choices=("major", "extended", "all"),
         default="extended",
-        help="набор инструментов: major — 10 валют; extended — валюты + развивающиеся; multi — extended + нефть",
+        help="major — 10 мажоров; extended — мажоры + развивающиеся; all — все доступные",
     )
     parser.add_argument("--symbols", default=None, help="список инструментов через запятую")
     parser.add_argument("--pattern", default="*.csv", help="шаблон файлов для --source ohlc")
@@ -2112,8 +2172,14 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--stop-atr", type=float, default=8.0, help="скользящий стоп в ATR; 0 — без стопа")
     parser.add_argument("--delay", type=int, default=None, help="задержка исполнения, баров")
     parser.add_argument("--equity", type=float, default=100_000.0, help="начальный капитал")
-    parser.add_argument("--risk", type=float, default=1.0, help="риск на сделку (1R), %")
-    parser.add_argument("--max-heat", type=float, default=6.0, help="суммарный риск до стопов, %")
+    parser.add_argument(
+        "--rf",
+        type=float,
+        default=3.0,
+        help="безрисковая ставка для Sharpe, %% годовых; 0 — «сырой» Sharpe",
+    )
+    parser.add_argument("--risk", type=float, default=1.0, help="риск на сделку (1R), процент капитала")
+    parser.add_argument("--max-heat", type=float, default=6.0, help="суммарный риск до стопов, процент капитала")
     parser.add_argument(
         "--swap-penalty",
         type=float,
@@ -2121,20 +2187,26 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
         help="надбавка брокера к свопу, %% годовых; 0 — только разница ставок ЦБ",
     )
     parser.add_argument(
+        "--max-dollar-net",
+        type=int,
+        default=6,
+        help="максимум нетто-позиций в одну сторону по доллару (0 — выключить)",
+    )
+    parser.add_argument(
         "--max-corr-heat",
         type=float,
         default=10.0,
-        help="риск с учётом корреляций (sqrt(w'Cw)), %; 0 — выключить",
+        help="риск с учётом корреляций (sqrt(w'Cw)), процент; 0 — выключить",
     )
     parser.add_argument("--max-leverage", type=float, default=5.0, help="лимит валового рычага")
-    parser.add_argument("--target-vol", type=float, default=10.0, help="целевая волатильность портфеля, %; 0 — выключить")
+    parser.add_argument("--target-vol", type=float, default=10.0, help="целевая волатильность портфеля, процент; 0 — выключить")
     parser.add_argument(
         "--daily-loss-limit",
         type=float,
         default=15.0,
         help="дневной лимит потерь, %%; 0 — выключить (5%% на дневных данных не срабатывает)",
     )
-    parser.add_argument("--max-dd-stop", type=float, default=0.0, help="остановка при просадке, %; 0 — выключить")
+    parser.add_argument("--max-dd-stop", type=float, default=0.0, help="остановка при просадке, процент; 0 — выключить")
 
 
 def _universe_symbols(args: argparse.Namespace) -> list[str] | None:
@@ -2142,8 +2214,6 @@ def _universe_symbols(args: argparse.Namespace) -> list[str] | None:
         return [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
     if args.universe == "major":
         return list(MAJOR_SYMBOLS)
-    if args.universe == "multi":
-        return list(MAJOR_SYMBOLS) + list(EXTENDED_SYMBOLS) + list(MULTI_SYMBOLS)
     if args.universe == "extended":
         return list(MAJOR_SYMBOLS) + list(EXTENDED_SYMBOLS)
     return None
@@ -2179,6 +2249,7 @@ def _risk(args: argparse.Namespace, **overrides) -> RiskParams:
         risk_per_trade=args.risk / 100.0,
         max_portfolio_heat=args.max_heat / 100.0 if args.max_heat > 0 else None,
         max_correlated_heat=args.max_corr_heat / 100.0 if args.max_corr_heat > 0 else None,
+        max_dollar_net=args.max_dollar_net if args.max_dollar_net > 0 else None,
         max_gross_leverage=args.max_leverage if args.max_leverage > 0 else None,
         target_vol=args.target_vol / 100.0 if args.target_vol > 0 else None,
         daily_loss_limit=args.daily_loss_limit / 100.0 if args.daily_loss_limit > 0 else None,
@@ -2281,7 +2352,7 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     strategy = _strategy(args)
     window, bt = _window(data, args, cli_warmup(strategy))
     result = run_backtest(window, strategy, _risk(args), bt)
-    summary = performance_summary(result)
+    summary = performance_summary(result, rf=args.rf / 100.0)
     if data.close_only:
         print(
             "ВНИМАНИЕ: данные только с ценами закрытия. ATR скорректирован на типичный\n"
@@ -2298,6 +2369,36 @@ def cmd_backtest(args: argparse.Namespace) -> int:
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
         Path(args.json).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"JSON: {args.json}")
+    return 0
+
+
+def cmd_analyze(args: argparse.Namespace) -> int:
+    """Разложить результат: сколько в нём стратегии, а сколько — просто доллара."""
+    data = _load_data(args)
+    strategy = _strategy(args)
+    window, bt = _window(data, args, cli_warmup(strategy))
+    result = run_backtest(window, strategy, _risk(args), bt)
+    rf = args.rf / 100.0
+    summary = performance_summary(result, rf=rf)
+
+    # долларовый фактор: равновзвешенная корзина всех инструментов
+    dollar = window.close.pct_change().mean(axis=1).reindex(result.returns.index).fillna(0.0)
+    beta = dollar_beta(result.returns, dollar)
+    ir = information_ratio(result.returns, dollar)
+    r_pair = result.returns.dropna().align(dollar.dropna(), join="inner")
+    corr = float(np.corrcoef(r_pair[0], r_pair[1])[0, 1]) if len(r_pair[0]) > 2 else float("nan")
+
+    print(format_report(summary, _title(args, data) + f"  [Sharpe с rf {args.rf:g}%]"))
+    print()
+    print("Разложение результата")
+    print("-" * 78)
+    print(f"Безрисковая ставка:        {args.rf:g}% годовых")
+    print(f"Sharpe с rf:               {summary['sharpe']:+.2f}   (без rf: {summary['sharpe_net']:+.2f})")
+    print(f"Бета к корзине валют:      {beta:+.2f}")
+    print(f"Доля дисперсии от корзины: {corr ** 2:.0%}")
+    print(f"Информационный коэффициент: {ir:+.2f}   (доходность сверх корзины на единицу отклонения)")
+    if not np.isfinite(ir) or abs(ir) < 0.15:
+        print("Вывод: результат почти неотличим от простого удержания корзины валют.")
     return 0
 
 
@@ -2396,8 +2497,10 @@ def cmd_compare(args: argparse.Namespace) -> int:
     )
     martingale = run_backtest(window, strategy, martingale_risk, bt, schedule=schedule)
 
-    fixed_summary = performance_summary(fixed)
-    martingale_summary = performance_summary(martingale)
+    # rf обязателен: иначе compare показывает «сырой» Sharpe, а backtest рядом —
+    # честный с безрисковой ставкой, и две команды расходятся в оценке.
+    fixed_summary = performance_summary(fixed, rf=args.rf / 100.0)
+    martingale_summary = performance_summary(martingale, rf=args.rf / 100.0)
     print(format_report(fixed_summary, "Фиксированный риск + контроль портфеля"))
     print()
     guards = " с портфельными лимитами" if guarded else " без портфельных лимитов"
@@ -2438,25 +2541,20 @@ def cmd_compare(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_demo(args: argparse.Namespace) -> int:
-    args.source = "synthetic"
-    return cmd_backtest(args)
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="glazami", description="Диверсифицированный тренд-фолловинг с контролем риска")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("size", help="калькулятор размера позиции по риску")
     p.add_argument("--equity", type=float, required=True, help="капитал счёта")
-    p.add_argument("--risk", type=float, default=0.5, help="риск на сделку, %")
+    p.add_argument("--risk", type=float, default=0.5, help="риск на сделку, процент")
     p.add_argument("--stop-pips", type=float, required=True, help="расстояние до стопа, пунктов")
     p.add_argument("--pair", default="EURUSD")
     p.add_argument("--price", type=float, default=None, help="текущая цена (для пар с базой USD)")
     p.add_argument("--quote-usd", type=float, default=None, help="USD за единицу валюты котировки (для кроссов)")
     p.set_defaults(func=cmd_size)
 
-    p = sub.add_parser("download", help="скачать публичные данные (курсы ФРС, нефть, газ)")
+    p = sub.add_parser("download", help="скачать публичные данные (курсы ФРС H.10)")
     p.add_argument("--data", default="data")
     p.set_defaults(func=cmd_download)
 
@@ -2483,10 +2581,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--plot", default=None)
     p.set_defaults(func=cmd_validate)
 
+    p = sub.add_parser("analyze", help="разложение результата: стратегия или долларовый фактор")
+    _add_common(p)
+    p.set_defaults(func=cmd_analyze)
+
     p = sub.add_parser("compare", help="фиксированный риск против мартингейла")
     _add_common(p)
-    p.add_argument("--martingale-base", type=float, default=0.5, help="базовый риск мартингейла, %")
-    p.add_argument("--martingale-cap", type=float, default=4.0, help="потолок риска после серии убытков, %")
+    p.add_argument("--martingale-base", type=float, default=0.5, help="базовый риск мартингейла, процент")
+    p.add_argument("--martingale-cap", type=float, default=4.0, help="потолок риска после серии убытков, процент")
     p.add_argument("--martingale-leverage", type=float, default=100.0, help="допустимый рычаг (маржа)")
     p.add_argument(
         "--martingale-guards",
@@ -2495,12 +2597,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--plot", default=None)
     p.set_defaults(func=cmd_compare)
-
-    p = sub.add_parser("demo", help="быстрый прогон на синтетических данных")
-    _add_common(p)
-    p.add_argument("--plot", default=None)
-    p.add_argument("--json", default=None)
-    p.set_defaults(func=cmd_demo)
 
     return parser
 
@@ -2784,6 +2880,27 @@ def test_from_close_widens_range_to_avoid_undersized_atr():
     atr_wide = float(atr(data_wide.high, data_wide.low, data_wide.close, 20)["A"].iloc[-1])
     atr_narrow = float(atr(data_narrow.high, data_narrow.low, data_narrow.close, 20)["A"].iloc[-1])
     assert atr_wide == pytest.approx(2.0 * atr_narrow, rel=0.05)
+
+
+def test_stale_runs_flags_long_flat_series():
+    """Залипшая котировка (административный курс) должна быть видна до бэктеста."""
+    idx = pd.bdate_range("2020-01-01", periods=40)
+    moving = 100 + np.arange(40, dtype=float)
+    stuck = np.concatenate([np.full(15, 50.0), 50 + np.arange(25, dtype=float)])
+    close = pd.DataFrame({"MOVING": moving, "STUCK": stuck}, index=idx)
+    report = stale_runs(close, min_days=10)
+
+    assert report.loc["MOVING", "stale"] is np.False_ or not bool(report.loc["MOVING", "stale"])
+    assert bool(report.loc["STUCK", "stale"]) is True
+    assert int(report.loc["STUCK", "longest_flat_days"]) >= 14
+
+
+def test_sample_universe_has_no_commodities():
+    """Спотовые ряды сырья убраны: они не торгуемые фьючерсы и давали выбросы."""
+    import glazami.data as data_module
+
+    assert not hasattr(data_module, "COMMODITY_INSTRUMENTS")
+    assert not hasattr(data_module, "MULTI_SYMBOLS")
 
 
 # -----------------------------------------------------------------------------
@@ -3191,6 +3308,32 @@ def test_correlated_heat_counts_common_factor():
     assert result.heat_correlated[mask].max() > 0.9 * result.heat[mask].max()
 
 
+def test_dollar_net_cap_limits_one_way_bets():
+    """Лимит нетто-экспозиции не даёт всем сделкам стать одной ставкой на доллар."""
+    idx = pd.bdate_range("2021-01-04", periods=160)
+    frames, instruments = {}, {}
+    trend = 100 * np.exp(0.003 * np.arange(160))  # все валюты растут к доллару одинаково
+    for k in range(6):
+        path = trend * (1 + 0.002 * k)
+        frames[f"FX{k}USD"] = pd.DataFrame(
+            {"open": path, "high": path * 1.001, "low": path * 0.999, "close": path}, index=idx
+        )
+        instruments[f"FX{k}USD"] = Instrument(
+            symbol=f"FX{k}USD", point_value=1.0, contract_size=1.0, lot_step=1.0,
+            spread_bps=0.0, slippage_bps=0.0,
+        )
+    data = MarketData.from_frames(frames, instruments)
+    strategy = StrategyParams(signal="tsmom", lookbacks=(20,), stop_atr=6.0)
+    free = run_backtest(
+        data, strategy, RiskParams(target_vol=None, max_dollar_net=None, daily_loss_limit=None)
+    )
+    capped = run_backtest(
+        data, strategy, RiskParams(target_vol=None, max_dollar_net=2, daily_loss_limit=None)
+    )
+    assert free.dollar_net.max() > 2
+    assert capped.dollar_net.max() <= 2
+
+
 # -----------------------------------------------------------------------------
 # tests/test_metrics.py
 # -----------------------------------------------------------------------------
@@ -3298,6 +3441,34 @@ def test_performance_summary_on_backtest():
     assert summary["max_positions"] <= result.risk.max_positions
     assert summary["tail_kurtosis"] >= 0
     assert summary["ruin_date"] is None
+
+
+def test_sharpe_honours_risk_free_rate():
+    """Sharpe с безрисковой ставкой должен быть ниже «сырого» ровно на её вклад."""
+    idx = pd.bdate_range("2020-01-01", periods=252)
+    returns = pd.Series(np.full(252, 0.0004), index=idx)  # 10% годовых без волатильности
+    returns.iloc[::2] += 0.0002
+    returns.iloc[1::2] -= 0.0002
+    raw = sharpe(returns)
+    net = sharpe(returns, rf=0.03)
+    assert net < raw
+    # при ставке 3% годовых дневная надбавка 0.03/252
+    expected = (returns.mean() - 0.03 / 252) / returns.std(ddof=1) * np.sqrt(252)
+    assert net == pytest.approx(expected, rel=1e-9)
+
+
+def test_information_ratio_is_zero_for_identical_series():
+    idx = pd.bdate_range("2020-01-01", periods=200)
+    rng = np.random.default_rng(0)
+    series = pd.Series(rng.normal(0, 0.01, 200), index=idx)
+    assert information_ratio(series, series) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_dollar_beta_of_doubled_series_is_two():
+    idx = pd.bdate_range("2020-01-01", periods=200)
+    rng = np.random.default_rng(1)
+    dollar = pd.Series(rng.normal(0, 0.01, 200), index=idx)
+    assert dollar_beta(2.0 * dollar, dollar) == pytest.approx(2.0, rel=1e-9)
 
 
 # -----------------------------------------------------------------------------
@@ -3411,6 +3582,38 @@ def test_compare_defaults_keep_martingale_bounded():
     assert args.martingale_base < args.martingale_cap <= 10.0
     assert args.martingale_guards is False
     assert np.isclose(args.stop_atr, 8.0)
+
+
+def test_every_subcommand_help_renders():
+    """Аргументы с процентами в help ломали argparse (ValueError: incomplete format).
+
+    Проверяем справку по всем командам: так регрессия не вернётся.
+    """
+    parser = build_parser()
+    for command in ("size", "download", "data", "backtest", "analyze", "validate", "compare"):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            try:
+                parser.parse_args([command, "--help"])
+            except SystemExit:
+                pass
+        assert "--" in buffer.getvalue() or command == "size"
+
+
+def test_compare_honours_risk_free_rate():
+    """compare --rf 3 обязан показывать Sharpe с безрисковой ставкой.
+
+    Иначе backtest и compare дают разные оценки одной и той же системы.
+    """
+    from glazami import cli
+
+    args = cli.build_parser().parse_args(
+        ["compare", "--source", "synthetic", "--start", "2010-01-01", "--end", "2014-01-01", "--rf", "3"]
+    )
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        assert cli.cmd_compare(args) == 0
+    assert "Sharpe" in buffer.getvalue()
 
 
 

@@ -8,7 +8,7 @@
     python scripts/build_single.py
 
 Что получается: glazami_single.py, который умеет
-    python glazami_single.py selftest     # 72 теста из tests/, без pytest
+    python glazami_single.py selftest     # все тесты из tests/, без pytest
     python glazami_single.py backtest ... # и все остальные команды
 
 Тесты запускаются без pytest: реализованы ровно те возможности, которые тесты
@@ -51,7 +51,9 @@ TEST_FILES = [
 
 # импорты, которые поднимаются в шапку файла
 SHARED_IMPORTS = """import argparse
+import contextlib
 import inspect
+import io
 import math
 import re
 import shutil
@@ -76,15 +78,15 @@ HEADER = '''#!/usr/bin/env python3
 Логика не переписана: модули и тесты перенесены как есть, изменены только
 импорты и добавлен мини-раннер тестов (pytest не нужен).
 
-    python glazami_single.py selftest                 # 72 теста
+    python glazami_single.py selftest                 # все тесты из tests/
     python glazami_single.py selftest -v              # с именами тестов
     python glazami_single.py download
     python glazami_single.py data
     python glazami_single.py backtest --stop-atr 10 --plot reports/backtest.png
     python glazami_single.py validate --jobs 2
+    python glazami_single.py analyze                  # стратегия или долларовый фактор
     python glazami_single.py compare --plot reports/compare.png
     python glazami_single.py size --equity 10000 --risk 0.5 --stop-pips 25 --pair EURUSD
-    python glazami_single.py demo --source synthetic
 
 Зависимости: numpy, pandas; matplotlib — только для --plot.
 
@@ -245,6 +247,51 @@ if __name__ == "__main__":
 '''
 
 
+_HEADER_NAMES: set[str] | None = None
+
+
+def _provided_imports() -> set[str]:
+    """Все импорты, которые встречаются в исходниках (пакет + тесты)."""
+    names: set[str] = set()
+    for path in list((ROOT / "glazami").glob("*.py")) + [ROOT / "tests" / n for n in TEST_FILES]:
+        names |= _stdlib_imports(path.read_text(encoding="utf-8"))
+    return names
+
+
+def _header_imports() -> set[str]:
+    """Импорты, реально попавшие в шапку одиночного файла."""
+    global _HEADER_NAMES
+    if _HEADER_NAMES is None:
+        _HEADER_NAMES = _stdlib_imports(SHARED_IMPORTS)
+    return _HEADER_NAMES
+
+
+RELATIVE_IMPORT = re.compile(r"^\s*from \.\w*(?:\.\w+)? import ", re.MULTILINE)
+
+
+def _find_relative_imports(src: str) -> list[str]:
+    """Относительные импорты внутри функций склейка не переживёт — их надо наверх."""
+    return [line.strip() for line in RELATIVE_IMPORT.findall(src) for _ in [0]]
+
+
+def _stdlib_imports(src: str) -> set[str]:
+    """Корневые имена модулей, которые модуль или тест импортирует на верхнем уровне.
+
+    Всё это после склейки живёт в шапке файла (SHARED_IMPORTS). Если тест
+    импортировал что-то, чего там нет, selftest падал с NameError только при
+    запуске готового файла — теперь это ловит сборка.
+    """
+    # pytest подменяется мини-раннером, __future__ не нужен после склейки
+    skip = {"glazami", "tests", "pytest", "__future__"}
+    names: set[str] = set()
+    for node in ast.parse(src).body:
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names.add(node.module.split(".")[0])
+    return names - skip
+
+
 def _strip_module(src: str, is_test: bool) -> str:
     """Убрать docstring и все импорты верхнего уровня: они уже в шапке файла."""
     tree = ast.parse(src)
@@ -264,10 +311,13 @@ def _rename_cli_entry(src: str) -> str:
     return re.sub(r"^def main\(", "def _cli_main(", src, flags=re.MULTILINE)
 
 
-def build() -> str:
+def build(parts_out: dict[str, str] | None = None) -> str:
+    """Собрать файл. parts_out (если задан) получит очищенные тела модулей."""
     parts = [HEADER + SHARED_IMPORTS]
     for mod in MODULES:
         body = _strip_module((ROOT / "glazami" / f"{mod}.py").read_text(encoding="utf-8"), is_test=False)
+        if parts_out is not None:
+            parts_out[f"glazami/{mod}.py"] = body
         if mod == "cli":
             body = _rename_cli_entry(body)
             body = re.sub(r'if __name__ == "__main__":\n    raise SystemExit\(main\(\)\)\n?', "", body)
@@ -285,9 +335,20 @@ def build() -> str:
     return "\n".join(parts)
 
 
-def check(text: str) -> list[str]:
-    """Проверки перед записью: файл компилируется, имена не конфликтуют."""
+def check(text: str, sources: dict[str, str] | None = None) -> list[str]:
+    """Проверки перед записью: файл компилируется, имена не конфликтуют.
+
+    sources — уже очищенные модули (без верхних импортов). Если в них остался
+    относительный импорт, значит он спрятан внутри функции: склейка его сломает
+    (именно так падал cmd_analyze). Проверяем именно очищенный код.
+    """
     problems: list[str] = []
+    missing = sorted(_provided_imports() - _header_imports())
+    if missing:
+        problems.append(f"импорты есть в коде, но не в шапке файла: {missing}")
+    for name, cleaned in (sources or {}).items():
+        if RELATIVE_IMPORT.search(cleaned):
+            problems.append(f"{name}: относительный импорт внутри функции — после склейки не сработает")
     try:
         tree = ast.parse(text)
     except SyntaxError as exc:  # pragma: no cover
@@ -309,8 +370,9 @@ def check(text: str) -> list[str]:
 
 
 def main() -> int:
-    text = build()
-    problems = check(text)
+    cleaned: dict[str, str] = {}
+    text = build(cleaned)
+    problems = check(text, cleaned)
     if problems:
         print("СБОРКА НЕ СОБРАНА:", file=sys.stderr)
         for p in problems:

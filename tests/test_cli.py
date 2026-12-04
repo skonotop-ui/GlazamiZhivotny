@@ -1,3 +1,6 @@
+import contextlib
+import io
+
 import numpy as np
 import pandas as pd
 
@@ -38,3 +41,35 @@ def test_compare_defaults_keep_martingale_bounded():
     assert args.martingale_base < args.martingale_cap <= 10.0
     assert args.martingale_guards is False
     assert np.isclose(args.stop_atr, 8.0)
+
+
+def test_every_subcommand_help_renders():
+    """Аргументы с процентами в help ломали argparse (ValueError: incomplete format).
+
+    Проверяем справку по всем командам: так регрессия не вернётся.
+    """
+    parser = build_parser()
+    for command in ("size", "download", "data", "backtest", "analyze", "validate", "compare"):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            try:
+                parser.parse_args([command, "--help"])
+            except SystemExit:
+                pass
+        assert "--" in buffer.getvalue() or command == "size"
+
+
+def test_compare_honours_risk_free_rate():
+    """compare --rf 3 обязан показывать Sharpe с безрисковой ставкой.
+
+    Иначе backtest и compare дают разные оценки одной и той же системы.
+    """
+    from glazami import cli
+
+    args = cli.build_parser().parse_args(
+        ["compare", "--source", "synthetic", "--start", "2010-01-01", "--end", "2014-01-01", "--rf", "3"]
+    )
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        assert cli.cmd_compare(args) == 0
+    assert "Sharpe" in buffer.getvalue()

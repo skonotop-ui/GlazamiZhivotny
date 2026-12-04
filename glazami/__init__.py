@@ -15,7 +15,6 @@ from .config import BacktestParams, Instrument, RiskParams, StrategyParams
 from .data import (
     EXTENDED_SYMBOLS,
     MAJOR_SYMBOLS,
-    MULTI_SYMBOLS,
     MarketData,
     download_fed_rates,
     download_sample_data,
@@ -23,10 +22,11 @@ from .data import (
     load_ohlc_csv,
     load_ohlc_dir,
     load_sample_universe,
+    stale_runs,
     normalize_fx_symbol,
     synthetic_market_data,
 )
-from .metrics import performance_summary
+from .metrics import dollar_beta, information_ratio, performance_summary
 from .strategy import Signals, compute_signals
 from .validation import default_grid, monte_carlo, run_grid, walk_forward
 
@@ -39,7 +39,6 @@ __all__ = [
     "FixedRisk",
     "Instrument",
     "MAJOR_SYMBOLS",
-    "MULTI_SYMBOLS",
     "MarketData",
     "MartingaleRisk",
     "RiskParams",
@@ -53,9 +52,12 @@ __all__ = [
     "load_ohlc_csv",
     "load_ohlc_dir",
     "load_sample_universe",
+    "stale_runs",
     "monte_carlo",
     "normalize_fx_symbol",
     "performance_summary",
+    "dollar_beta",
+    "information_ratio",
     "run_backtest",
     "run_grid",
     "synthetic_market_data",

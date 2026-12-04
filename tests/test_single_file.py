@@ -72,3 +72,26 @@ def test_single_file_matches_package_backtest():
     assert np.allclose(left.equity.to_numpy(), right.equity.to_numpy(), rtol=1e-12)
     assert np.allclose(left.trades["net_pnl"].to_numpy(), right.trades["net_pnl"].to_numpy(), rtol=1e-12)
     assert np.allclose(left.heat_correlated.to_numpy(), right.heat_correlated.to_numpy(), rtol=1e-12)
+
+
+def test_build_refuses_module_with_import_missing_from_header():
+    """Сборка должна падать, если тест/модуль импортирует то, чего нет в шапке.
+
+    Именно так ломался selftest: тест использовал io.StringIO, а в шапке
+    одиночного файла этого импорта не было — NameError только при запуске.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        import build_single
+    finally:
+        sys.path.pop(0)
+
+    sources = {"glazami/fake.py": "import socket\n"}
+    problems = build_single.check(build_single.build(), sources)
+    assert not any("шапке" in p for p in problems)
+    build_single._HEADER_NAMES = build_single._stdlib_imports("import argparse\n")
+    try:
+        problems = build_single.check(build_single.build(), sources)
+    finally:
+        build_single._HEADER_NAMES = None
+    assert any("шапке" in p for p in problems), problems

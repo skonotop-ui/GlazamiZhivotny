@@ -335,3 +335,29 @@ def test_correlated_heat_counts_common_factor():
     # позиции почти всегда одного знака: корреляционный риск близок к сумме
     mask = result.n_positions >= 2
     assert result.heat_correlated[mask].max() > 0.9 * result.heat[mask].max()
+
+
+def test_dollar_net_cap_limits_one_way_bets():
+    """Лимит нетто-экспозиции не даёт всем сделкам стать одной ставкой на доллар."""
+    idx = pd.bdate_range("2021-01-04", periods=160)
+    frames, instruments = {}, {}
+    trend = 100 * np.exp(0.003 * np.arange(160))  # все валюты растут к доллару одинаково
+    for k in range(6):
+        path = trend * (1 + 0.002 * k)
+        frames[f"FX{k}USD"] = pd.DataFrame(
+            {"open": path, "high": path * 1.001, "low": path * 0.999, "close": path}, index=idx
+        )
+        instruments[f"FX{k}USD"] = Instrument(
+            symbol=f"FX{k}USD", point_value=1.0, contract_size=1.0, lot_step=1.0,
+            spread_bps=0.0, slippage_bps=0.0,
+        )
+    data = MarketData.from_frames(frames, instruments)
+    strategy = StrategyParams(signal="tsmom", lookbacks=(20,), stop_atr=6.0)
+    free = run_backtest(
+        data, strategy, RiskParams(target_vol=None, max_dollar_net=None, daily_loss_limit=None)
+    )
+    capped = run_backtest(
+        data, strategy, RiskParams(target_vol=None, max_dollar_net=2, daily_loss_limit=None)
+    )
+    assert free.dollar_net.max() > 2
+    assert capped.dollar_net.max() <= 2

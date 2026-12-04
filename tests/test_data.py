@@ -9,6 +9,7 @@ from glazami.data import (
     load_fed_rates,
     load_ohlc_csv,
     normalize_fx_symbol,
+    stale_runs,
     synthetic_market_data,
 )
 
@@ -152,3 +153,24 @@ def test_from_close_widens_range_to_avoid_undersized_atr():
     atr_wide = float(atr(data_wide.high, data_wide.low, data_wide.close, 20)["A"].iloc[-1])
     atr_narrow = float(atr(data_narrow.high, data_narrow.low, data_narrow.close, 20)["A"].iloc[-1])
     assert atr_wide == pytest.approx(2.0 * atr_narrow, rel=0.05)
+
+
+def test_stale_runs_flags_long_flat_series():
+    """Залипшая котировка (административный курс) должна быть видна до бэктеста."""
+    idx = pd.bdate_range("2020-01-01", periods=40)
+    moving = 100 + np.arange(40, dtype=float)
+    stuck = np.concatenate([np.full(15, 50.0), 50 + np.arange(25, dtype=float)])
+    close = pd.DataFrame({"MOVING": moving, "STUCK": stuck}, index=idx)
+    report = stale_runs(close, min_days=10)
+
+    assert report.loc["MOVING", "stale"] is np.False_ or not bool(report.loc["MOVING", "stale"])
+    assert bool(report.loc["STUCK", "stale"]) is True
+    assert int(report.loc["STUCK", "longest_flat_days"]) >= 14
+
+
+def test_sample_universe_has_no_commodities():
+    """Спотовые ряды сырья убраны: они не торгуемые фьючерсы и давали выбросы."""
+    import glazami.data as data_module
+
+    assert not hasattr(data_module, "COMMODITY_INSTRUMENTS")
+    assert not hasattr(data_module, "MULTI_SYMBOLS")
