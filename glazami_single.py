@@ -1,26 +1,36 @@
 #!/usr/bin/env python3
 """GlazamiZhivotny — один файл: тренд-фолловинг с фиксированным риском вместо мартингейла.
 
-Собран из пакета glazami/ без изменения логики: модули склеены, импорты
-подняты наверх. Проверено 72 тестами пакета и запусками команд ниже.
+Собран из пакета glazami/ и тестов tests/ скриптом scripts/build_single.py.
+Логика не переписана: модули и тесты перенесены как есть, изменены только
+импорты и добавлен мини-раннер тестов (pytest не нужен).
 
+    python glazami_single.py selftest                 # 72 теста
+    python glazami_single.py selftest -v              # с именами тестов
     python glazami_single.py download
     python glazami_single.py data
     python glazami_single.py backtest --stop-atr 10 --plot reports/backtest.png
     python glazami_single.py validate --jobs 2
     python glazami_single.py compare --plot reports/compare.png
     python glazami_single.py size --equity 10000 --risk 0.5 --stop-pips 25 --pair EURUSD
+    python glazami_single.py demo --source synthetic
 
 Зависимости: numpy, pandas; matplotlib — только для --plot.
+
+Что важно про цифры этого советника: подтверждённого преимущества у стратегии нет
+(2015–2026 убыточен), а его единственное устойчивое свойство — контролируемая
+просадка вместо катастрофы мартингейла. Подробности — в README.
 """
 
 from __future__ import annotations
 
 import argparse
+import inspect
 import math
 import re
 import shutil
 import sys
+import tempfile
 import time
 import urllib.request
 from concurrent.futures import ProcessPoolExecutor
@@ -32,8 +42,9 @@ from typing import Literal, Protocol
 import numpy as np
 import pandas as pd
 
+
 # =============================================================================
-# config.py
+# glazami/config.py
 # =============================================================================
 
 SignalType = Literal["tsmom", "breakout"]
@@ -125,7 +136,7 @@ class BacktestParams:
 
 
 # =============================================================================
-# indicators.py
+# glazami/indicators.py
 # =============================================================================
 
 def true_range(high: pd.DataFrame, low: pd.DataFrame, close: pd.DataFrame) -> pd.DataFrame:
@@ -182,7 +193,7 @@ def prior_low(low: pd.DataFrame, n: int) -> pd.DataFrame:
 
 
 # =============================================================================
-# sizing.py
+# glazami/sizing.py
 # =============================================================================
 
 def round_down(value: float, step: float) -> float:
@@ -252,7 +263,7 @@ def ex_ante_vol(weights: np.ndarray, cov: np.ndarray, annualization: float = 252
 
 
 # =============================================================================
-# data.py
+# glazami/data.py
 # =============================================================================
 
 # ---------------------------------------------------------------------------
@@ -770,7 +781,7 @@ def synthetic_market_data(
 
 
 # =============================================================================
-# strategy.py
+# glazami/strategy.py
 # =============================================================================
 
 @dataclass(frozen=True)
@@ -831,7 +842,7 @@ def compute_signals(data: MarketData, params: StrategyParams) -> Signals:
 
 
 # =============================================================================
-# backtest.py
+# glazami/backtest.py
 # =============================================================================
 
 TRADE_COLUMNS = [
@@ -1390,7 +1401,7 @@ def run_backtest(
 
 
 # =============================================================================
-# metrics.py
+# glazami/metrics.py
 # =============================================================================
 
 _EULER = 0.5772156649015329
@@ -1642,7 +1653,7 @@ def performance_summary(result: BacktestResult, periods: float = 252.0) -> dict:
 
 
 # =============================================================================
-# validation.py
+# glazami/validation.py
 # =============================================================================
 
 def default_grid(
@@ -1905,7 +1916,7 @@ def monte_carlo(
 
 
 # =============================================================================
-# report.py
+# glazami/report.py
 # =============================================================================
 
 def _num(x: float, digits: int = 0) -> str:
@@ -2070,7 +2081,7 @@ def plot_comparison(results: dict[str, BacktestResult], path: str | Path, title:
 
 
 # =============================================================================
-# cli.py
+# glazami/cli.py
 # =============================================================================
 
 DEFAULT_DELAY = {"sample": 2, "ohlc": 1, "synthetic": 1}
@@ -2494,16 +2505,1054 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def _cli_main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     return int(args.func(args))
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+
+
 
 
 # =============================================================================
+# тесты (tests/) — запускаются командой selftest
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# tests/test_indicators.py
+# -----------------------------------------------------------------------------
+
+def frame(values, name="x"):
+    return pd.DataFrame({name: np.asarray(values, dtype=float)})
+
+
+def test_prior_high_excludes_current_bar():
+    high = frame([1, 5, 3, 2, 9, 4])
+    out = prior_high(high, 3)
+    assert np.isnan(out.iloc[0, 0]) and np.isnan(out.iloc[2, 0])
+    assert out.iloc[3, 0] == 5  # max(1, 5, 3), текущий бар (2) не входит
+    assert out.iloc[4, 0] == 5  # max(5, 3, 2), текущий бар (9) не входит
+    assert out.iloc[5, 0] == 9
+
+
+def test_prior_low_excludes_current_bar():
+    low = frame([4, 1, 3, 8, 0, 5])
+    out = prior_low(low, 3)
+    assert out.iloc[3, 0] == 1
+    assert out.iloc[4, 0] == 1  # текущий 0 не входит
+    assert out.iloc[5, 0] == 0
+
+
+def test_true_range_uses_previous_close():
+    high = frame([10, 12, 11])
+    low = frame([9, 9, 9.5])
+    close = frame([9.5, 11, 10])
+    tr = true_range(high, low, close)
+    assert tr.iloc[0, 0] == 1.0  # первый бар: high - low
+    assert tr.iloc[1, 0] == 3.0  # max(3, |12-9.5|, |9-9.5|)
+    assert tr.iloc[2, 0] == 1.5  # max(1.5, |11-11|, |9.5-11|)
+
+
+def test_atr_matches_manual_wilder_smoothing():
+    rng = np.random.default_rng(1)
+    close = 100 + np.cumsum(rng.normal(0, 1, 60))
+    high = close + rng.uniform(0.1, 1.0, 60)
+    low = close - rng.uniform(0.1, 1.0, 60)
+    tr = true_range(frame(high), frame(low), frame(close)).iloc[:, 0].to_numpy()
+    period = 5
+    manual = np.full(len(tr), np.nan)
+    value = tr[:period].mean()
+    manual[period - 1] = value
+    for i in range(period, len(tr)):
+        value = (value * (period - 1) + tr[i]) / period
+        manual[i] = value
+    out = atr(frame(high), frame(low), frame(close), period).iloc[:, 0].to_numpy()
+    assert np.all(np.isnan(out[: period - 1]))
+    np.testing.assert_allclose(out[period - 1 :], manual[period - 1 :], rtol=1e-9)
+
+
+def test_atr_rejects_bad_period():
+    with pytest.raises(ValueError):
+        atr(frame([1, 2]), frame([1, 2]), frame([1, 2]), 0)
+
+
+# -----------------------------------------------------------------------------
+# tests/test_sizing.py
+# -----------------------------------------------------------------------------
+
+def test_position_size_risks_exact_fraction():
+    # капитал 10 000, риск 0,5% = 50 USD, стоп 25 пунктов по EURUSD (0,0025) -> 20 000 единиц
+    units = position_size(10_000, 0.005, 0.0025, point_value=1.0, lot_step=1_000)
+    assert units == 20_000
+    assert units * 0.0025 == pytest.approx(50.0)
+
+
+def test_position_size_rounds_down_to_lot_step():
+    units = position_size(10_000, 0.005, 0.0031, lot_step=1_000)
+    assert units == 16_000  # 16 129 -> 16 000
+
+
+def test_position_size_edge_cases():
+    assert position_size(0, 0.01, 0.01) == 0.0
+    assert position_size(10_000, 0.0, 0.01) == 0.0
+    assert position_size(10_000, 0.01, 0.0) == 0.0
+    assert position_size(10_000, 0.01, -1.0) == 0.0
+    assert position_size(-5, 0.01, 0.01) == 0.0
+
+
+def test_round_down():
+    assert round_down(15.7, 1.0) == 15.0
+    assert round_down(0.29, 0.1) == pytest.approx(0.2)
+    assert round_down(7.3, 0.0) == 7.3
+
+
+def test_ex_ante_vol_single_asset():
+    cov = np.array([[0.0001]])
+    weights = np.array([2.0])
+    # 2x плечо, дневная дисперсия 1e-4 -> годовая вол. = 2 * 0.01 * sqrt(252)
+    assert ex_ante_vol(weights, cov, 252.0) == pytest.approx(2 * 0.01 * np.sqrt(252))
+
+
+def test_shrunk_covariance_is_symmetric_and_positive():
+    rng = np.random.default_rng(0)
+    window = rng.normal(0, 0.005, size=(120, 4))
+    cov = shrunk_covariance(window, 0.5)
+    assert cov.shape == (4, 4)
+    np.testing.assert_allclose(cov, cov.T, atol=1e-18)
+    assert (np.diag(cov) > 0).all()
+    eigenvalues = np.linalg.eigvalsh(cov)
+    assert eigenvalues.min() > 0
+
+
+def test_shrunk_covariance_handles_missing_instruments():
+    rng = np.random.default_rng(1)
+    window = rng.normal(0, 0.005, size=(90, 5))
+    window[:, 2] = np.nan  # инструмент не торговался в окне
+    cov = shrunk_covariance(window, 0.5)
+    assert np.isfinite(cov).all()
+    assert (np.diag(cov) > 0).all()
+
+
+def test_shrunk_covariance_fallback_for_short_window():
+    cov = shrunk_covariance(np.full((3, 4), np.nan), 0.5)
+    assert cov.shape == (4, 4)
+    assert (np.diag(cov) > 0).all()
+
+
+# -----------------------------------------------------------------------------
+# tests/test_data.py
+# -----------------------------------------------------------------------------
+
+def test_normalize_fx_symbol():
+    assert normalize_fx_symbol("EURUSD") == ("EURUSD", False)
+    assert normalize_fx_symbol("usdjpy") == ("JPYUSD", True)
+    assert normalize_fx_symbol("USD/CHF") == ("CHFUSD", True)
+    assert normalize_fx_symbol("XAUUSD") == ("XAUUSD", False)
+    assert normalize_fx_symbol("US500") == ("US500", False)
+
+
+def test_load_ohlc_csv_mt4_format(tmp_path):
+    path = tmp_path / "EURUSD.csv"
+    path.write_text(
+        "Gmt time,Open,High,Low,Close,Volume\n"
+        "10.09.2014 00:00:00.000,1.29409,1.29629,1.28838,1.29167,199871\n"
+        "11.09.2014 00:00:00.000,1.29166,1.29517,1.28970,1.29224,200440\n",
+        encoding="utf-8",
+    )
+    symbol, frame = load_ohlc_csv(path)
+    assert symbol == "EURUSD"
+    assert list(frame.columns) == ["open", "high", "low", "close"]
+    assert frame.index[0] == pd.Timestamp("2014-09-10")
+    assert frame.index[1] == pd.Timestamp("2014-09-11")
+    assert frame["close"].iloc[0] == pytest.approx(1.29167)
+
+
+def test_load_ohlc_csv_inverts_usd_base_pair(tmp_path):
+    path = tmp_path / "USDJPY.csv"
+    path.write_text(
+        "Date,Open,High,Low,Close\n"
+        "2020-01-02,108.0,109.0,107.0,108.5\n"
+        "2020-01-03,108.5,110.0,108.0,109.5\n",
+        encoding="utf-8",
+    )
+    symbol, frame = load_ohlc_csv(path)
+    assert symbol == "JPYUSD"
+    # при инверсии бывший максимум становится минимумом
+    assert frame["low"].iloc[0] == pytest.approx(1 / 109.0)
+    assert frame["high"].iloc[0] == pytest.approx(1 / 107.0)
+    assert frame["close"].iloc[1] == pytest.approx(1 / 109.5)
+
+
+def test_load_ohlc_csv_epoch_seconds(tmp_path):
+    path = tmp_path / "eurusd.csv"
+    path.write_text("timestamp,open,high,low,close\n1262304000,1.44,1.45,1.43,1.442\n", encoding="utf-8")
+    symbol, frame = load_ohlc_csv(path)
+    assert symbol == "EURUSD"
+    assert frame.index[0] == pd.Timestamp("2010-01-01")
+
+
+def test_load_ohlc_csv_missing_column(tmp_path):
+    path = tmp_path / "EURUSD.csv"
+    path.write_text("Date,Open,High,Close\n2020-01-02,1.1,1.2,1.15\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="low"):
+        load_ohlc_csv(path)
+
+
+def test_from_close_fills_only_inside_active_range():
+    idx = pd.date_range("2020-01-01", periods=6, freq="D")
+    close = pd.DataFrame({"A": [np.nan, 1.0, np.nan, 3.0, np.nan, np.nan], "B": [1.0] * 6}, index=idx)
+    data = MarketData.from_close(close, {"A": Instrument("A"), "B": Instrument("B")})
+    a = data.close["A"]
+    assert np.isnan(a.iloc[0])  # до начала торгов
+    assert a.iloc[2] == 1.0  # пропуск внутри периода заполнен
+    assert a.iloc[3] == 3.0
+    assert np.isnan(a.iloc[4]) and np.isnan(a.iloc[5])  # после окончания
+    pd.testing.assert_frame_equal(data.open, data.close)
+    pd.testing.assert_frame_equal(data.high, data.close)
+
+
+def test_load_fed_rates_inverts_and_keeps_conventions(tmp_path):
+    path = tmp_path / "fed.csv"
+    path.write_text(
+        "Date,Country,Exchange rate\n"
+        "2020-01-02,Euro,1.12\n"
+        "2020-01-02,Japan,108.0\n"
+        "2020-01-03,Euro,1.13\n"
+        "2020-01-03,Japan,109.0\n",
+        encoding="utf-8",
+    )
+    data = load_fed_rates(path, symbols=["EURUSD", "JPYUSD"])
+    assert data.symbols == ["EURUSD", "JPYUSD"]
+    assert data.close["EURUSD"].iloc[0] == pytest.approx(1.12)
+    assert data.close["JPYUSD"].iloc[1] == pytest.approx(1 / 109.0)
+    assert data.instruments["JPYUSD"].point_value == 1.0
+
+
+def test_load_fed_rates_unknown_symbol(tmp_path):
+    path = tmp_path / "fed.csv"
+    path.write_text("Date,Country,Exchange rate\n2020-01-02,Euro,1.12\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="not found"):
+        load_fed_rates(path, symbols=["XXXUSD"])
+
+
+def test_synthetic_market_data_is_well_formed():
+    data = synthetic_market_data(n_days=300, n_instruments=3, seed=1)
+    assert len(data) == 300
+    assert len(data.symbols) == 3
+    assert not data.close.isna().any().any()
+    assert (data.high >= data.close).all().all()
+    assert (data.low <= data.close).all().all()
+    assert (data.low <= data.open).all().all()
+    assert (data.high >= data.open).all().all()
+    window = data.iloc(50, 120)
+    assert len(window) == 70
+    assert window.close.index[0] == data.close.index[50]
+
+
+def test_quality_report_columns():
+    data = synthetic_market_data(n_days=200, n_instruments=2, seed=3)
+    report = data.quality_report()
+    assert list(report.index) == data.symbols
+    assert {"start", "end", "bars", "missing_pct", "max_abs_return"} <= set(report.columns)
+    assert (report["missing_pct"] == 0).all()
+
+
+def test_from_close_widens_range_to_avoid_undersized_atr():
+    """Без поправки на внутридневной размах ATR по закрытиям занижен примерно вдвое.
+
+    Это была реальная ошибка: позиция выходила вдвое крупнее, чем позволял
+    стоп. Проверяем, что from_close расширяет high/low пропорционально
+    |Δclose| и помечает данные как close_only.
+    """
+    idx = pd.bdate_range("2021-01-04", periods=60)
+    close = pd.DataFrame({"A": 100 * np.exp(0.002 * np.arange(60))}, index=idx)
+    wide = Instrument("A", point_value=1.0, lot_step=1.0, intraday_range_ratio=2.0)
+    narrow = Instrument("A", point_value=1.0, lot_step=1.0, intraday_range_ratio=0.0)
+
+    data_wide = MarketData.from_close(close, {"A": wide})
+    data_narrow = MarketData.from_close(close, {"A": narrow})
+
+    assert data_wide.close_only is True
+    # диапазон дня = |Δclose| * ratio, то есть ровно удвоенное дневное изменение
+    step = close["A"].diff().abs().iloc[1:]
+    assert np.allclose((data_wide.high["A"] - data_wide.low["A"]).iloc[1:], 2.0 * step)
+    # без коэффициента остаётся вырожденный бар high = low = close
+    assert np.allclose(data_narrow.high["A"], data_narrow.close["A"])
+    # значит ATR по таким данным вдвое меньше — это и была ошибка
+    atr_wide = float(atr(data_wide.high, data_wide.low, data_wide.close, 20)["A"].iloc[-1])
+    atr_narrow = float(atr(data_narrow.high, data_narrow.low, data_narrow.close, 20)["A"].iloc[-1])
+    assert atr_wide == pytest.approx(2.0 * atr_narrow, rel=0.05)
+
+
+# -----------------------------------------------------------------------------
+# tests/test_strategy.py
+# -----------------------------------------------------------------------------
+
+def _from_close(values):
+    idx = pd.bdate_range("2020-01-01", periods=len(values))
+    close = pd.DataFrame({"A": np.asarray(values, dtype=float)}, index=idx)
+    return MarketData.from_close(close, {"A": Instrument("A")})
+
+
+def test_tsmom_is_long_in_uptrend():
+    data = _from_close(100 * np.exp(0.001 * np.arange(200)))
+    sig = compute_signals(data, StrategyParams(signal="tsmom", lookbacks=(20,)))
+    assert (sig.target["A"].iloc[25:] == 1.0).all()
+    assert (sig.conviction["A"].iloc[25:] == 1.0).all()
+    assert (sig.target["A"].iloc[:20] == 0.0).all()  # до первого сигнала — нейтрально
+
+
+def test_tsmom_ensemble_conviction_is_partial():
+    # падение 170 баров, затем рост 20 баров: 20-дневная доходность > 0, 60- и 120-дневная < 0
+    down = 100 - (20 / 170) * np.arange(170)
+    up = down[-1] + 0.1 * np.arange(1, 21)
+    data = _from_close(np.concatenate([down, up]))
+    sig = compute_signals(data, StrategyParams(signal="tsmom", lookbacks=(20, 60, 120)))
+    assert sig.target["A"].iloc[-1] == -1.0  # гистерезис сохраняет прежнее направление
+    assert sig.conviction["A"].iloc[-1] == 1 / 3
+
+
+def test_breakout_state_persists_until_opposite_breakout():
+    values = np.concatenate([np.full(30, 100.0), [105.0, 105.0, 104.0, 95.0, 94.0]])
+    data = _from_close(values)
+    sig = compute_signals(data, StrategyParams(signal="breakout", lookbacks=(20,)))
+    targets = sig.target["A"].to_numpy()
+    assert (targets[:30] == 0.0).all()  # до пробоя — нейтрально
+    assert (targets[30:33] == 1.0).all()  # пробой вверх сохраняется, пока не пробит минимум
+    assert (targets[33:] == -1.0).all()  # пробой вниз
+    assert (sig.conviction["A"].iloc[30:] == 1.0).all()
+
+
+def test_signals_are_causal():
+    data = synthetic_market_data(n_days=400, n_instruments=3, seed=2)
+    params = StrategyParams()
+    base = compute_signals(data, params)
+
+    shocked = data.iloc(0, 400)
+    for frame in (shocked.open, shocked.high, shocked.low, shocked.close):
+        frame.iloc[300:] = frame.iloc[300:] * 3.0
+    changed = compute_signals(shocked, params)
+
+    pd.testing.assert_frame_equal(base.target.iloc[:300], changed.target.iloc[:300])
+    pd.testing.assert_frame_equal(base.atr.iloc[:300], changed.atr.iloc[:300])
+
+
+def test_missing_data_neutralises_target():
+    idx = pd.bdate_range("2020-01-01", periods=120)
+    values = 100 * np.exp(0.001 * np.arange(120))
+    values[100:] = np.nan
+    close = pd.DataFrame({"A": values}, index=idx)
+    data = MarketData.from_close(close, {"A": Instrument("A")})
+    sig = compute_signals(data, StrategyParams(signal="tsmom", lookbacks=(20,)))
+    assert (sig.target["A"].iloc[100:] == 0.0).all()
+    assert (sig.conviction["A"].iloc[100:] == 0.0).all()
+
+
+def test_unknown_signal_type_raises():
+    data = _from_close(np.linspace(100, 110, 100))
+    try:
+        compute_signals(data, StrategyParams(signal="magic"))  # type: ignore[arg-type]
+    except ValueError as exc:
+        assert "unknown signal" in str(exc)
+    else:
+        raise AssertionError("expected ValueError")
+
+
+# -----------------------------------------------------------------------------
+# tests/test_backtest.py
+# -----------------------------------------------------------------------------
+
+def scenario(n_instruments: int = 1, spread_bps: float = 0.0, slippage_bps: float = 0.0) -> MarketData:
+    """Детерминированный сценарий: синусоида, пробой на баре 60, стоп на баре 62.
+
+    Данные заканчиваются на баре 62, поэтому повторного входа после стопа нет.
+    """
+    n = 63
+    idx = pd.bdate_range("2021-01-04", periods=n)
+    i = np.arange(n)
+    close = 100 + np.sin(i / 3.0)
+    open_ = close.copy()
+    high = close + 0.5
+    low = close - 0.5
+    close[60], open_[60], high[60], low[60] = 103.0, 102.0, 103.5, 101.5
+    open_[61], high[61], low[61], close[61] = 103.0, 104.0, 102.5, 103.5
+    open_[62], high[62], low[62], close[62] = 103.5, 103.6, 99.0, 100.0
+    frames = {}
+    instruments = {}
+    for k in range(n_instruments):
+        symbol = f"SYN{k}"
+        frames[symbol] = pd.DataFrame({"open": open_, "high": high, "low": low, "close": close}, index=idx)
+        instruments[symbol] = Instrument(
+            symbol=symbol, point_value=1.0, contract_size=1.0, lot_step=1.0,
+            spread_bps=spread_bps, slippage_bps=slippage_bps,
+        )
+    return MarketData.from_frames(frames, instruments, name="scenario")
+
+
+BREAKOUT = StrategyParams(signal="breakout", lookbacks=(20,), risk_atr=2.0, stop_atr=2.0)
+BT = BacktestParams(warmup=40)  # торговля начинается с бара 40, сигнал на 60-м успевает сработать
+
+
+def test_single_trade_hits_stop_within_one_r():
+    data = scenario()
+    result = run_backtest(data, BREAKOUT, RiskParams(), BT)
+    trades = result.trades
+    assert len(trades) == 1
+    trade = trades.iloc[0]
+    assert trade["side"] == 1
+    assert trade["reason"] == "stop"
+    assert trade["entry_date"] == data.close.index[61]  # открытие бара после пробоя
+    assert trade["exit_date"] == data.close.index[62]  # стоп внутри следующего бара
+    assert -1.0001 <= trade["r_multiple"] < 0.0
+    assert result.equity.iloc[-1] == pytest.approx(100_000 + trade["net_pnl"], rel=1e-12)
+
+
+def test_risk_per_trade_is_respected():
+    result = run_backtest(scenario(), BREAKOUT, RiskParams(), BT, schedule=FixedRisk(0.01))
+    trade = result.trades.iloc[0]
+    assert trade["risk_dollars"] == pytest.approx(1_000.0, rel=1e-3)  # размер округлён вниз до целых единиц
+    # стоп сработал внутри бара без гэпа и издержек — убыток не превышает риск
+    assert trade["net_pnl"] >= -trade["risk_dollars"] - 1e-6
+
+
+def test_costs_reduce_pnl():
+    free = run_backtest(scenario(), BREAKOUT, RiskParams(), BT)
+    costly = run_backtest(scenario(spread_bps=10.0, slippage_bps=5.0), BREAKOUT, RiskParams(), BT)
+    assert free.trades["costs"].iloc[0] == pytest.approx(0.0, abs=1e-9)
+    assert costly.trades["costs"].iloc[0] > 0
+    assert costly.trades["net_pnl"].iloc[0] < free.trades["net_pnl"].iloc[0]
+    assert costly.equity.iloc[-1] < free.equity.iloc[-1]
+
+
+def test_heat_cap_limits_simultaneous_entries():
+    params = dict(risk_per_trade=0.005, target_vol=None)
+    capped = run_backtest(
+        scenario(n_instruments=5),
+        BREAKOUT,
+        RiskParams(max_portfolio_heat=0.01, **params),
+        BT,
+    )
+    uncapped = run_backtest(
+        scenario(n_instruments=5),
+        BREAKOUT,
+        RiskParams(max_portfolio_heat=None, **params),
+        BT,
+    )
+    # без ограничения открываются все пять; с ограничением 1% — меньше
+    assert uncapped.n_positions.max() == 5
+    assert 0 < capped.n_positions.max() < 5
+    # на входе риск ни одной сделки не превышает лимит суммарного риска
+    assert (capped.trades["risk_dollars"] <= 0.01 * capped.trades["entry_equity"] + 1e-6).all()
+
+
+def test_heat_measures_risk_to_stop_and_caps_position_size():
+    """heat — риск до стопа, а не входной 1R, поэтому лимит heat режет размер.
+
+    Стоп 8 ATR при риск-единице 2 ATR: до стопа вчетверо дальше, чем 1R,
+    значит одна позиция с риском 1% на входе занимает ~4% heat.
+    """
+    wide = replace(BREAKOUT, stop_atr=8.0)
+    uncapped = run_backtest(
+        scenario(n_instruments=3),
+        wide,
+        RiskParams(risk_per_trade=0.01, max_portfolio_heat=None, target_vol=None),
+        BT,
+    )
+    capped = run_backtest(
+        scenario(n_instruments=3),
+        wide,
+        RiskParams(risk_per_trade=0.01, max_portfolio_heat=0.04, target_vol=None),
+        BT,
+    )
+    assert uncapped.n_positions.max() == 3
+    assert uncapped.heat.max() > 0.09  # три позиции по ~4% — больше любого входного 1R
+    assert capped.n_positions.max() == 1
+    assert capped.heat.max() <= 0.04 + 1e-9  # лимит соблюдается в каждый момент
+
+
+def test_max_positions_limit():
+    result = run_backtest(
+        scenario(n_instruments=5),
+        BREAKOUT,
+        RiskParams(max_positions=1, max_portfolio_heat=None, target_vol=None),
+        BT,
+    )
+    assert len(result.trades) == 1
+    assert result.n_positions.max() == 1
+
+
+def test_leverage_cap_limits_notional():
+    capped = run_backtest(
+        scenario(),
+        BREAKOUT,
+        RiskParams(risk_per_trade=0.02, max_gross_leverage=0.5, target_vol=None),
+        BT,
+    )
+    trade = capped.trades.iloc[0]
+    notional = trade["units"] * trade["entry_price"]
+    assert notional <= 0.5 * 100_000 * (1 + 1e-9)
+    assert trade["risk_dollars"] < 0.02 * 100_000  # риск урезан лимитом плеча
+
+
+def test_vol_target_reduces_exposure():
+    data = synthetic_market_data(n_days=700, n_instruments=5, seed=5)
+    uncapped = run_backtest(data, StrategyParams(), RiskParams(target_vol=None))
+    capped = run_backtest(data, StrategyParams(), RiskParams(target_vol=0.02))
+    assert capped.gross_leverage.max() < uncapped.gross_leverage.max()
+    assert capped.gross_leverage.max() < 1.0
+
+
+def test_flat_market_produces_no_trades():
+    idx = pd.bdate_range("2020-01-01", periods=400)
+    close = pd.DataFrame({"A": np.full(400, 100.0), "B": np.full(400, 50.0)}, index=idx)
+    data = MarketData.from_close(close, {"A": Instrument("A"), "B": Instrument("B")})
+    result = run_backtest(data)
+    assert result.trades.empty
+    assert result.equity.iloc[-1] == pytest.approx(100_000.0)
+    assert (result.n_positions == 0).all()
+
+
+def test_no_lookahead_truncation_invariance():
+    data = synthetic_market_data(n_days=900, n_instruments=4, seed=9)
+    full = run_backtest(data)
+    cut = 600
+    part = run_backtest(data.iloc(0, cut))
+
+    pd.testing.assert_series_equal(full.equity.iloc[: len(part.equity)], part.equity, check_names=False)
+    pd.testing.assert_frame_equal(
+        full.positions.iloc[: len(part.positions)], part.positions, check_names=False
+    )
+    closed = full.trades[full.trades["exit_date"] < data.close.index[cut]]
+    pd.testing.assert_frame_equal(closed.reset_index(drop=True), part.trades.reset_index(drop=True))
+
+
+def test_cash_accounting_identity():
+    data = synthetic_market_data(n_days=900, n_instruments=4, seed=4)
+    result = run_backtest(data)
+    assert result.cash.iloc[-1] == pytest.approx(100_000 + result.trades["net_pnl"].sum(), rel=1e-9)
+    identity = result.trades["gross_pnl"] - result.trades["costs"] - result.trades["net_pnl"]
+    assert identity.abs().max() < 1e-6
+    assert (result.trades["costs"] >= 0).all()
+    assert (result.trades["r_multiple"].dropna() != 0).all()
+
+
+def test_drawdown_stop_flattens_and_halts_trading():
+    data = synthetic_market_data(n_days=1200, n_instruments=4, seed=6)
+    result = run_backtest(
+        data,
+        StrategyParams(signal="tsmom", stop_atr=4.0),
+        RiskParams(max_drawdown_stop=0.02, daily_loss_limit=None, target_vol=None),
+    )
+    events = result.events[result.events["type"] == "max_drawdown_stop"]
+    assert len(events) == 1
+    assert result.stopped_date == events["date"].iloc[0]
+    after = result.n_positions.loc[result.stopped_date :]
+    assert after.iloc[1:].eq(0).all()  # после остановки позиций нет
+    assert result.equity.iloc[-1] > 0
+
+
+def test_daily_loss_limit_pauses_entries():
+    data = synthetic_market_data(n_days=1200, n_instruments=4, seed=6)
+    result = run_backtest(
+        data,
+        StrategyParams(),
+        RiskParams(daily_loss_limit=0.001, pause_days=5, target_vol=None),
+    )
+    events = result.events[result.events["type"] == "daily_loss_limit"]
+    assert not events.empty
+    for date in events["date"]:
+        window = result.n_positions.loc[date : date + pd.Timedelta(days=15)]
+        assert window.iloc[1:6].eq(0).all()  # следующие 5 баров — без позиций
+
+
+def test_martingale_schedule_doubles_after_losses():
+    schedule = MartingaleRisk(base_fraction=0.01, multiplier=2.0, max_fraction=0.08)
+    assert schedule.next_fraction() == 0.01
+    schedule.record(-100.0, -1.0)
+    assert schedule.next_fraction() == 0.02
+    schedule.record(-200.0, -1.0)
+    assert schedule.next_fraction() == 0.04
+    schedule.record(-400.0, -1.0)
+    assert schedule.next_fraction() == 0.08
+    schedule.record(-800.0, -1.0)
+    assert schedule.next_fraction() == 0.08  # потолок
+    schedule.record(500.0, 0.6)
+    assert schedule.next_fraction() == 0.01
+
+
+def test_martingale_takes_more_risk_than_fixed():
+    data = synthetic_market_data(n_days=1500, n_instruments=5, seed=11)
+    fixed = run_backtest(data, StrategyParams(), RiskParams())
+    aggressive = RiskParams(
+        risk_per_trade=0.01,
+        max_portfolio_heat=None,
+        target_vol=None,
+        max_gross_leverage=50.0,
+        daily_loss_limit=None,
+        max_drawdown_stop=None,
+    )
+    martingale = run_backtest(data, StrategyParams(), aggressive, schedule=MartingaleRisk(0.01, 2.0, 0.5))
+    assert martingale.gross_leverage.max() > fixed.gross_leverage.max()
+    fixed_dd = max_drawdown_info(fixed.equity)["depth"]
+    martingale_dd = max_drawdown_info(martingale.equity)["depth"]
+    assert martingale_dd <= fixed_dd  # просадка глубже (значения отрицательные)
+
+
+def test_too_few_bars_raises():
+    data = synthetic_market_data(n_days=2, n_instruments=1, seed=1)
+    with pytest.raises(ValueError, match="not enough bars"):
+        run_backtest(data)
+
+
+def test_risk_unit_defaults_to_stop_distance():
+    """1R должен совпадать со стопом: тогда при стопе теряется ровно риск на сделку."""
+    narrow = replace(BREAKOUT, stop_atr=2.0, risk_atr=None)
+    assert narrow.risk_unit_atr() == 2.0
+    # явное значение остаётся для сравнений и старых отчётов
+    assert replace(BREAKOUT, risk_atr=3.0, stop_atr=8.0).risk_unit_atr() == 3.0
+    # без стопа риск-единица — отдельное число ATR, иначе размер не определить
+    assert replace(BREAKOUT, stop_atr=None, risk_atr=None).risk_unit_atr() == 3.0
+
+
+def test_full_stop_loses_about_one_risk_unit():
+    """1R = стоп: капитал на входе под риском ровно risk_per_trade, а стоп даёт −1R."""
+    result = run_backtest(scenario(), BREAKOUT, RiskParams(target_vol=None), BT)
+    trade = result.trades.iloc[0]
+    # размер округляется вниз до шага лота, поэтому чуть меньше 1%
+    assert trade["risk_dollars"] == pytest.approx(0.01 * trade["entry_equity"], rel=2e-3)
+    assert trade["r_multiple"] >= -1.0 - 1e-9
+
+    # при стопе 8 ATR и той же риск-доле размер позиции вчетверо меньше,
+    # но потеря при стопе по-прежнему около 1% капитала, а не 2.7%
+    wide = replace(BREAKOUT, stop_atr=8.0, risk_atr=None)
+    wide_result = run_backtest(scenario(), wide, RiskParams(target_vol=None), BT)
+    assert len(wide_result.trades) == 0  # стоп не тронут: сценарий кончается раньше
+    # деньги под риском до стопа остаются ~1% капитала, хотя стоп вчетверо шире
+    open_risk = wide_result.heat.iloc[-1] * wide_result.equity.iloc[-1]
+    assert open_risk < 0.011 * wide_result.equity.iloc[-1]
+
+
+def test_swap_is_charged_per_year_not_per_day():
+    """Надбавка брокера списывается как годовая ставка, а не дневная."""
+    instrument = Instrument(
+        symbol="SYN0", point_value=1.0, contract_size=1.0, lot_step=1.0,
+        spread_bps=0.0, slippage_bps=0.0, carry_long=0.0, carry_short=0.0,
+    )
+    data = scenario()
+    # одна и та же сцена, но инструмент платит 10% годовых за удержание
+    paying = {**data.instruments, "SYN0": replace(instrument, carry_long=-0.10, carry_short=-0.10)}
+    data_pay = MarketData.from_frames(
+        {"SYN0": pd.DataFrame({"open": data.open["SYN0"], "high": data.high["SYN0"],
+                               "low": data.low["SYN0"], "close": data.close["SYN0"]})},
+        paying,
+    )
+    risk = RiskParams(target_vol=None, daily_loss_limit=None)
+    charged = run_backtest(data_pay, replace(BREAKOUT, stop_atr=2.0), risk, BT)
+    carry = charged.trades["carry"].sum()
+    # сделка держится 1 бар: |carry| не больше номинала * 10% / 252
+    notional = charged.trades.iloc[0]["units"] * charged.trades.iloc[0]["entry_price"]
+    assert abs(carry) <= notional * 0.10 / 252 * 3
+
+
+def test_costs_include_both_commissions_and_carry():
+    """costs — это вся разница между движением цены и деньгами на счёте."""
+    costly = scenario(spread_bps=0.0, slippage_bps=0.0)
+    result = run_backtest(costly, BREAKOUT, RiskParams(target_vol=None), BT)
+    trade = result.trades.iloc[0]
+    assert trade["costs"] == pytest.approx(trade["gross_pnl"] - trade["net_pnl"], rel=1e-12)
+
+
+def test_correlated_heat_counts_common_factor():
+    """Коррелированные позиции дают больший риск, чем сумма тех же рисков порознь."""
+    idx = pd.bdate_range("2021-01-04", periods=120)
+    common = np.sin(np.arange(120) / 3.0) * 0.01          # общий фактор
+    frames, instruments = {}, {}
+    for k in range(4):
+        noise = np.random.default_rng(k).normal(0, 0.001, 120)
+        path = 100 * np.exp(np.cumsum(common + noise))
+        frames[f"SYN{k}"] = pd.DataFrame(
+            {"open": path, "high": path * 1.002, "low": path * 0.998, "close": path}, index=idx
+        )
+        instruments[f"SYN{k}"] = Instrument(
+            symbol=f"SYN{k}", point_value=1.0, contract_size=1.0, lot_step=1.0,
+            spread_bps=0.0, slippage_bps=0.0,
+        )
+    data = MarketData.from_frames(frames, instruments)
+    result = run_backtest(
+        data,
+        StrategyParams(signal="tsmom", lookbacks=(20,), stop_atr=4.0),
+        RiskParams(target_vol=None, max_portfolio_heat=None, max_correlated_heat=None, daily_loss_limit=None),
+    )
+    assert result.n_positions.max() >= 2
+    # позиции почти всегда одного знака: корреляционный риск близок к сумме
+    mask = result.n_positions >= 2
+    assert result.heat_correlated[mask].max() > 0.9 * result.heat[mask].max()
+
+
+# -----------------------------------------------------------------------------
+# tests/test_metrics.py
+# -----------------------------------------------------------------------------
+
+def series(values):
+    return pd.Series(values, dtype=float)
+
+
+def test_drawdown_series_and_max_drawdown():
+    equity = series([100, 120, 90, 110, 130])
+    dd = drawdown_series(equity)
+    assert dd.tolist() == [0.0, 0.0, -0.25, pytest.approx(-0.0833333333), 0.0]
+    info = max_drawdown_info(equity)
+    assert info["depth"] == pytest.approx(-0.25)
+    assert info["peak"] == 1
+    assert info["trough"] == 2
+    assert info["recovery"] == 4
+
+
+def test_max_drawdown_without_recovery():
+    info = max_drawdown_info(series([100, 80, 70]))
+    assert info["depth"] == pytest.approx(-0.30)
+    assert info["recovery"] is None
+
+
+def test_annualized_return_and_vol():
+    equity = series([100, 200])
+    assert annualized_return(equity, periods=1) == pytest.approx(1.0)  # удвоение за период
+    yearly = series(np.linspace(100, 200, 253))
+    assert annualized_return(yearly, periods=252) == pytest.approx(1.0)  # удвоение за 252 бара
+    rets = series([0.01, -0.01, 0.02, 0.0])
+    assert annualized_vol(rets) == pytest.approx(rets.std(ddof=1) * math.sqrt(252))
+
+
+def test_sharpe_and_sortino():
+    rets = series([0.01, -0.01, 0.02, 0.0])
+    expected = rets.mean() / rets.std(ddof=1) * math.sqrt(252)
+    assert sharpe(rets) == pytest.approx(expected)
+    downside = np.minimum(rets.to_numpy(), 0.0)
+    expected_sortino = rets.mean() / math.sqrt(np.mean(downside**2)) * math.sqrt(252)
+    assert sortino(rets) == pytest.approx(expected_sortino)
+    assert math.isnan(sharpe(series([0.01, 0.01, 0.01])))  # нулевая дисперсия
+
+
+def test_ulcer_index():
+    assert ulcer_index(series([100, 100, 100])) == 0.0
+    assert ulcer_index(series([100, 90])) == pytest.approx(math.sqrt(0.005))
+
+
+def test_t_stat():
+    x = series([1.0, 2.0, 3.0, 4.0])
+    assert t_stat(x) == pytest.approx(2.5 / (1.2909944487358056 / 2))
+
+
+def test_probabilistic_sharpe_ratio_bounds():
+    assert probabilistic_sharpe_ratio(0.0, 100, 0.0, 3.0) == pytest.approx(0.5)
+    assert probabilistic_sharpe_ratio(0.2, 500, 0.0, 3.0) > 0.99
+    assert probabilistic_sharpe_ratio(-0.2, 500, 0.0, 3.0) < 0.01
+
+
+def test_expected_max_sharpe_grows_with_trials():
+    assert expected_max_sharpe(1.0, 1) == 0.0
+    one = expected_max_sharpe(1.0, 10)
+    many = expected_max_sharpe(1.0, 1000)
+    assert 0 < one < many
+
+
+def test_deflated_sharpe_penalises_many_trials():
+    rng = np.random.default_rng(0)
+    rets = pd.Series(rng.normal(0.0005, 0.01, 2000))
+    few = deflated_sharpe_ratio(rets, n_trials=1, sr_variance=0.0001)
+    many = deflated_sharpe_ratio(rets, n_trials=500, sr_variance=0.0001)
+    assert 0 <= many <= few <= 1
+
+
+def test_trade_stats_on_known_trades():
+    trades = pd.DataFrame({"r_multiple": [2.0, -1.0, 1.0, -1.0], "bars_held": [10, 5, 8, 3], "side": [1, -1, 1, -1], "costs": [1.0, 1.0, 1.0, 1.0]})
+    stats = trade_stats(trades)
+    assert stats["trades"] == 4
+    assert stats["win_rate"] == 0.5
+    assert stats["avg_win_r"] == 1.5
+    assert stats["avg_loss_r"] == -1.0
+    assert stats["payoff_ratio"] == 1.5
+    assert stats["profit_factor"] == 1.5
+    assert stats["expectancy_r"] == 0.25
+    assert stats["long_share"] == 0.5
+    assert stats["total_costs"] == 4.0
+
+
+def test_trade_stats_empty():
+    stats = trade_stats(pd.DataFrame({"r_multiple": [], "bars_held": [], "side": [], "costs": []}))
+    assert stats["trades"] == 0
+    assert math.isnan(stats["win_rate"])
+
+
+def test_performance_summary_on_backtest():
+    data = synthetic_market_data(n_days=800, n_instruments=4, seed=12)
+    result = run_backtest(data, StrategyParams())
+    summary = performance_summary(result)
+    assert summary["bars"] == len(result.equity)
+    assert summary["max_drawdown"] <= 0
+    assert summary["final_equity"] > 0
+    assert summary["trades"] == len(result.trades)
+    assert 0.0 <= summary["time_in_market"] <= 1.0
+    assert summary["max_positions"] <= result.risk.max_positions
+    assert summary["tail_kurtosis"] >= 0
+    assert summary["ruin_date"] is None
+
+
+# -----------------------------------------------------------------------------
+# tests/test_validation.py
+# -----------------------------------------------------------------------------
+
+def test_default_grid_size_and_uniqueness():
+    grid = default_grid()
+    assert len(grid) == 2 * 3 * 4  # сигнала x набора горизонтов x ширины стопа
+    assert len(set((p.signal, p.lookbacks, p.stop_atr) for p in grid)) == len(grid)
+    assert {p.signal for p in grid} == {"tsmom", "breakout"}
+
+
+def test_run_grid_returns_one_row_per_variant():
+    data = synthetic_market_data(n_days=700, n_instruments=3, seed=21)
+    grid = default_grid(lookbacks=[(20,), (60,)], stop_atrs=(2.0,), signals=("breakout",))
+    frame = run_grid(data, grid)
+    assert len(frame) == 2
+    assert {"signal", "lookbacks", "stop_atr", "sharpe", "cagr", "max_drawdown"} <= set(frame.columns)
+    assert frame["sharpe"].is_monotonic_decreasing
+
+
+def test_monte_carlo_is_reproducible_and_bounded():
+    trades = pd.DataFrame(
+        {
+            "r_multiple": np.array([2.0, -1.0, 1.5, -1.0, 3.0, -1.0, -1.0, 0.5]),
+            "risk_dollars": np.full(8, 500.0),
+            "entry_equity": np.full(8, 100_000.0),
+        }
+    )
+    a = monte_carlo(trades, n_sims=500, seed=1)
+    b = monte_carlo(trades, n_sims=500, seed=1)
+    assert a == b
+    assert a["risk_fraction"] == pytest.approx(0.005)
+    assert 0.0 <= a["ruin_probability"] <= 1.0
+    assert 0.0 <= a["loss_probability"] <= 1.0
+    assert a["max_drawdown_median"] <= 0.0
+    assert a["final_equity_p05"] <= a["final_equity_median"] <= a["final_equity_p95"]
+
+
+def test_monte_carlo_requires_trades():
+    with pytest.raises(ValueError, match="no trades"):
+        monte_carlo(pd.DataFrame({"r_multiple": [], "risk_dollars": [], "entry_equity": []}))
+
+
+def test_walk_forward_selects_best_in_sample_and_keeps_oos_disjoint():
+    data = synthetic_market_data(n_days=1500, n_instruments=3, seed=31)
+    grid = default_grid(lookbacks=[(20,), (60,)], stop_atrs=(2.0,))
+    warmup = 122
+    is_days, oos_days = 400, 200
+    result = walk_forward(data, grid, RiskParams(), BacktestParams(warmup=warmup), is_days=is_days, oos_days=oos_days)
+
+    expected_folds = (len(data) - warmup - is_days) // oos_days
+    assert len(result.selections) == expected_folds
+    assert len(result.is_scores) == expected_folds * len(grid)
+
+    for fold, group in result.is_scores.groupby("fold"):
+        best = group.loc[group["is_sharpe"].idxmax()]
+        chosen = result.selections[result.selections["fold"] == fold].iloc[0]
+        assert chosen["lookbacks"] == best["lookbacks"]
+        assert chosen["stop_atr"] == best["stop_atr"]
+
+    oos = result.oos_returns
+    assert oos.index.is_monotonic_increasing
+    assert not oos.index.duplicated().any()
+    assert oos.index[0] == data.close.index[warmup + is_days]
+    assert result.oos_equity.iloc[-1] > 0
+    summary = result.summary()
+    assert summary["folds"] == expected_folds
+
+
+def test_walk_forward_needs_enough_data():
+    data = synthetic_market_data(n_days=300, n_instruments=2, seed=1)
+    with pytest.raises(ValueError, match="not enough data"):
+        walk_forward(data, default_grid(), is_days=1260, oos_days=252)
+
+
+# -----------------------------------------------------------------------------
+# tests/test_cli.py
+# -----------------------------------------------------------------------------
+
+def test_auto_warmup_covers_full_lookback_and_atr():
+    strategy = StrategyParams(lookbacks=(20, 60, 120, 250), atr_period=20)
+    warmup = cli_warmup(strategy)
+    assert warmup >= max(strategy.lookbacks)
+    assert warmup >= 2 * strategy.atr_period
+
+
+def test_window_keeps_history_before_start_for_indicators():
+    data = synthetic_market_data(n_days=600, n_instruments=2, seed=3)
+    start = data.close.index[400]
+    args = build_parser().parse_args(["backtest", "--source", "synthetic", "--start", str(start.date())])
+    window, bt = _window(data, args, warmup=120)
+    assert window.close.index[0] == data.close.index[280]  # 120 баров истории до старта
+    assert window.close.index[-1] == data.close.index[-1]
+    assert len(window) == 320
+    assert bt.warmup == 120
+    assert bt.execution_delay == 1  # синтетика: задержка по умолчанию 1 бар
+
+
+def test_source_defaults_are_conservative():
+    args = build_parser().parse_args(["backtest"])
+    assert args.source == "sample"
+    assert args.universe == "extended"  # валюты + развивающиеся, без сырья
+    assert args.target_vol == 10.0
+    assert args.start is None  # выставляется в 1999-01-01 при загрузке sample
+
+
+def test_compare_defaults_keep_martingale_bounded():
+    args = build_parser().parse_args(["compare"])
+    assert args.martingale_base < args.martingale_cap <= 10.0
+    assert args.martingale_guards is False
+    assert np.isclose(args.stop_atr, 8.0)
+
+
+
+# =============================================================================
+# мини-раннер тестов (замена pytest для selftest)
+# =============================================================================
+def _norm(text: str) -> str:
+    """Убрать переносы строк, чтобы match из pytest работал на многострочных сообщениях."""
+    return " ".join(str(text).split())
+
+
+class _Approx:
+    """Аналог pytest.approx: rel/abs-допуск, поддержка списков и numpy-массивов."""
+
+    def __init__(self, expected, rel: float = 1e-6, abs: float = 1e-12):
+        self.expected = expected
+        self.rel = rel
+        self.abs = abs
+
+    def _close(self, a: float, b: float) -> bool:
+        return abs(a - b) <= max(self.abs, self.rel * max(abs(a), abs(b)))
+
+    def __eq__(self, other) -> bool:
+        exp = self.expected
+        if isinstance(exp, (list, tuple, np.ndarray)):
+            other = list(np.asarray(other, dtype=float).ravel())
+            if len(other) != len(exp):
+                return False
+            return all(self._close(float(a), float(b)) for a, b in zip(other, exp))
+        try:
+            return self._close(float(other), float(exp))
+        except (TypeError, ValueError):
+            return other == exp
+
+    def __repr__(self) -> str:  # pragma: no cover - только для сообщений
+        return f"approx({self.expected!r}, rel={self.rel}, abs={self.abs})"
+
+
+class _Raises:
+    """Аналог pytest.raises: проверка типа исключения и (опционально) текста."""
+
+    def __init__(self, expected, match: str | None = None):
+        self.expected = expected
+        self.match = match
+        self.value: BaseException | None = None
+
+    def __enter__(self) -> "_Raises":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        if exc_type is None:
+            raise AssertionError(f"ожидалось исключение {self.expected.__name__}, но его не было")
+        if not issubclass(exc_type, self.expected):
+            return False
+        self.value = exc
+        if self.match is not None and self.match not in _norm(exc):
+            raise AssertionError(f"текст исключения не содержит {self.match!r}: {exc}")
+        return True
+
+
+class _PytestShim:
+    """То, что тесты берут из pytest."""
+
+    approx = _Approx
+    raises = _Raises
+
+
+pytest = _PytestShim()
+
+
+@dataclass
+class _Result:
+    name: str
+    ok: bool
+    message: str = ""
+    seconds: float = 0.0
+
+
+def _run_one(name: str, fn, tmp_dir: Path) -> _Result:
+    started = time.perf_counter()
+    # tmp_path — как в pytest: отдельная пустая директория на каждый тест
+    args = []
+    params = inspect.signature(fn).parameters
+    if "tmp_path" in params:
+        case_dir = tmp_dir / name
+        case_dir.mkdir(parents=True, exist_ok=True)
+        args.append(case_dir)
+    try:
+        fn(*args)
+        return _Result(name, True, seconds=time.perf_counter() - started)
+    except AssertionError as exc:
+        return _Result(name, False, str(exc) or "assert", time.perf_counter() - started)
+    except Exception as exc:  # noqa: BLE001 - тест не должен ронять раннер
+        return _Result(name, False, f"{type(exc).__name__}: {exc}", time.perf_counter() - started)
+
+
+def selftest(verbose: bool = False, pattern: str | None = None) -> int:
+    """Прогнать встроенные тесты. Возвращает код выхода, как pytest."""
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    if pattern:
+        tests = [(n, f) for n, f in tests if pattern.lower() in n.lower()]
+    if not tests:
+        print("тесты не найдены", file=sys.stderr)
+        return 2
+    started = time.perf_counter()
+    results: list[_Result] = []
+    with tempfile.TemporaryDirectory(prefix="glazami-selftest-") as tmp:
+        for name, fn in tests:
+            results.append(_run_one(name, fn, Path(tmp)))
+    elapsed = time.perf_counter() - started
+    failed = [r for r in results if not r.ok]
+    if verbose:
+        for r in results:
+            mark = "PASS" if r.ok else "FAIL"
+            print(f"{mark} {r.name} ({r.seconds * 1000:.0f} мс)")
+            if not r.ok:
+                print(f"     {r.message}")
+    print("-" * 78)
+    if failed:
+        print(f"ПРОВАЛЕНО {len(failed)} из {len(results)} тестов за {elapsed:.2f} с")
+        for r in failed:
+            print(f"  ✗ {r.name}: {r.message}")
+        return 1
+    print(f"Все {len(results)} тестов прошли за {elapsed:.2f} с")
+    return 0
+
+
+
+# =============================================================================
+# точка входа
+# =============================================================================
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # selftest обрабатывается до argparse: у него свои -v/--filter
+    if argv and argv[0] == "selftest":
+        verbose = "-v" in argv or "--verbose" in argv
+        pattern = None
+        if "--filter" in argv:
+            pattern = argv[argv.index("--filter") + 1]
+        return selftest(verbose=verbose, pattern=pattern)
+    return int(_cli_main(argv))
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

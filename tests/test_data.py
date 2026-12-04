@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from glazami.config import Instrument
+from glazami.indicators import atr
 from glazami.data import (
     MarketData,
     load_fed_rates,
@@ -124,3 +125,30 @@ def test_quality_report_columns():
     assert list(report.index) == data.symbols
     assert {"start", "end", "bars", "missing_pct", "max_abs_return"} <= set(report.columns)
     assert (report["missing_pct"] == 0).all()
+
+
+def test_from_close_widens_range_to_avoid_undersized_atr():
+    """Без поправки на внутридневной размах ATR по закрытиям занижен примерно вдвое.
+
+    Это была реальная ошибка: позиция выходила вдвое крупнее, чем позволял
+    стоп. Проверяем, что from_close расширяет high/low пропорционально
+    |Δclose| и помечает данные как close_only.
+    """
+    idx = pd.bdate_range("2021-01-04", periods=60)
+    close = pd.DataFrame({"A": 100 * np.exp(0.002 * np.arange(60))}, index=idx)
+    wide = Instrument("A", point_value=1.0, lot_step=1.0, intraday_range_ratio=2.0)
+    narrow = Instrument("A", point_value=1.0, lot_step=1.0, intraday_range_ratio=0.0)
+
+    data_wide = MarketData.from_close(close, {"A": wide})
+    data_narrow = MarketData.from_close(close, {"A": narrow})
+
+    assert data_wide.close_only is True
+    # диапазон дня = |Δclose| * ratio, то есть ровно удвоенное дневное изменение
+    step = close["A"].diff().abs().iloc[1:]
+    assert np.allclose((data_wide.high["A"] - data_wide.low["A"]).iloc[1:], 2.0 * step)
+    # без коэффициента остаётся вырожденный бар high = low = close
+    assert np.allclose(data_narrow.high["A"], data_narrow.close["A"])
+    # значит ATR по таким данным вдвое меньше — это и была ошибка
+    atr_wide = float(atr(data_wide.high, data_wide.low, data_wide.close, 20)["A"].iloc[-1])
+    atr_narrow = float(atr(data_narrow.high, data_narrow.low, data_narrow.close, 20)["A"].iloc[-1])
+    assert atr_wide == pytest.approx(2.0 * atr_narrow, rel=0.05)

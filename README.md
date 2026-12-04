@@ -4,14 +4,19 @@
 портфельными лимитами. Это не «безопасная замена мартингейлу»: это система, у которой
 нет механизма, превращающего серию убытков в катастрофу.
 
-**Один файл.** Весь советник собран в `glazami_single.py` (≈2500 строк, только numpy
-и pandas): тот же код, что в пакете, без относительного импорта. Проверено — результат
-совпадает с пакетом до последнего знака на тех же данных.
+**Один файл.** Весь советник собран в `glazami_single.py` (≈3600 строк, только numpy
+и pandas) вместе с тестами и мини-раннером: `python glazami_single.py selftest`
+прогоняет 73 теста без pytest. Файл генерируется из пакета и тестов скриптом
+`scripts/build_single.py`, а отдельный тест проверяет, что он не устарел и даёт
+те же числа, что пакет, до последнего знака.
 
 ```bash
-python glazami_single.py download      # публичные данные (ФРС H.10)
+python glazami_single.py selftest              # 73 теста, без pytest
+python glazami_single.py selftest -v --filter swap
+python glazami_single.py download              # публичные данные (ФРС H.10)
 python glazami_single.py backtest --stop-atr 10
 python glazami_single.py compare
+python scripts/build_single.py                 # пересобрать файл после правок
 ```
 
 **Важно про цифры.** Первая версия этого README обещала +5% CAGR и Sharpe 0.49. После
@@ -160,6 +165,7 @@ glazami/
   report.py      текстовый отчёт и графики
   cli.py         size / data / backtest / validate / compare / demo
 scripts/
+  build_single.py  сборка glazami_single.py (пакет + тесты + мини-раннер)
   window_study.py  распределение исходов по 5-летним окнам
 ```
 
@@ -175,7 +181,8 @@ python -m venv .venv && .venv/bin/pip install numpy pandas matplotlib pytest
 .venv/bin/python -m glazami.cli compare --plot reports/compare.png
 .venv/bin/python -m glazami.cli size --equity 10000 --risk 0.5 --stop-pips 25 --pair EURUSD
 .venv/bin/python scripts/window_study.py
-.venv/bin/python -m pytest -q          # 72 теста
+.venv/bin/python -m pytest -q          # 76 тестов (включая проверку одиночного файла)
+.venv/bin/python glazami_single.py selftest   # 73 теста без pytest
 ```
 
 ## Ограничения
