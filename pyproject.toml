@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glazami"
+version = "0.1.0"
+description = "Диверсифицированный тренд-фолловинг с контролем риска: бэктест, риск-движок, валидация"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "pandas>=2.0"]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.7"]
+dev = ["pytest>=7.4", "matplotlib>=3.7"]
+
+[project.scripts]
+glazami = "glazami.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["glazami*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
