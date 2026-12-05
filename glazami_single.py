@@ -921,6 +921,7 @@ class BacktestResult:
     returns: pd.Series
     gross_leverage: pd.Series
     heat: pd.Series
+    estimated_heat: pd.Series
     heat_correlated: pd.Series
     dollar_net: pd.Series
     n_positions: pd.Series
@@ -1026,6 +1027,7 @@ def run_backtest(
     cash_series = np.full(n_bars, np.nan)
     gross = np.zeros(n_bars)
     heat = np.zeros(n_bars)
+    estimated_heat = np.zeros(n_bars)
     heat_corr = np.zeros(n_bars)
     dollar_net = np.zeros(n_bars)
     npos = np.zeros(n_bars, dtype=int)
@@ -1047,16 +1049,39 @@ def run_backtest(
         return cov_cache
 
     def position_risk(j: int, px: float) -> float:
-        """Текущий риск позиции j в деньгах — расстояние до стопа в его сторону.
+        """Текущий риск позиции j в деньгах — расстояние до жёсткого стопа.
 
         На входе 1R = расстояние до стопа, поэтому heat равен risk_dollars.
         Дальше расстояние до стопа меняется вместе с ценой, и heat может быть
         и меньше, и больше входного риска: при уходе в прибыль стоп уезжает за
         ценой, и до него становится дальше.
+
+        Для позиции без стопа возвращается NaN: без стопа «риска до стопа» не
+        существует, и подмешивать к нему входной 1R — значит выдавать оценку за
+        факт. Такие позиции отдельно считает estimated_position_risk.
         """
+        if not has_stop[j]:
+            return float("nan")
         if units[j] > 0:
-            return units[j] * max(0.0, px - stop[j]) * pv[j] if has_stop[j] else units[j] * risk_dist[j] * pv[j]
-        return -units[j] * max(0.0, stop[j] - px) * pv[j] if has_stop[j] else -units[j] * risk_dist[j] * pv[j]
+            return units[j] * max(0.0, px - stop[j]) * pv[j]
+        return -units[j] * max(0.0, stop[j] - px) * pv[j]
+
+    def estimated_position_risk(j: int) -> float:
+        """Риск позиции без жёсткого стопа, оценённый по входному расстоянию.
+
+        Это не соблюдаемый риск, а допущение: стоп ставится только мысленно.
+        """
+        return abs(units[j]) * risk_dist[j] * pv[j]
+
+    def heat_for_cap(j: int, px: float) -> float:
+        """Сколько риска резервировать под позицию в лимитах портфеля.
+
+        В отчёте heat и estimated_heat разделены, но лимиту нужен числовой
+        ответ для каждой позиции. Без стопа берём входную оценку: иначе лимит
+        молча перестал бы видеть такие позиции и пропускал бы их бесконечно.
+        """
+        hard = position_risk(j, px)
+        return hard if np.isfinite(hard) else estimated_position_risk(j)
 
     def correlated_risk(total_risk: float, t: int) -> float:
         """Риск портфеля с учётом корреляций: sqrt(w' C w).
@@ -1069,6 +1094,8 @@ def run_backtest(
         if len(open_idx) == 0 or total_risk <= 0:
             return 0.0
         risks = np.array([abs(position_risk(j, last_close[j])) for j in open_idx])
+        # позиции без стопа в корреляционный риск не входят: их риск не соблюдается
+        risks = np.where(np.isfinite(risks), risks, 0.0)
         cov = get_cov(t)
         sub = cov[np.ix_(open_idx, open_idx)]
         vol = np.sqrt(np.clip(np.diag(sub), 0.0, None))
@@ -1169,7 +1196,7 @@ def run_backtest(
         if risk.max_portfolio_heat is not None:
             current_heat = 0.0
             for j in np.flatnonzero(units != 0):
-                current_heat += position_risk(j, last_close[j])
+                current_heat += heat_for_cap(j, last_close[j])
             room = risk.max_portfolio_heat * equity_prev - current_heat
             wanted = min(wanted, max(0.0, room) / (heat_unit_risk * pv[i]))
 
@@ -1181,7 +1208,7 @@ def run_backtest(
 
             def _corr_with(size: float) -> float:
                 idx_open = np.flatnonzero(units != 0)
-                risks = [abs(position_risk(j, last_close[j])) for j in idx_open] + [size * heat_unit_risk * pv[i]]
+                risks = [abs(heat_for_cap(j, last_close[j])) for j in idx_open] + [size * heat_unit_risk * pv[i]]
                 signs = list(np.sign(units[idx_open])) + [direction]
                 cov = get_cov(t)
                 ids = list(idx_open) + [i]
@@ -1272,7 +1299,21 @@ def run_backtest(
         for i in np.flatnonzero(units != 0):
             if not has_stop[i]:
                 continue
-            if not (np.isfinite(l[t, i]) and np.isfinite(h[t, i]) and np.isfinite(o[t, i])):
+            if not np.isfinite(o[t, i]):
+                continue
+            # high/low по данным закрытий синтетические: исполнять по ним стоп
+            # значит закрывать позиции по цене, которой на рынке не было.
+            if data.close_only:
+                # в этих данных open == close, поэтому гэп от внутридневного
+                # движения не отличить: исполняем по наблюдённому закрытию.
+                if units[i] > 0:
+                    if c[t, i] <= stop[i]:
+                        close_position(i, t, c[t, i], "stop_close_only")
+                else:
+                    if c[t, i] >= stop[i]:
+                        close_position(i, t, c[t, i], "stop_close_only")
+                continue
+            if not (np.isfinite(l[t, i]) and np.isfinite(h[t, i])):
                 continue
             if units[i] > 0:
                 if o[t, i] <= stop[i]:
@@ -1300,7 +1341,11 @@ def run_backtest(
                 if carry_long[i] != 0.0 or carry_short[i] != 0.0:
                     # carry_* уже поделены на число дней в году — надбавку тоже
                     rate -= risk.swap_penalty / bt.annualization
-                amount = units[i] * last_close[i] * pv[i] * rate
+                # abs(units): carry_long/carry_short уже несут знак денежного потока
+                # (получаем или платим). units даёт сторону и размер, но не знак
+                # платежа — иначе шорт с отрицательным carry начинал бы зарабатывать
+                # на свопе вместо того, чтобы его платить.
+                amount = abs(units[i]) * last_close[i] * pv[i] * rate
                 cash += amount
                 carry_paid[i] += amount
 
@@ -1311,21 +1356,33 @@ def run_backtest(
                 a = atr_arr[t, i]
                 if not (has_stop[i] and np.isfinite(a)):
                     continue
+                # в close-only режиме экстремум берём по закрытию, а не по
+                # синтетическому high/low: иначе стоп подтягивается к цене,
+                # которой не было, и срабатывает раньше рынка.
+                hi = c[t, i] if data.close_only else h[t, i]
+                lo = c[t, i] if data.close_only else l[t, i]
+                if not (np.isfinite(hi) and np.isfinite(lo)):
+                    continue
                 if units[i] > 0:
-                    extreme[i] = max(extreme[i], h[t, i])
+                    extreme[i] = max(extreme[i], hi)
                     stop[i] = max(stop[i], extreme[i] - float(strategy.stop_atr) * a)
                 else:
-                    extreme[i] = min(extreme[i], l[t, i])
+                    extreme[i] = min(extreme[i], lo)
                     stop[i] = min(stop[i], extreme[i] + float(strategy.stop_atr) * a)
 
         unrealized = 0.0
         gross_notional = 0.0
         open_heat = 0.0
+        open_estimated = 0.0
         for i in np.flatnonzero(units != 0):
             px = last_close[i]
             unrealized += units[i] * (px - entry_fill[i]) * pv[i]
             gross_notional += abs(units[i]) * px * pv[i]
-            open_heat += position_risk(i, px)
+            hard = position_risk(i, px)
+            if np.isfinite(hard):
+                open_heat += hard
+            else:
+                open_estimated += estimated_position_risk(i)
 
         eq = cash + unrealized
         # скользящие стопы обновляются ниже, но heat считается по актуальным
@@ -1333,6 +1390,7 @@ def run_backtest(
         cash_series[t] = cash
         gross[t] = gross_notional / eq if eq > 0 else 0.0
         heat[t] = open_heat / eq if eq > 0 else 0.0
+        estimated_heat[t] = open_estimated / eq if eq > 0 else 0.0
         heat_corr[t] = correlated_risk(open_heat, t) / eq if eq > 0 else 0.0
         dollar_net[t] = float(np.sum(np.sign(units) * usd_leg))
         npos[t] = int(np.count_nonzero(units))
@@ -1351,10 +1409,11 @@ def run_backtest(
         # 6. контроль риска: дневной лимит (пауза) и остановка по просадке
         if t >= start:
             dd = 1.0 - eq / peak
+            # лимит реагирует на потерю капитала за бар, а не на то, остались ли
+            # открытые позиции: убыток, закрытый внутри дня, — такой же убыток.
             if (
                 risk.daily_loss_limit is not None
                 and t > 0
-                and npos[t] > 0
                 and eq < equity_prev * (1.0 - risk.daily_loss_limit)
             ):
                 pause_until = max(pause_until, t + 1 + risk.pause_days)
@@ -1417,6 +1476,7 @@ def run_backtest(
         returns=eq_series.pct_change(),
         gross_leverage=pd.Series(gross[first:][mask], index=out_index, name="gross_leverage"),
         heat=pd.Series(heat[first:][mask], index=out_index, name="heat"),
+        estimated_heat=pd.Series(estimated_heat[first:][mask], index=out_index, name="estimated_heat"),
         heat_correlated=pd.Series(heat_corr[first:][mask], index=out_index, name="heat_correlated"),
         dollar_net=pd.Series(dollar_net[first:][mask], index=out_index, name="dollar_net"),
         n_positions=pd.Series(npos[first:][mask], index=out_index, name="n_positions"),
@@ -1701,6 +1761,9 @@ def performance_summary(result: BacktestResult, periods: float = 252.0, rf: floa
         "max_positions": int(result.n_positions.max()),
         "avg_heat": float(result.heat.mean()),
         "max_heat": float(result.heat.max()),
+        # риск позиций без жёсткого стопа: не соблюдается, а оценивается
+        "avg_estimated_heat": float(result.estimated_heat.mean()),
+        "max_estimated_heat": float(result.estimated_heat.max()),
         "avg_heat_correlated": float(result.heat_correlated.mean()),
         "max_heat_correlated": float(result.heat_correlated.max()),
         "risk_events": int(len(result.events)),
@@ -1904,48 +1967,36 @@ def walk_forward(
 
 
 def monte_carlo(
-    trades: pd.DataFrame,
-    risk_fraction: float | None = None,
+    returns: pd.Series,
     n_sims: int = 2000,
     seed: int = 0,
     ruin_level: float = 0.5,
+    block_days: int = 21,
 ) -> dict:
-    """Блочный бутстрап: пересэмплируем *дни*, а не отдельные сделки.
+    """Блочный бутстрап календарных дневных доходностей портфеля.
 
-    Почему не по сделкам. Сделки кластеризуются по датам и коррелированы
-    (общий долларовый фактор, гэпы): тасовка отдельных R-кратных делает
-    убытки независимыми и систематически занижает риск серии. Поэтому
-    сначала сворачиваем сделки по дате выхода в дневной P&L портфеля,
-    затем тянем блоки дней (block_days) с возвращением.
+    Почему по дням портфеля, а не по сделкам. Раньше пересэмплировались только
+    дни, в которые закрывались сделки: 807 из 7277 дней истории. Остальные 89%
+    — открытые позиции, накопление прибыли и убытка — в процедуру не попадали,
+    и «вероятность убытка» выходила 3% у стратегии, которая 2015–2026 теряет
+    деньги. Здесь сэмплируется полный календарь, поэтому результат сравним с
+    фактической просадкой и фактическим итогом.
 
-    Внутри блока порядок и совместность сделок сохраняются, значит
-    сохраняются и «плохие дни», в которые закрылось много позиций сразу.
+    Блоки (по умолчанию месяц) сохраняют кластеризацию: дни плохой полосы и
+    коррелированные сделки остаются рядом.
     """
-    frame = trades.copy()
-    if "exit_date" in frame.columns:
-        frame["exit_date"] = pd.to_datetime(frame["exit_date"])
-    else:
-        # синтетическая последовательность: каждая сделка — отдельный «день»
-        frame["exit_date"] = pd.date_range("2000-01-01", periods=len(frame), freq="D")
-    if risk_fraction is None:
-        rf = frame["risk_dollars"] / frame["entry_equity"].replace(0, np.nan)
-        risk_fraction = float(rf.dropna().median())
+    series = pd.Series(returns).dropna()
+    series = series[np.isfinite(series)]
+    if len(series) < 2:
+        raise ValueError("no daily returns to simulate")
 
-    # дневной вклад сделок в капитал, в долях (риск-доля × R)
-    frame["frac"] = (frame["risk_dollars"] / frame["entry_equity"].replace(0, np.nan)).fillna(risk_fraction) * frame["r_multiple"]
-    daily = frame.groupby("exit_date")["frac"].sum().sort_index()
-    daily = daily[np.isfinite(daily)]
-    if len(daily) == 0:
-        raise ValueError("no trades to simulate")
-
-    rng = np.random.default_rng(seed)
-    values = daily.to_numpy(dtype=float)
+    values = series.to_numpy(dtype=float)
     n = len(values)
-    # блок 21 день (месяц) или меньше, если истории мало
-    block = int(min(21, max(1, n // 5)))
-    starts = np.arange(0, max(n - block + 1, 1))
+    block = int(min(max(block_days, 1), n))
+    starts = np.arange(0, n - block + 1)
     n_blocks = int(np.ceil(n / block))
 
+    rng = np.random.default_rng(seed)
     finals = np.empty(n_sims)
     max_dds = np.empty(n_sims)
     for k in range(n_sims):
@@ -1959,10 +2010,8 @@ def monte_carlo(
 
     return {
         "n_sims": int(n_sims),
-        "n_trades": int(len(frame)),
-        "n_days": int(len(daily)),
+        "n_days": int(n),
         "block_days": int(block),
-        "risk_fraction": float(risk_fraction),
         "final_equity_median": float(np.median(finals)),
         "final_equity_p05": float(np.percentile(finals, 5)),
         "final_equity_p95": float(np.percentile(finals, 95)),
@@ -1970,7 +2019,7 @@ def monte_carlo(
         "max_drawdown_median": float(np.median(max_dds)),
         "max_drawdown_p05": float(np.percentile(max_dds, 5)),
         "loss_probability": float(np.mean(finals < 1.0)),
-        "ruin_probability": float(np.mean(finals < ruin_level)),
+        "ruin_probability": float(np.mean(finals <= 1.0 - ruin_level)),
         "ruin_level": float(ruin_level),
     }
 
@@ -2048,10 +2097,15 @@ def format_report(summary: dict, title: str = "") -> str:
         f"(макс. {_pct(summary['max_risk_pct'], 2)}), худший убыток сделки {_pct(summary['worst_loss_pct'], 2)}"
     )
     lines.append(
-        f"                   heat сумма {_pct(summary['avg_heat'], 1)}/{_pct(summary['max_heat'], 1)}, "
+        f"                   heat до стопа {_pct(summary['avg_heat'], 1)}/{_pct(summary['max_heat'], 1)}, "
         f"с корреляцией {_pct(summary['avg_heat_correlated'], 1)}/{_pct(summary['max_heat_correlated'], 1)}   "
         f"событий риск-контроля {summary['risk_events']}"
     )
+    if summary.get("max_estimated_heat", 0.0) > 0:
+        lines.append(
+            f"                   без стопа (оценка) {_pct(summary['avg_estimated_heat'], 1)}/"
+            f"{_pct(summary['max_estimated_heat'], 1)} — риск, который лимиты не удерживают"
+        )
     if summary.get("stopped_date") is not None:
         lines.append(f"ОСТАНОВЛЕНА:        {summary['stopped_date']:%Y-%m-%d} (достигнут лимит просадки)")
     if summary["ruin_date"] is not None:
@@ -2061,10 +2115,9 @@ def format_report(summary: dict, title: str = "") -> str:
 
 def format_monte_carlo(mc: dict) -> str:
     lines = [
-        "Монте-Карло по дням (блочный бутстрап, кластеры сделок сохранены)",
+        "Монте-Карло по дневным доходностям портфеля (блочный бутстрап)",
         "-" * 66,
-        f"Симуляций: {mc['n_sims']}   сделок: {mc['n_trades']}   дней: {mc['n_days']}   "
-        f"блок {mc['block_days']} дн.   риск на сделку {_pct(mc['risk_fraction'], 2)}",
+        f"Симуляций: {mc['n_sims']}   дней портфеля: {mc['n_days']}   блок {mc['block_days']} дн.",
         f"Итоговый капитал:  медиана ×{_ratio(mc['final_equity_median'])}   5% ×{_ratio(mc['final_equity_p05'])}   "
         f"95% ×{_ratio(mc['final_equity_p95'])}   минимум ×{_ratio(mc['final_equity_min'])}",
         f"Макс. просадка:    медиана {_pct(mc['max_drawdown_median'], 1, sign=True)}   5-й перцентиль {_pct(mc['max_drawdown_p05'], 1, sign=True)}",
@@ -2462,7 +2515,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
     print(f"Deflated Sharpe Ratio (out-of-sample, {len(grid)} испытаний): {dsr:.2f}")
 
     result = run_backtest(window, base_strategy, risk, bt)
-    mc = monte_carlo(result.trades, n_sims=args.mc_sims, seed=args.seed)
+    mc = monte_carlo(result.returns, n_sims=args.mc_sims, seed=args.seed)
     print()
     print(format_monte_carlo(mc))
     if args.plot:
@@ -3334,6 +3387,155 @@ def test_dollar_net_cap_limits_one_way_bets():
     assert capped.dollar_net.max() <= 2
 
 
+def _one_instrument(carry_long=0.0, carry_short=0.0, close_only=False, drop_at=62):
+    """Сцена как в scenario(), но с заданным свопом и режимом данных."""
+    data = scenario()
+    inst = replace(data.instruments["SYN0"], carry_long=carry_long, carry_short=carry_short)
+    frame = pd.DataFrame(
+        {"open": data.open["SYN0"], "high": data.high["SYN0"],
+         "low": data.low["SYN0"], "close": data.close["SYN0"]}
+    )
+    if close_only:
+        return MarketData.from_close(frame[["close"]].rename(columns={"close": "SYN0"}), {"SYN0": inst})
+    return MarketData.from_frames({"SYN0": frame}, {"SYN0": inst})
+
+
+def test_short_position_pays_negative_swap_instead_of_earning_it():
+    """Шорт с отрицательным carry_short должен терять на свопе, а не получать его.
+
+    Раньше размер позиции умножался на знак стороны, а carry уже несёт знак
+    платежа: минус на минус давал доход там, где должен быть расход.
+    """
+    # carry_short = -6% годовых: за шорт платим
+    paying = _one_instrument(carry_long=0.06, carry_short=-0.06)
+    free = _one_instrument(carry_long=0.0, carry_short=0.0)
+    short_bias = replace(BREAKOUT, lookbacks=(20,))
+
+    paid = run_backtest(paying, short_bias, RiskParams(target_vol=None, swap_penalty=0.0), BacktestParams(warmup=40, execution_delay=1))
+    zero = run_backtest(free, short_bias, RiskParams(target_vol=None, swap_penalty=0.0), BacktestParams(warmup=40, execution_delay=1))
+    assert len(paid.trades) == len(zero.trades) == 1
+
+    # в этом сценарии открывается лонг — он получает ставку
+    assert paid.trades["carry"].iloc[0] > 0
+
+    # а теперь принудительно шортовый сценарий: цена падает
+    data = scenario()
+    close = data.close["SYN0"].copy()
+    open_ = data.open["SYN0"].copy()
+    high = data.high["SYN0"].copy()
+    low = data.low["SYN0"].copy()
+    close.iloc[60], open_.iloc[60], high.iloc[60], low.iloc[60] = 97.0, 98.0, 98.5, 96.5
+    open_.iloc[61], high.iloc[61], low.iloc[61], close.iloc[61] = 97.0, 97.5, 96.0, 96.5
+    open_.iloc[62], high.iloc[62], low.iloc[62], close.iloc[62] = 96.5, 101.0, 96.4, 100.0
+    down = MarketData.from_frames(
+        {"SYN0": pd.DataFrame({"open": open_, "high": high, "low": low, "close": close})},
+        {"SYN0": replace(data.instruments["SYN0"], carry_long=0.06, carry_short=-0.06)},
+    )
+    result = run_backtest(down, short_bias, RiskParams(target_vol=None, swap_penalty=0.0), BacktestParams(warmup=40, execution_delay=1))
+    assert len(result.trades) == 1 and result.trades["side"].iloc[0] == -1
+    assert result.trades["carry"].iloc[0] < 0  # шорт платит своп
+
+
+def _rising_market(real_low: bool = False) -> tuple[pd.DataFrame, dict]:
+    """Монотонный рост с резким скачком вверх на баре 80.
+
+    Скачок делает синтетическую свечу широкой: у данных закрытий low окажется
+    заметно ниже цены, хотя никакого падения не было. real_low=True задаёт
+    такой же провал в настоящем low — на нём стоп обязан сработать.
+    """
+    n = 90
+    idx = pd.bdate_range("2021-01-04", periods=n)
+    close = pd.Series(np.linspace(100.0, 118.0, n), index=idx)
+    close.iloc[80] += 2.0
+    frame = pd.DataFrame({"open": close, "high": close, "low": close, "close": close})
+    instruments = {"SYN0": Instrument(
+        symbol="SYN0", point_value=1.0, contract_size=1.0, lot_step=1.0,
+        spread_bps=0.0, slippage_bps=0.0, intraday_range_ratio=3.0,
+    )}
+    if real_low:
+        frame.iloc[80, frame.columns.get_loc("low")] = close.iloc[80] - 3.0
+    return frame, instruments
+
+
+def test_close_only_ignores_synthetic_high_low_for_stops():
+    """В close-only режиме стоп не срабатывает на синтетическом low.
+
+    У данных ФРС high/low синтезированы из размаха закрытий, поэтому «стоп
+    внутри бара» — цена, которой на рынке не было. На настоящем OHLC тот же
+    провал обязан выбить стоп: иначе тест ничего не доказывает.
+    """
+    strategy = StrategyParams(signal="breakout", lookbacks=(20,), risk_atr=2.0, stop_atr=3.0)
+    params = BacktestParams(warmup=40, execution_delay=1)
+
+    frame, instruments = _rising_market()
+    close_only = MarketData.from_close(frame[["close"]].rename(columns={"close": "SYN0"}), instruments)
+    stop_level = float(close_only.close["SYN0"].iloc[80]) - 1.0  # заведомо ниже трейлинг-стопа
+    assert float(close_only.low["SYN0"].iloc[80]) < stop_level  # синтетический провал есть
+    safe = run_backtest(close_only, strategy, RiskParams(target_vol=None), params)
+    assert len(safe.trades) == 0            # синтетический low стоп не тронул
+    assert safe.n_positions.iloc[-1] == 1   # позиция жива
+
+    # тот же бар с реальным OHLC: low действительно провалился — стоп срабатывает
+    ohlc_frame, _ = _rising_market(real_low=True)
+    ohlc = MarketData.from_frames({"SYN0": ohlc_frame}, instruments)
+    hit = run_backtest(ohlc, strategy, RiskParams(target_vol=None), params)
+    assert len(hit.trades) == 1
+    assert hit.trades["reason"].iloc[0] == "stop"
+
+    # стоп по цене закрытия тоже работает: закрытие ниже стопа
+    drop = close_only.close.copy()
+    drop.iloc[80] = 100.0
+    falling = MarketData.from_close(drop, instruments)
+    closed = run_backtest(falling, strategy, RiskParams(target_vol=None), params)
+    first = closed.trades.iloc[0]
+    assert first["reason"] == "stop_close_only"
+    # исполнение по наблюдённому закрытию (100.0), а не по несуществующей цене внутри бара
+    assert float(first["exit_price"]) == pytest.approx(100.0, rel=1e-6)
+
+
+def test_daily_loss_limit_counts_losses_already_closed():
+    """Дневной лимит срабатывает, даже если к закрытию бара позиций не осталось."""
+    tight = RiskParams(risk_per_trade=0.01, target_vol=None, daily_loss_limit=0.001, pause_days=2)
+    result = run_backtest(scenario(), BREAKOUT, tight, BT)
+    kinds = list(result.events["type"])
+    assert "daily_loss_limit" in kinds, kinds
+    # позиция закрыта на том же баре стопом — и всё равно лимит сработал
+    assert result.n_positions.iloc[-1] == 0
+
+
+def test_heat_excludes_positions_without_stop_but_estimates_them():
+    """heat — только риск до жёсткого стопа; позиции без стопа идут в estimated_heat."""
+    without_stop = replace(BREAKOUT, stop_atr=None)
+    result = run_backtest(scenario(), without_stop, RiskParams(target_vol=None), BT)
+    assert result.heat.max() == pytest.approx(0.0)
+    assert result.estimated_heat.max() > 0.0
+
+    with_stop = run_backtest(scenario(), BREAKOUT, RiskParams(target_vol=None), BT)
+    assert with_stop.heat.max() > 0.0
+    assert with_stop.estimated_heat.max() == pytest.approx(0.0)
+
+
+def test_heat_cap_still_counts_positions_without_stop():
+    """Позиции без стопа не видны в heat, но лимит heat обязан их учитывать.
+
+    Иначе при stop_atr=None лимит молча перестал бы работать: «риск до стопа»
+    для таких позиций не существует, и в лимит попал бы ноль.
+    """
+    without_stop = replace(BREAKOUT, stop_atr=None)
+    uncapped = run_backtest(
+        scenario(n_instruments=4), without_stop,
+        RiskParams(risk_per_trade=0.01, max_portfolio_heat=None, target_vol=None), BT,
+    )
+    capped = run_backtest(
+        scenario(n_instruments=4), without_stop,
+        RiskParams(risk_per_trade=0.01, max_portfolio_heat=0.012, target_vol=None), BT,
+    )
+    assert uncapped.n_positions.max() == 4
+    assert uncapped.heat.max() == pytest.approx(0.0)          # риск до стопа не считается
+    assert uncapped.estimated_heat.max() > 0.03               # но он оценён
+    assert capped.n_positions.max() < uncapped.n_positions.max()
+
+
 # -----------------------------------------------------------------------------
 # tests/test_metrics.py
 # -----------------------------------------------------------------------------
@@ -3492,26 +3694,36 @@ def test_run_grid_returns_one_row_per_variant():
 
 
 def test_monte_carlo_is_reproducible_and_bounded():
-    trades = pd.DataFrame(
-        {
-            "r_multiple": np.array([2.0, -1.0, 1.5, -1.0, 3.0, -1.0, -1.0, 0.5]),
-            "risk_dollars": np.full(8, 500.0),
-            "entry_equity": np.full(8, 100_000.0),
-        }
-    )
-    a = monte_carlo(trades, n_sims=500, seed=1)
-    b = monte_carlo(trades, n_sims=500, seed=1)
+    rng = np.random.default_rng(3)
+    returns = pd.Series(rng.normal(0.0003, 0.004, 1200))
+    a = monte_carlo(returns, n_sims=500, seed=1)
+    b = monte_carlo(returns, n_sims=500, seed=1)
     assert a == b
-    assert a["risk_fraction"] == pytest.approx(0.005)
+    assert a["n_days"] == 1200
     assert 0.0 <= a["ruin_probability"] <= 1.0
     assert 0.0 <= a["loss_probability"] <= 1.0
     assert a["max_drawdown_median"] <= 0.0
     assert a["final_equity_p05"] <= a["final_equity_median"] <= a["final_equity_p95"]
 
 
-def test_monte_carlo_requires_trades():
-    with pytest.raises(ValueError, match="no trades"):
-        monte_carlo(pd.DataFrame({"r_multiple": [], "risk_dollars": [], "entry_equity": []}))
+def test_monte_carlo_samples_the_whole_calendar_not_only_closed_trades():
+    """Сэмплируются все дни портфеля, включая те, когда сделки не закрывались.
+
+    Раньше процедура видела 807 дней из 7277 — только даты выходов — и потому
+    систематически занижала риск: 89% истории в неё не попадало.
+    """
+    rng = np.random.default_rng(7)
+    # убыточная стратегия: минус чаще и больше, чем плюс
+    returns = pd.Series(np.where(rng.random(2000) < 0.55, -0.004, 0.003))
+    mc = monte_carlo(returns, n_sims=800, seed=2)
+    assert mc["n_days"] == 2000
+    assert mc["final_equity_median"] < 1.0
+    assert mc["loss_probability"] > 0.5
+
+
+def test_monte_carlo_requires_returns():
+    with pytest.raises(ValueError, match="no daily returns"):
+        monte_carlo(pd.Series([np.nan]))
 
 
 def test_walk_forward_selects_best_in_sample_and_keeps_oos_disjoint():

@@ -80,10 +80,15 @@ def format_report(summary: dict, title: str = "") -> str:
         f"(макс. {_pct(summary['max_risk_pct'], 2)}), худший убыток сделки {_pct(summary['worst_loss_pct'], 2)}"
     )
     lines.append(
-        f"                   heat сумма {_pct(summary['avg_heat'], 1)}/{_pct(summary['max_heat'], 1)}, "
+        f"                   heat до стопа {_pct(summary['avg_heat'], 1)}/{_pct(summary['max_heat'], 1)}, "
         f"с корреляцией {_pct(summary['avg_heat_correlated'], 1)}/{_pct(summary['max_heat_correlated'], 1)}   "
         f"событий риск-контроля {summary['risk_events']}"
     )
+    if summary.get("max_estimated_heat", 0.0) > 0:
+        lines.append(
+            f"                   без стопа (оценка) {_pct(summary['avg_estimated_heat'], 1)}/"
+            f"{_pct(summary['max_estimated_heat'], 1)} — риск, который лимиты не удерживают"
+        )
     if summary.get("stopped_date") is not None:
         lines.append(f"ОСТАНОВЛЕНА:        {summary['stopped_date']:%Y-%m-%d} (достигнут лимит просадки)")
     if summary["ruin_date"] is not None:
@@ -93,10 +98,9 @@ def format_report(summary: dict, title: str = "") -> str:
 
 def format_monte_carlo(mc: dict) -> str:
     lines = [
-        "Монте-Карло по дням (блочный бутстрап, кластеры сделок сохранены)",
+        "Монте-Карло по дневным доходностям портфеля (блочный бутстрап)",
         "-" * 66,
-        f"Симуляций: {mc['n_sims']}   сделок: {mc['n_trades']}   дней: {mc['n_days']}   "
-        f"блок {mc['block_days']} дн.   риск на сделку {_pct(mc['risk_fraction'], 2)}",
+        f"Симуляций: {mc['n_sims']}   дней портфеля: {mc['n_days']}   блок {mc['block_days']} дн.",
         f"Итоговый капитал:  медиана ×{_ratio(mc['final_equity_median'])}   5% ×{_ratio(mc['final_equity_p05'])}   "
         f"95% ×{_ratio(mc['final_equity_p95'])}   минимум ×{_ratio(mc['final_equity_min'])}",
         f"Макс. просадка:    медиана {_pct(mc['max_drawdown_median'], 1, sign=True)}   5-й перцентиль {_pct(mc['max_drawdown_p05'], 1, sign=True)}",

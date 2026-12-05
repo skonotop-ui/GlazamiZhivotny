@@ -275,6 +275,9 @@ def performance_summary(result: BacktestResult, periods: float = 252.0, rf: floa
         "max_positions": int(result.n_positions.max()),
         "avg_heat": float(result.heat.mean()),
         "max_heat": float(result.heat.max()),
+        # риск позиций без жёсткого стопа: не соблюдается, а оценивается
+        "avg_estimated_heat": float(result.estimated_heat.mean()),
+        "max_estimated_heat": float(result.estimated_heat.max()),
         "avg_heat_correlated": float(result.heat_correlated.mean()),
         "max_heat_correlated": float(result.heat_correlated.max()),
         "risk_events": int(len(result.events)),

@@ -209,48 +209,36 @@ def walk_forward(
 
 
 def monte_carlo(
-    trades: pd.DataFrame,
-    risk_fraction: float | None = None,
+    returns: pd.Series,
     n_sims: int = 2000,
     seed: int = 0,
     ruin_level: float = 0.5,
+    block_days: int = 21,
 ) -> dict:
-    """Блочный бутстрап: пересэмплируем *дни*, а не отдельные сделки.
+    """Блочный бутстрап календарных дневных доходностей портфеля.
 
-    Почему не по сделкам. Сделки кластеризуются по датам и коррелированы
-    (общий долларовый фактор, гэпы): тасовка отдельных R-кратных делает
-    убытки независимыми и систематически занижает риск серии. Поэтому
-    сначала сворачиваем сделки по дате выхода в дневной P&L портфеля,
-    затем тянем блоки дней (block_days) с возвращением.
+    Почему по дням портфеля, а не по сделкам. Раньше пересэмплировались только
+    дни, в которые закрывались сделки: 807 из 7277 дней истории. Остальные 89%
+    — открытые позиции, накопление прибыли и убытка — в процедуру не попадали,
+    и «вероятность убытка» выходила 3% у стратегии, которая 2015–2026 теряет
+    деньги. Здесь сэмплируется полный календарь, поэтому результат сравним с
+    фактической просадкой и фактическим итогом.
 
-    Внутри блока порядок и совместность сделок сохраняются, значит
-    сохраняются и «плохие дни», в которые закрылось много позиций сразу.
+    Блоки (по умолчанию месяц) сохраняют кластеризацию: дни плохой полосы и
+    коррелированные сделки остаются рядом.
     """
-    frame = trades.copy()
-    if "exit_date" in frame.columns:
-        frame["exit_date"] = pd.to_datetime(frame["exit_date"])
-    else:
-        # синтетическая последовательность: каждая сделка — отдельный «день»
-        frame["exit_date"] = pd.date_range("2000-01-01", periods=len(frame), freq="D")
-    if risk_fraction is None:
-        rf = frame["risk_dollars"] / frame["entry_equity"].replace(0, np.nan)
-        risk_fraction = float(rf.dropna().median())
+    series = pd.Series(returns).dropna()
+    series = series[np.isfinite(series)]
+    if len(series) < 2:
+        raise ValueError("no daily returns to simulate")
 
-    # дневной вклад сделок в капитал, в долях (риск-доля × R)
-    frame["frac"] = (frame["risk_dollars"] / frame["entry_equity"].replace(0, np.nan)).fillna(risk_fraction) * frame["r_multiple"]
-    daily = frame.groupby("exit_date")["frac"].sum().sort_index()
-    daily = daily[np.isfinite(daily)]
-    if len(daily) == 0:
-        raise ValueError("no trades to simulate")
-
-    rng = np.random.default_rng(seed)
-    values = daily.to_numpy(dtype=float)
+    values = series.to_numpy(dtype=float)
     n = len(values)
-    # блок 21 день (месяц) или меньше, если истории мало
-    block = int(min(21, max(1, n // 5)))
-    starts = np.arange(0, max(n - block + 1, 1))
+    block = int(min(max(block_days, 1), n))
+    starts = np.arange(0, n - block + 1)
     n_blocks = int(np.ceil(n / block))
 
+    rng = np.random.default_rng(seed)
     finals = np.empty(n_sims)
     max_dds = np.empty(n_sims)
     for k in range(n_sims):
@@ -264,10 +252,8 @@ def monte_carlo(
 
     return {
         "n_sims": int(n_sims),
-        "n_trades": int(len(frame)),
-        "n_days": int(len(daily)),
+        "n_days": int(n),
         "block_days": int(block),
-        "risk_fraction": float(risk_fraction),
         "final_equity_median": float(np.median(finals)),
         "final_equity_p05": float(np.percentile(finals, 5)),
         "final_equity_p95": float(np.percentile(finals, 95)),
@@ -275,6 +261,6 @@ def monte_carlo(
         "max_drawdown_median": float(np.median(max_dds)),
         "max_drawdown_p05": float(np.percentile(max_dds, 5)),
         "loss_probability": float(np.mean(finals < 1.0)),
-        "ruin_probability": float(np.mean(finals < ruin_level)),
+        "ruin_probability": float(np.mean(finals <= 1.0 - ruin_level)),
         "ruin_level": float(ruin_level),
     }

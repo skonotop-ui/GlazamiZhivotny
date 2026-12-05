@@ -354,7 +354,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
     print(f"Deflated Sharpe Ratio (out-of-sample, {len(grid)} испытаний): {dsr:.2f}")
 
     result = run_backtest(window, base_strategy, risk, bt)
-    mc = monte_carlo(result.trades, n_sims=args.mc_sims, seed=args.seed)
+    mc = monte_carlo(result.returns, n_sims=args.mc_sims, seed=args.seed)
     print()
     print(format_monte_carlo(mc))
     if args.plot:

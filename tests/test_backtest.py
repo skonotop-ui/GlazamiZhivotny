@@ -361,3 +361,152 @@ def test_dollar_net_cap_limits_one_way_bets():
     )
     assert free.dollar_net.max() > 2
     assert capped.dollar_net.max() <= 2
+
+
+def _one_instrument(carry_long=0.0, carry_short=0.0, close_only=False, drop_at=62):
+    """Сцена как в scenario(), но с заданным свопом и режимом данных."""
+    data = scenario()
+    inst = replace(data.instruments["SYN0"], carry_long=carry_long, carry_short=carry_short)
+    frame = pd.DataFrame(
+        {"open": data.open["SYN0"], "high": data.high["SYN0"],
+         "low": data.low["SYN0"], "close": data.close["SYN0"]}
+    )
+    if close_only:
+        return MarketData.from_close(frame[["close"]].rename(columns={"close": "SYN0"}), {"SYN0": inst})
+    return MarketData.from_frames({"SYN0": frame}, {"SYN0": inst})
+
+
+def test_short_position_pays_negative_swap_instead_of_earning_it():
+    """Шорт с отрицательным carry_short должен терять на свопе, а не получать его.
+
+    Раньше размер позиции умножался на знак стороны, а carry уже несёт знак
+    платежа: минус на минус давал доход там, где должен быть расход.
+    """
+    # carry_short = -6% годовых: за шорт платим
+    paying = _one_instrument(carry_long=0.06, carry_short=-0.06)
+    free = _one_instrument(carry_long=0.0, carry_short=0.0)
+    short_bias = replace(BREAKOUT, lookbacks=(20,))
+
+    paid = run_backtest(paying, short_bias, RiskParams(target_vol=None, swap_penalty=0.0), BacktestParams(warmup=40, execution_delay=1))
+    zero = run_backtest(free, short_bias, RiskParams(target_vol=None, swap_penalty=0.0), BacktestParams(warmup=40, execution_delay=1))
+    assert len(paid.trades) == len(zero.trades) == 1
+
+    # в этом сценарии открывается лонг — он получает ставку
+    assert paid.trades["carry"].iloc[0] > 0
+
+    # а теперь принудительно шортовый сценарий: цена падает
+    data = scenario()
+    close = data.close["SYN0"].copy()
+    open_ = data.open["SYN0"].copy()
+    high = data.high["SYN0"].copy()
+    low = data.low["SYN0"].copy()
+    close.iloc[60], open_.iloc[60], high.iloc[60], low.iloc[60] = 97.0, 98.0, 98.5, 96.5
+    open_.iloc[61], high.iloc[61], low.iloc[61], close.iloc[61] = 97.0, 97.5, 96.0, 96.5
+    open_.iloc[62], high.iloc[62], low.iloc[62], close.iloc[62] = 96.5, 101.0, 96.4, 100.0
+    down = MarketData.from_frames(
+        {"SYN0": pd.DataFrame({"open": open_, "high": high, "low": low, "close": close})},
+        {"SYN0": replace(data.instruments["SYN0"], carry_long=0.06, carry_short=-0.06)},
+    )
+    result = run_backtest(down, short_bias, RiskParams(target_vol=None, swap_penalty=0.0), BacktestParams(warmup=40, execution_delay=1))
+    assert len(result.trades) == 1 and result.trades["side"].iloc[0] == -1
+    assert result.trades["carry"].iloc[0] < 0  # шорт платит своп
+
+
+def _rising_market(real_low: bool = False) -> tuple[pd.DataFrame, dict]:
+    """Монотонный рост с резким скачком вверх на баре 80.
+
+    Скачок делает синтетическую свечу широкой: у данных закрытий low окажется
+    заметно ниже цены, хотя никакого падения не было. real_low=True задаёт
+    такой же провал в настоящем low — на нём стоп обязан сработать.
+    """
+    n = 90
+    idx = pd.bdate_range("2021-01-04", periods=n)
+    close = pd.Series(np.linspace(100.0, 118.0, n), index=idx)
+    close.iloc[80] += 2.0
+    frame = pd.DataFrame({"open": close, "high": close, "low": close, "close": close})
+    instruments = {"SYN0": Instrument(
+        symbol="SYN0", point_value=1.0, contract_size=1.0, lot_step=1.0,
+        spread_bps=0.0, slippage_bps=0.0, intraday_range_ratio=3.0,
+    )}
+    if real_low:
+        frame.iloc[80, frame.columns.get_loc("low")] = close.iloc[80] - 3.0
+    return frame, instruments
+
+
+def test_close_only_ignores_synthetic_high_low_for_stops():
+    """В close-only режиме стоп не срабатывает на синтетическом low.
+
+    У данных ФРС high/low синтезированы из размаха закрытий, поэтому «стоп
+    внутри бара» — цена, которой на рынке не было. На настоящем OHLC тот же
+    провал обязан выбить стоп: иначе тест ничего не доказывает.
+    """
+    strategy = StrategyParams(signal="breakout", lookbacks=(20,), risk_atr=2.0, stop_atr=3.0)
+    params = BacktestParams(warmup=40, execution_delay=1)
+
+    frame, instruments = _rising_market()
+    close_only = MarketData.from_close(frame[["close"]].rename(columns={"close": "SYN0"}), instruments)
+    stop_level = float(close_only.close["SYN0"].iloc[80]) - 1.0  # заведомо ниже трейлинг-стопа
+    assert float(close_only.low["SYN0"].iloc[80]) < stop_level  # синтетический провал есть
+    safe = run_backtest(close_only, strategy, RiskParams(target_vol=None), params)
+    assert len(safe.trades) == 0            # синтетический low стоп не тронул
+    assert safe.n_positions.iloc[-1] == 1   # позиция жива
+
+    # тот же бар с реальным OHLC: low действительно провалился — стоп срабатывает
+    ohlc_frame, _ = _rising_market(real_low=True)
+    ohlc = MarketData.from_frames({"SYN0": ohlc_frame}, instruments)
+    hit = run_backtest(ohlc, strategy, RiskParams(target_vol=None), params)
+    assert len(hit.trades) == 1
+    assert hit.trades["reason"].iloc[0] == "stop"
+
+    # стоп по цене закрытия тоже работает: закрытие ниже стопа
+    drop = close_only.close.copy()
+    drop.iloc[80] = 100.0
+    falling = MarketData.from_close(drop, instruments)
+    closed = run_backtest(falling, strategy, RiskParams(target_vol=None), params)
+    first = closed.trades.iloc[0]
+    assert first["reason"] == "stop_close_only"
+    # исполнение по наблюдённому закрытию (100.0), а не по несуществующей цене внутри бара
+    assert float(first["exit_price"]) == pytest.approx(100.0, rel=1e-6)
+
+
+def test_daily_loss_limit_counts_losses_already_closed():
+    """Дневной лимит срабатывает, даже если к закрытию бара позиций не осталось."""
+    tight = RiskParams(risk_per_trade=0.01, target_vol=None, daily_loss_limit=0.001, pause_days=2)
+    result = run_backtest(scenario(), BREAKOUT, tight, BT)
+    kinds = list(result.events["type"])
+    assert "daily_loss_limit" in kinds, kinds
+    # позиция закрыта на том же баре стопом — и всё равно лимит сработал
+    assert result.n_positions.iloc[-1] == 0
+
+
+def test_heat_excludes_positions_without_stop_but_estimates_them():
+    """heat — только риск до жёсткого стопа; позиции без стопа идут в estimated_heat."""
+    without_stop = replace(BREAKOUT, stop_atr=None)
+    result = run_backtest(scenario(), without_stop, RiskParams(target_vol=None), BT)
+    assert result.heat.max() == pytest.approx(0.0)
+    assert result.estimated_heat.max() > 0.0
+
+    with_stop = run_backtest(scenario(), BREAKOUT, RiskParams(target_vol=None), BT)
+    assert with_stop.heat.max() > 0.0
+    assert with_stop.estimated_heat.max() == pytest.approx(0.0)
+
+
+def test_heat_cap_still_counts_positions_without_stop():
+    """Позиции без стопа не видны в heat, но лимит heat обязан их учитывать.
+
+    Иначе при stop_atr=None лимит молча перестал бы работать: «риск до стопа»
+    для таких позиций не существует, и в лимит попал бы ноль.
+    """
+    without_stop = replace(BREAKOUT, stop_atr=None)
+    uncapped = run_backtest(
+        scenario(n_instruments=4), without_stop,
+        RiskParams(risk_per_trade=0.01, max_portfolio_heat=None, target_vol=None), BT,
+    )
+    capped = run_backtest(
+        scenario(n_instruments=4), without_stop,
+        RiskParams(risk_per_trade=0.01, max_portfolio_heat=0.012, target_vol=None), BT,
+    )
+    assert uncapped.n_positions.max() == 4
+    assert uncapped.heat.max() == pytest.approx(0.0)          # риск до стопа не считается
+    assert uncapped.estimated_heat.max() > 0.03               # но он оценён
+    assert capped.n_positions.max() < uncapped.n_positions.max()

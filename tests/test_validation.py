@@ -24,26 +24,36 @@ def test_run_grid_returns_one_row_per_variant():
 
 
 def test_monte_carlo_is_reproducible_and_bounded():
-    trades = pd.DataFrame(
-        {
-            "r_multiple": np.array([2.0, -1.0, 1.5, -1.0, 3.0, -1.0, -1.0, 0.5]),
-            "risk_dollars": np.full(8, 500.0),
-            "entry_equity": np.full(8, 100_000.0),
-        }
-    )
-    a = monte_carlo(trades, n_sims=500, seed=1)
-    b = monte_carlo(trades, n_sims=500, seed=1)
+    rng = np.random.default_rng(3)
+    returns = pd.Series(rng.normal(0.0003, 0.004, 1200))
+    a = monte_carlo(returns, n_sims=500, seed=1)
+    b = monte_carlo(returns, n_sims=500, seed=1)
     assert a == b
-    assert a["risk_fraction"] == pytest.approx(0.005)
+    assert a["n_days"] == 1200
     assert 0.0 <= a["ruin_probability"] <= 1.0
     assert 0.0 <= a["loss_probability"] <= 1.0
     assert a["max_drawdown_median"] <= 0.0
     assert a["final_equity_p05"] <= a["final_equity_median"] <= a["final_equity_p95"]
 
 
-def test_monte_carlo_requires_trades():
-    with pytest.raises(ValueError, match="no trades"):
-        monte_carlo(pd.DataFrame({"r_multiple": [], "risk_dollars": [], "entry_equity": []}))
+def test_monte_carlo_samples_the_whole_calendar_not_only_closed_trades():
+    """Сэмплируются все дни портфеля, включая те, когда сделки не закрывались.
+
+    Раньше процедура видела 807 дней из 7277 — только даты выходов — и потому
+    систематически занижала риск: 89% истории в неё не попадало.
+    """
+    rng = np.random.default_rng(7)
+    # убыточная стратегия: минус чаще и больше, чем плюс
+    returns = pd.Series(np.where(rng.random(2000) < 0.55, -0.004, 0.003))
+    mc = monte_carlo(returns, n_sims=800, seed=2)
+    assert mc["n_days"] == 2000
+    assert mc["final_equity_median"] < 1.0
+    assert mc["loss_probability"] > 0.5
+
+
+def test_monte_carlo_requires_returns():
+    with pytest.raises(ValueError, match="no daily returns"):
+        monte_carlo(pd.Series([np.nan]))
 
 
 def test_walk_forward_selects_best_in_sample_and_keeps_oos_disjoint():

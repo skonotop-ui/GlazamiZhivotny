@@ -96,6 +96,7 @@ class BacktestResult:
     returns: pd.Series
     gross_leverage: pd.Series
     heat: pd.Series
+    estimated_heat: pd.Series
     heat_correlated: pd.Series
     dollar_net: pd.Series
     n_positions: pd.Series
@@ -201,6 +202,7 @@ def run_backtest(
     cash_series = np.full(n_bars, np.nan)
     gross = np.zeros(n_bars)
     heat = np.zeros(n_bars)
+    estimated_heat = np.zeros(n_bars)
     heat_corr = np.zeros(n_bars)
     dollar_net = np.zeros(n_bars)
     npos = np.zeros(n_bars, dtype=int)
@@ -222,16 +224,39 @@ def run_backtest(
         return cov_cache
 
     def position_risk(j: int, px: float) -> float:
-        """Текущий риск позиции j в деньгах — расстояние до стопа в его сторону.
+        """Текущий риск позиции j в деньгах — расстояние до жёсткого стопа.
 
         На входе 1R = расстояние до стопа, поэтому heat равен risk_dollars.
         Дальше расстояние до стопа меняется вместе с ценой, и heat может быть
         и меньше, и больше входного риска: при уходе в прибыль стоп уезжает за
         ценой, и до него становится дальше.
+
+        Для позиции без стопа возвращается NaN: без стопа «риска до стопа» не
+        существует, и подмешивать к нему входной 1R — значит выдавать оценку за
+        факт. Такие позиции отдельно считает estimated_position_risk.
         """
+        if not has_stop[j]:
+            return float("nan")
         if units[j] > 0:
-            return units[j] * max(0.0, px - stop[j]) * pv[j] if has_stop[j] else units[j] * risk_dist[j] * pv[j]
-        return -units[j] * max(0.0, stop[j] - px) * pv[j] if has_stop[j] else -units[j] * risk_dist[j] * pv[j]
+            return units[j] * max(0.0, px - stop[j]) * pv[j]
+        return -units[j] * max(0.0, stop[j] - px) * pv[j]
+
+    def estimated_position_risk(j: int) -> float:
+        """Риск позиции без жёсткого стопа, оценённый по входному расстоянию.
+
+        Это не соблюдаемый риск, а допущение: стоп ставится только мысленно.
+        """
+        return abs(units[j]) * risk_dist[j] * pv[j]
+
+    def heat_for_cap(j: int, px: float) -> float:
+        """Сколько риска резервировать под позицию в лимитах портфеля.
+
+        В отчёте heat и estimated_heat разделены, но лимиту нужен числовой
+        ответ для каждой позиции. Без стопа берём входную оценку: иначе лимит
+        молча перестал бы видеть такие позиции и пропускал бы их бесконечно.
+        """
+        hard = position_risk(j, px)
+        return hard if np.isfinite(hard) else estimated_position_risk(j)
 
     def correlated_risk(total_risk: float, t: int) -> float:
         """Риск портфеля с учётом корреляций: sqrt(w' C w).
@@ -244,6 +269,8 @@ def run_backtest(
         if len(open_idx) == 0 or total_risk <= 0:
             return 0.0
         risks = np.array([abs(position_risk(j, last_close[j])) for j in open_idx])
+        # позиции без стопа в корреляционный риск не входят: их риск не соблюдается
+        risks = np.where(np.isfinite(risks), risks, 0.0)
         cov = get_cov(t)
         sub = cov[np.ix_(open_idx, open_idx)]
         vol = np.sqrt(np.clip(np.diag(sub), 0.0, None))
@@ -344,7 +371,7 @@ def run_backtest(
         if risk.max_portfolio_heat is not None:
             current_heat = 0.0
             for j in np.flatnonzero(units != 0):
-                current_heat += position_risk(j, last_close[j])
+                current_heat += heat_for_cap(j, last_close[j])
             room = risk.max_portfolio_heat * equity_prev - current_heat
             wanted = min(wanted, max(0.0, room) / (heat_unit_risk * pv[i]))
 
@@ -356,7 +383,7 @@ def run_backtest(
 
             def _corr_with(size: float) -> float:
                 idx_open = np.flatnonzero(units != 0)
-                risks = [abs(position_risk(j, last_close[j])) for j in idx_open] + [size * heat_unit_risk * pv[i]]
+                risks = [abs(heat_for_cap(j, last_close[j])) for j in idx_open] + [size * heat_unit_risk * pv[i]]
                 signs = list(np.sign(units[idx_open])) + [direction]
                 cov = get_cov(t)
                 ids = list(idx_open) + [i]
@@ -447,7 +474,21 @@ def run_backtest(
         for i in np.flatnonzero(units != 0):
             if not has_stop[i]:
                 continue
-            if not (np.isfinite(l[t, i]) and np.isfinite(h[t, i]) and np.isfinite(o[t, i])):
+            if not np.isfinite(o[t, i]):
+                continue
+            # high/low по данным закрытий синтетические: исполнять по ним стоп
+            # значит закрывать позиции по цене, которой на рынке не было.
+            if data.close_only:
+                # в этих данных open == close, поэтому гэп от внутридневного
+                # движения не отличить: исполняем по наблюдённому закрытию.
+                if units[i] > 0:
+                    if c[t, i] <= stop[i]:
+                        close_position(i, t, c[t, i], "stop_close_only")
+                else:
+                    if c[t, i] >= stop[i]:
+                        close_position(i, t, c[t, i], "stop_close_only")
+                continue
+            if not (np.isfinite(l[t, i]) and np.isfinite(h[t, i])):
                 continue
             if units[i] > 0:
                 if o[t, i] <= stop[i]:
@@ -475,7 +516,11 @@ def run_backtest(
                 if carry_long[i] != 0.0 or carry_short[i] != 0.0:
                     # carry_* уже поделены на число дней в году — надбавку тоже
                     rate -= risk.swap_penalty / bt.annualization
-                amount = units[i] * last_close[i] * pv[i] * rate
+                # abs(units): carry_long/carry_short уже несут знак денежного потока
+                # (получаем или платим). units даёт сторону и размер, но не знак
+                # платежа — иначе шорт с отрицательным carry начинал бы зарабатывать
+                # на свопе вместо того, чтобы его платить.
+                amount = abs(units[i]) * last_close[i] * pv[i] * rate
                 cash += amount
                 carry_paid[i] += amount
 
@@ -486,21 +531,33 @@ def run_backtest(
                 a = atr_arr[t, i]
                 if not (has_stop[i] and np.isfinite(a)):
                     continue
+                # в close-only режиме экстремум берём по закрытию, а не по
+                # синтетическому high/low: иначе стоп подтягивается к цене,
+                # которой не было, и срабатывает раньше рынка.
+                hi = c[t, i] if data.close_only else h[t, i]
+                lo = c[t, i] if data.close_only else l[t, i]
+                if not (np.isfinite(hi) and np.isfinite(lo)):
+                    continue
                 if units[i] > 0:
-                    extreme[i] = max(extreme[i], h[t, i])
+                    extreme[i] = max(extreme[i], hi)
                     stop[i] = max(stop[i], extreme[i] - float(strategy.stop_atr) * a)
                 else:
-                    extreme[i] = min(extreme[i], l[t, i])
+                    extreme[i] = min(extreme[i], lo)
                     stop[i] = min(stop[i], extreme[i] + float(strategy.stop_atr) * a)
 
         unrealized = 0.0
         gross_notional = 0.0
         open_heat = 0.0
+        open_estimated = 0.0
         for i in np.flatnonzero(units != 0):
             px = last_close[i]
             unrealized += units[i] * (px - entry_fill[i]) * pv[i]
             gross_notional += abs(units[i]) * px * pv[i]
-            open_heat += position_risk(i, px)
+            hard = position_risk(i, px)
+            if np.isfinite(hard):
+                open_heat += hard
+            else:
+                open_estimated += estimated_position_risk(i)
 
         eq = cash + unrealized
         # скользящие стопы обновляются ниже, но heat считается по актуальным
@@ -508,6 +565,7 @@ def run_backtest(
         cash_series[t] = cash
         gross[t] = gross_notional / eq if eq > 0 else 0.0
         heat[t] = open_heat / eq if eq > 0 else 0.0
+        estimated_heat[t] = open_estimated / eq if eq > 0 else 0.0
         heat_corr[t] = correlated_risk(open_heat, t) / eq if eq > 0 else 0.0
         dollar_net[t] = float(np.sum(np.sign(units) * usd_leg))
         npos[t] = int(np.count_nonzero(units))
@@ -526,10 +584,11 @@ def run_backtest(
         # 6. контроль риска: дневной лимит (пауза) и остановка по просадке
         if t >= start:
             dd = 1.0 - eq / peak
+            # лимит реагирует на потерю капитала за бар, а не на то, остались ли
+            # открытые позиции: убыток, закрытый внутри дня, — такой же убыток.
             if (
                 risk.daily_loss_limit is not None
                 and t > 0
-                and npos[t] > 0
                 and eq < equity_prev * (1.0 - risk.daily_loss_limit)
             ):
                 pause_until = max(pause_until, t + 1 + risk.pause_days)
@@ -592,6 +651,7 @@ def run_backtest(
         returns=eq_series.pct_change(),
         gross_leverage=pd.Series(gross[first:][mask], index=out_index, name="gross_leverage"),
         heat=pd.Series(heat[first:][mask], index=out_index, name="heat"),
+        estimated_heat=pd.Series(estimated_heat[first:][mask], index=out_index, name="estimated_heat"),
         heat_correlated=pd.Series(heat_corr[first:][mask], index=out_index, name="heat_correlated"),
         dollar_net=pd.Series(dollar_net[first:][mask], index=out_index, name="dollar_net"),
         n_positions=pd.Series(npos[first:][mask], index=out_index, name="n_positions"),
