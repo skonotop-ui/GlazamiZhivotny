@@ -100,12 +100,18 @@ def format_monte_carlo(mc: dict) -> str:
     lines = [
         "Монте-Карло по дневным доходностям портфеля (блочный бутстрап)",
         "-" * 66,
-        f"Симуляций: {mc['n_sims']}   дней портфеля: {mc['n_days']}   блок {mc['block_days']} дн.",
+        f"Симуляций: {mc['n_sims']}   дней портфеля: {mc['n_days']}   "
+        f"схема {mc.get('method', 'moving')}   блок {mc['block_days']} дн.",
         f"Итоговый капитал:  медиана ×{_ratio(mc['final_equity_median'])}   5% ×{_ratio(mc['final_equity_p05'])}   "
         f"95% ×{_ratio(mc['final_equity_p95'])}   минимум ×{_ratio(mc['final_equity_min'])}",
         f"Макс. просадка:    медиана {_pct(mc['max_drawdown_median'], 1, sign=True)}   5-й перцентиль {_pct(mc['max_drawdown_p05'], 1, sign=True)}",
         f"Вероятность убытка: {_pct(mc['loss_probability'])}   вероятность потери >{_pct(mc['ruin_level'], 0)} капитала: {_pct(mc['ruin_probability'])}",
     ]
+    if mc.get("consistency_error") is not None:
+        lines.append(
+            f"Смещение схемы:    {_pct(mc['consistency_error'], 1, sign=True)} — "
+            "насколько средний путь отличается от фактического итога (0 — схема не смещает)"
+        )
     return "\n".join(lines)
 
 

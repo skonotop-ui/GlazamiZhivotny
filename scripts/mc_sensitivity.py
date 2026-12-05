@@ -8,6 +8,11 @@
     python scripts/mc_sensitivity.py                 # данные из data/
     python scripts/mc_sensitivity.py --data data --block 5,21,63
 
+Отвечает на три вопроса, без которых одна цифра «вероятность убытка» бесполезна:
+  1. насколько результат зависит от длины блока;
+  2. насколько — от схемы бутстрапа (stationary / circular / moving);
+  3. смещает ли схема средний путь относительно фактического итога.
+
 Работает через публичный API пакета и не требует pytest.
 """
 
@@ -31,6 +36,9 @@ from glazami import (  # noqa: E402
     monte_carlo,
     run_backtest,
 )
+from glazami.validation import block_length_auto, bootstrap_consistency  # noqa: E402
+
+METHODS = ("stationary", "circular", "moving")
 
 
 def run_returns(data_dir: Path, stop_atr: float, start: str, delay: int) -> pd.Series:
@@ -47,40 +55,60 @@ def run_returns(data_dir: Path, stop_atr: float, start: str, delay: int) -> pd.S
     return result.returns
 
 
-def sensitivity(returns: pd.Series, blocks: list[int], n_sims: int, seed: int) -> pd.DataFrame:
+def sensitivity(returns: pd.Series, blocks: list[int], n_sims: int, seed: int,
+                methods: tuple[str, ...] = METHODS) -> pd.DataFrame:
+    """Вероятность убытка и медиана капитала для каждой пары «схема × блок»."""
     rows = []
-    for block in blocks:
-        mc = monte_carlo(returns, n_sims=n_sims, seed=seed, block_days=block)
-        rows.append(
-            {
-                "блок, дн.": block,
-                "вероятность убытка, %": 100 * mc["loss_probability"],
-                "медиана, ×": mc["final_equity_median"],
-                "5-й перцентиль, ×": mc["final_equity_p05"],
-                "медиана просадки, %": 100 * mc["max_drawdown_median"],
-                "просадка 5%, %": 100 * mc["max_drawdown_p05"],
-            }
-        )
+    for method in methods:
+        for block in blocks:
+            mc = monte_carlo(returns, n_sims=n_sims, seed=seed, block_days=block, method=method)
+            rows.append(
+                {
+                    "схема": method,
+                    "блок, дн.": block,
+                    "вероятность убытка, %": 100 * mc["loss_probability"],
+                    "медиана, ×": mc["final_equity_median"],
+                    "5-й перцентиль, ×": mc["final_equity_p05"],
+                    "медиана просадки, %": 100 * mc["max_drawdown_median"],
+                }
+            )
     return pd.DataFrame(rows)
 
 
-def verdict(frame: pd.DataFrame) -> str:
-    """Разброс вероятности убытка и медианы между блоками."""
+def verdict(frame: pd.DataFrame, auto_block: int | None, errors: dict[str, float]) -> str:
+    """Разброс по схемам и блокам, плюс смещение каждой схемы."""
     p = frame["вероятность убытка, %"]
-    med = frame["медиана, ×"]
     spread = float(p.max() - p.min())
-    ratio = float(med.max() / med.min()) if med.min() > 0 else float("inf")
-    lines = [
-        f"разброс вероятности убытка: {spread:.1f} п.п. "
-        f"({p.min():.1f}% … {p.max():.1f}%)",
-        f"отношение медиан: ×{ratio:.2f}",
-    ]
-    if spread <= 10 and ratio <= 1.5:
-        lines.append("вывод: метрики устойчивы к длине блока")
-    else:
+    lines = [f"разброс вероятности убытка: {spread:.1f} п.п. ({p.min():.1f}% … {p.max():.1f}%)"]
+    for method, group in frame.groupby("схема", sort=False):
+        extra = f", авто-длина блока {auto_block}" if auto_block else ""
         lines.append(
-            "вывод: метрики зависят от длины блока — одна цифра в отчёте недостаточна"
+            f"  {method:<11} {group['вероятность убытка, %'].min():.1f}% … "
+            f"{group['вероятность убытка, %'].max():.1f}%{extra}"
         )
+    if errors:
+        lines.append("смещение среднего пути против фактического итога:")
+        for method, err in errors.items():
+            lines.append(f"  {method:<11} {err:+.1%}")
+    # устойчивость считаем по схемам без заметного смещения: у смещённой схемы
+    # разброс отражает её собственную несостоятельность, а не свойство данных
+    unbiased = [m for m, e in errors.items() if abs(e) <= 0.05] or list(frame["схема"].unique())
+    stable = frame[frame["схема"].isin(unbiased)]["вероятность убытка, %"]
+    stable_spread = float(stable.max() - stable.min())
+
+    if spread > 10 and stable_spread > 10:
+        lines.append(
+            f"вывод: даже у схем без смещения ({', '.join(unbiased)}) разброс "
+            f"{stable_spread:.1f} п.п. — одна цифра недостаточна, нужен диапазон"
+        )
+    elif spread > 10:
+        lines.append(
+            f"вывод: весь разброс {spread:.1f} п.п. создаёт схема с краевым смещением; "
+            f"у схем без смещения ({', '.join(unbiased)}) диапазон узкий — "
+            f"{stable.min():.1f}% … {stable.max():.1f}% ({stable_spread:.1f} п.п.)"
+        )
+    else:
+        lines.append("вывод: метрики устойчивы к длине блока и схеме")
     return "\n".join(lines)
 
 
@@ -98,16 +126,32 @@ def main(argv: list[str] | None = None) -> int:
     blocks = [int(x) for x in args.block.split(",") if x.strip()]
     returns = run_returns(Path(args.data), args.stop_atr, args.start, args.delay)
     print(f"Дневных доходностей: {len(returns)}   стоп {args.stop_atr:g} ATR   задержка {args.delay}")
+
+    auto = block_length_auto(returns.to_numpy())
+    print(
+        f"Авто-длина блока (Politis–White по |доходностям|): {auto['block_auto']} дн. "
+        f"(обрезка ACF на лаге {auto['cutoff_lag']}, ACF(1)= {auto['acf1_abs']:.3f})"
+    )
+
     frame = sensitivity(returns, blocks, args.sims, args.seed)
     printable = frame.copy()
-    for col in ("медиана, ×", "5-й перцентиль, ×"):
-        printable[col] = printable[col].map(lambda v: f"{v:.3f}")
-    for col in ("вероятность убытка, %", "медиана просадки, %", "просадка 5%, %"):
+    printable["медиана, ×"] = printable["медиана, ×"].map(lambda v: f"{v:.3f}")
+    printable["5-й перцентиль, ×"] = printable["5-й перцентиль, ×"].map(lambda v: f"{v:.3f}")
+    for col in ("вероятность убытка, %", "медиана просадки, %"):
         printable[col] = printable[col].map(lambda v: f"{v:.1f}")
     print()
     print(printable.to_string(index=False))
+
+    consistency = bootstrap_consistency(returns, block_days=min(blocks), n_sims=1000, seed=args.seed)
+    errors = {m: v["relative_error"] for m, v in consistency["methods"].items()}
     print()
-    print(verdict(frame))
+    print("ошибки по блокам (насколько средний путь схемы отличается от факта):")
+    for block in blocks:
+        c = bootstrap_consistency(returns, block_days=block, n_sims=1000, seed=args.seed)
+        e = ", ".join(f"{m} {v['relative_error']:+.1%}" for m, v in c["methods"].items())
+        print(f"  блок {block:>3}: {e}")
+    print()
+    print(verdict(frame, auto["block_auto"], errors))
     return 0
 
 

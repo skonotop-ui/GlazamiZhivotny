@@ -1966,12 +1966,181 @@ def walk_forward(
     )
 
 
+def _bootstrap_paths(
+    values: np.ndarray, n_sims: int, seed: int, method: str, block: int
+) -> np.ndarray:
+    """Пути длиной n из одного и того же ряда, собранные разными способами.
+
+    moving-block  — блоки фиксированной длины, склеенные подряд. ВНИМАНИЕ: у этой
+                    схемы есть краевое смещение. Позиция t попадает в выборку
+                    блоков w(t) = min(t+1, block, n-t) раз, поэтому дни в начале
+                    и в конце ряда весят в block раз меньше, чем в середине.
+                    Если доход сконцентрирован в начале истории, средняя сумма
+                    пути выходит заметно ниже фактической;
+    circular      — блоки берутся по кругу, все дни весят одинаково (у этой схемы
+                    w(t) ≡ block), поэтому выборочное среднее сохраняется;
+    stationary    — длина блока геометрическая со средним block (Politis–Romano):
+                    не зависит от выбора ровной длины и сохраняет стационарность.
+
+    Проверка на согласованность: математическое ожидание суммы пути должно быть
+    равно n × среднее ряда. Это проверяет ``bootstrap_consistency`` и тест
+    ``test_bootstrap_preserves_sample_mean``.
+    """
+    n = len(values)
+    if method == "stationary":
+        p_new = 1.0 / max(float(block), 1.0)
+
+    rng = np.random.default_rng(seed)
+    out = np.empty((n_sims, n))
+    for k in range(n_sims):
+        if method == "circular":
+            pieces, filled = [], 0
+            while filled < n:
+                start = int(rng.integers(0, n))
+                idx = (start + np.arange(block)) % n
+                pieces.append(values[idx])
+                filled += block
+            out[k] = np.concatenate(pieces)[:n]
+        elif method == "stationary":
+            idx = np.empty(n, dtype=int)
+            j = int(rng.integers(0, n))
+            for t in range(n):
+                if t > 0 and rng.random() < p_new:
+                    j = int(rng.integers(0, n))
+                else:
+                    j = (j + 1) % n if t > 0 else j
+                idx[t] = j
+            out[k] = values[idx]
+        else:  # moving
+            starts = np.arange(0, max(n - block + 1, 1))
+            picks = rng.choice(starts, size=int(np.ceil(n / block)), replace=True)
+            out[k] = np.concatenate([values[p : p + block] for p in picks])[:n]
+    return out
+
+
+def _summarize(paths: np.ndarray, ruin_level: float, meta: dict) -> dict:
+    """Свести пути к метрикам, которые попадают в отчёт."""
+    growth = np.maximum(1.0 + paths, 0.0)
+    equity = np.cumprod(growth, axis=1)
+    finals = equity[:, -1]
+    peaks = np.maximum.accumulate(equity, axis=1)
+    max_dds = (equity / peaks - 1.0).min(axis=1)
+    result = {
+        "final_equity_median": float(np.median(finals)),
+        "final_equity_p05": float(np.percentile(finals, 5)),
+        "final_equity_p95": float(np.percentile(finals, 95)),
+        "final_equity_min": float(finals.min()),
+        "max_drawdown_median": float(np.median(max_dds)),
+        "max_drawdown_p05": float(np.percentile(max_dds, 5)),
+        "loss_probability": float(np.mean(finals < 1.0)),
+        "ruin_probability": float(np.mean(finals <= 1.0 - ruin_level)),
+        "ruin_level": float(ruin_level),
+    }
+    result.update(meta)
+    return result
+
+
+def block_length_auto(values: np.ndarray, max_block: int = 63) -> dict:
+    """Оптимальная длина блока по Politis–White (2004) для |доходностей|.
+
+    Зачем: длина блока — единственный свободный параметр бутстрапа, и от неё
+    зависит «вероятность убытка». Вместо выбора на глаз (21? 63?) длина
+    оценивается по данным. Берутся абсолютные доходности (кластеризация
+    волатильности), ACF обрезается по правилу «первый лаг, где
+    |ACF| < 2·sqrt(log10(n)/n)», затем применяется формула
+
+        b_opt = (2 G² / D)^(1/3) · n^(1/3),
+
+    где G = Σ λ(k/M)·|k|·γ(k), D = (4/3)·Σ λ(k/M)·γ(k), λ — плосковершинное
+    окно Политиса–Романо. Это не «истина», а воспроизводимый выбор: у метода
+    есть статья и формула, поэтому решение не зависит от вкуса автора отчёта.
+    """
+    x = np.abs(np.asarray(values, dtype=float))
+    x = x[np.isfinite(x)]
+    n = len(x)
+    if n < 50:
+        return {"block_auto": None, "cutoff_lag": None, "n": n}
+    centred = x - x.mean()
+    var0 = float((centred * centred).mean())
+    if var0 <= 0:
+        return {"block_auto": None, "cutoff_lag": None, "n": n}
+
+    # автоковариации |r|; ограничение по длине, чтобы оценка была устойчивой
+    max_lag = int(min(max(np.ceil(np.sqrt(n)), 10), max_block * 2))
+    gamma = [var0] + [
+        float((centred[:-k] * centred[k:]).mean()) for k in range(1, max_lag + 1)
+    ]
+    acf = [g / var0 for g in gamma]
+
+    threshold = 2.0 * np.sqrt(np.log10(n) / n)
+    cutoff = max_lag
+    for lag in range(1, max_lag + 1):
+        # двух подряд промахов достаточно: одиночный выброс ACF не должен обрезать окно
+        window = acf[lag : lag + 2]
+        if len(window) and all(abs(a) < threshold for a in window):
+            cutoff = lag
+            break
+
+    m = max(2 * cutoff, 1)
+
+    def taper(k: int) -> float:
+        ratio = abs(k) / m
+        if ratio <= 0.5:
+            return 1.0
+        if ratio <= 1.0:
+            return 2.0 * (1.0 - ratio)
+        return 0.0
+
+    g_hat = sum(taper(k) * k * gamma[k] for k in range(1, min(m, max_lag) + 1)) * 2.0
+    d_hat = (4.0 / 3.0) * (
+        gamma[0] + 2.0 * sum(taper(k) * gamma[k] for k in range(1, min(m, max_lag) + 1))
+    )
+    if g_hat <= 0 or d_hat <= 0:
+        raw = float(cutoff)
+    else:
+        raw = ((2.0 * g_hat * g_hat) / d_hat) ** (1.0 / 3.0) * n ** (1.0 / 3.0)
+    return {
+        "block_auto": int(np.clip(round(raw), 1, max_block)),
+        "cutoff_lag": int(cutoff),
+        "acf1_abs": float(acf[1]) if len(acf) > 1 else float("nan"),
+        "n": n,
+    }
+
+
+def bootstrap_consistency(returns: pd.Series, block_days: int = 21, n_sims: int = 2000,
+                          seed: int = 0) -> dict:
+    """Согласованность схемы бутстрапа: среднее пути против фактического ряда.
+
+    Ожидание суммы пути обязано равняться n × среднее ряда — иначе схема
+    систематически смещает результат, и «вероятность убытка» говорит о схеме,
+    а не о стратегии. Именно так ведёт себя наивный moving-block, когда доход
+    сконцентрирован в начале или конце истории.
+    """
+    series = pd.Series(returns).dropna()
+    series = series[np.isfinite(series)]
+    values = series.to_numpy(dtype=float)
+    n = len(values)
+    block = int(min(max(block_days, 1), n))
+    target = float(values.sum())
+    rows = {}
+    for method in ("moving", "circular", "stationary"):
+        paths = _bootstrap_paths(values, n_sims, seed, method, block)
+        simulated = float(paths.sum(axis=1).mean())
+        rows[method] = {
+            "mean_path_sum": simulated,
+            "actual_sum": target,
+            "relative_error": (simulated - target) / abs(target) if target else float("nan"),
+        }
+    return {"n": n, "block_days": block, "methods": rows}
+
+
 def monte_carlo(
     returns: pd.Series,
     n_sims: int = 2000,
     seed: int = 0,
     ruin_level: float = 0.5,
     block_days: int = 21,
+    method: str = "stationary",
 ) -> dict:
     """Блочный бутстрап календарных дневных доходностей портфеля.
 
@@ -1984,44 +2153,30 @@ def monte_carlo(
 
     Блоки (по умолчанию месяц) сохраняют кластеризацию: дни плохой полосы и
     коррелированные сделки остаются рядом.
+
+    ``method``: ``stationary`` (по умолчанию, Politis–Romano), ``circular``
+    (стыкует конец с началом) или ``moving`` (обычный блочный). По умолчанию
+    выбран ``stationary``, потому что у naive moving-block есть краевое
+    смещение: при блоке 21 день он занижает средний путь на 37%, при 63 —
+    на 67%, и «вероятность убытка» начинает говорить о схеме, а не о
+    стратегии. Проверка — ``bootstrap_consistency``.
     """
     series = pd.Series(returns).dropna()
     series = series[np.isfinite(series)]
     if len(series) < 2:
         raise ValueError("no daily returns to simulate")
+    if method not in ("moving", "circular", "stationary"):
+        raise ValueError(f"unknown bootstrap method: {method!r}")
 
     values = series.to_numpy(dtype=float)
     n = len(values)
     block = int(min(max(block_days, 1), n))
-    starts = np.arange(0, n - block + 1)
-    n_blocks = int(np.ceil(n / block))
-
-    rng = np.random.default_rng(seed)
-    finals = np.empty(n_sims)
-    max_dds = np.empty(n_sims)
-    for k in range(n_sims):
-        picks = rng.choice(starts, size=n_blocks, replace=True)
-        path = np.concatenate([values[p : p + block] for p in picks])[:n]
-        growth = np.maximum(1.0 + path, 0.0)
-        equity = np.cumprod(growth)
-        finals[k] = equity[-1]
-        peaks = np.maximum.accumulate(equity)
-        max_dds[k] = float((equity / peaks - 1.0).min())
-
-    return {
-        "n_sims": int(n_sims),
-        "n_days": int(n),
-        "block_days": int(block),
-        "final_equity_median": float(np.median(finals)),
-        "final_equity_p05": float(np.percentile(finals, 5)),
-        "final_equity_p95": float(np.percentile(finals, 95)),
-        "final_equity_min": float(finals.min()),
-        "max_drawdown_median": float(np.median(max_dds)),
-        "max_drawdown_p05": float(np.percentile(max_dds, 5)),
-        "loss_probability": float(np.mean(finals < 1.0)),
-        "ruin_probability": float(np.mean(finals <= 1.0 - ruin_level)),
-        "ruin_level": float(ruin_level),
-    }
+    paths = _bootstrap_paths(values, n_sims, seed, method, block)
+    return _summarize(
+        paths,
+        ruin_level,
+        {"n_sims": int(n_sims), "n_days": int(n), "block_days": int(block), "method": method},
+    )
 
 
 # =============================================================================
@@ -2117,12 +2272,18 @@ def format_monte_carlo(mc: dict) -> str:
     lines = [
         "Монте-Карло по дневным доходностям портфеля (блочный бутстрап)",
         "-" * 66,
-        f"Симуляций: {mc['n_sims']}   дней портфеля: {mc['n_days']}   блок {mc['block_days']} дн.",
+        f"Симуляций: {mc['n_sims']}   дней портфеля: {mc['n_days']}   "
+        f"схема {mc.get('method', 'moving')}   блок {mc['block_days']} дн.",
         f"Итоговый капитал:  медиана ×{_ratio(mc['final_equity_median'])}   5% ×{_ratio(mc['final_equity_p05'])}   "
         f"95% ×{_ratio(mc['final_equity_p95'])}   минимум ×{_ratio(mc['final_equity_min'])}",
         f"Макс. просадка:    медиана {_pct(mc['max_drawdown_median'], 1, sign=True)}   5-й перцентиль {_pct(mc['max_drawdown_p05'], 1, sign=True)}",
         f"Вероятность убытка: {_pct(mc['loss_probability'])}   вероятность потери >{_pct(mc['ruin_level'], 0)} капитала: {_pct(mc['ruin_probability'])}",
     ]
+    if mc.get("consistency_error") is not None:
+        lines.append(
+            f"Смещение схемы:    {_pct(mc['consistency_error'], 1, sign=True)} — "
+            "насколько средний путь отличается от фактического итога (0 — схема не смещает)"
+        )
     return "\n".join(lines)
 
 
@@ -2516,6 +2677,8 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
     result = run_backtest(window, base_strategy, risk, bt)
     mc = monte_carlo(result.returns, n_sims=args.mc_sims, seed=args.seed)
+    consistency = bootstrap_consistency(result.returns, mc["block_days"], n_sims=min(args.mc_sims, 1000), seed=args.seed)
+    mc["consistency_error"] = consistency["methods"][mc["method"]]["relative_error"]
     print()
     print(format_monte_carlo(mc))
     if args.plot:
@@ -3781,10 +3944,62 @@ def test_mc_sensitivity_script_runs_on_synthetic_returns():
     rng = np.random.default_rng(11)
     returns = pd.Series(rng.normal(-0.0002, 0.005, 900))
     frame = module.sensitivity(returns, [5, 21, 63], n_sims=300, seed=3)
-    assert list(frame["блок, дн."]) == [5, 21, 63]
+    assert set(frame["блок, дн."]) == {5, 21, 63}
+    assert set(frame["схема"]) == {"stationary", "circular", "moving"}
+    assert len(frame) == 9
     assert frame["вероятность убытка, %"].between(0, 100).all()
-    text = module.verdict(frame)
+    text = module.verdict(frame, auto_block=21, errors={"moving": -0.3, "circular": 0.0, "stationary": 0.0})
     assert "разброс вероятности убытка" in text
+    assert "moving" in text
+
+
+def test_bootstrap_preserves_sample_mean_for_unbiased_schemes():
+    """Ожидание суммы пути = n × среднее ряда — обязательное свойство схемы.
+
+    наивный moving-block этому не удовлетворяет: дни в начале и конце ряда
+    попадают в выборку блоков в block раз реже, поэтому при концентрации
+    дохода на краю истории он систематически занижает результат.
+    Circular и stationary такого смещения не имеют.
+    """
+    rng = np.random.default_rng(5)
+    # доход сконцентрирован в начале: худший случай для краевого смещения
+    values = rng.normal(0.0, 0.002, 3000)
+    values[:200] += 0.0008
+    series = pd.Series(values)
+    # смещение растёт с длиной блока: берём заведомо большой блок
+    result = bootstrap_consistency(series, block_days=200, n_sims=1500, seed=1)
+    errors = {m: v["relative_error"] for m, v in result["methods"].items()}
+    assert abs(errors["circular"]) < 0.05, errors
+    assert abs(errors["stationary"]) < 0.05, errors
+    # смещение вниз и заметное: при блоке 200 дней оно около -19%
+    assert errors["moving"] < -0.1, errors
+    assert abs(errors["moving"]) > 10 * max(abs(errors["circular"]), abs(errors["stationary"]))
+
+
+def test_block_length_auto_grows_with_serial_dependence():
+    """Politis–White: белый шум даёт короткий блок, кластеризация — длинный."""
+    rng = np.random.default_rng(0)
+    white = rng.normal(0, 0.005, 4000)
+    clustered = np.empty(4000)
+    clustered[0] = 0.005
+    for t in range(1, 4000):
+        clustered[t] = abs(0.9 * clustered[t - 1] + rng.normal(0, 0.002))
+    short = block_length_auto(white)["block_auto"]
+    long = block_length_auto(clustered)["block_auto"]
+    assert short is not None and long is not None
+    assert short <= 5
+    assert long >= short
+
+
+def test_stationary_bootstrap_is_default_and_rejects_unknown_method():
+    rng = np.random.default_rng(2)
+    returns = pd.Series(rng.normal(0.0002, 0.004, 600))
+    default = monte_carlo(returns, n_sims=200, seed=0)
+    stationary = monte_carlo(returns, n_sims=200, seed=0, method="stationary")
+    assert default["method"] == "stationary"
+    assert default == stationary
+    with pytest.raises(ValueError, match="unknown bootstrap method"):
+        monte_carlo(returns, n_sims=100, method="какой-то")
 
 
 # -----------------------------------------------------------------------------

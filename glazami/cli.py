@@ -34,7 +34,7 @@ from .data import (
 )
 from .metrics import deflated_sharpe_ratio, dollar_beta, information_ratio, performance_summary
 from .report import format_monte_carlo, format_report, plot_comparison, plot_report
-from .validation import default_grid, monte_carlo, run_grid, walk_forward
+from .validation import bootstrap_consistency, default_grid, monte_carlo, run_grid, walk_forward
 
 DEFAULT_DELAY = {"sample": 2, "ohlc": 1, "synthetic": 1}
 
@@ -355,6 +355,8 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
     result = run_backtest(window, base_strategy, risk, bt)
     mc = monte_carlo(result.returns, n_sims=args.mc_sims, seed=args.seed)
+    consistency = bootstrap_consistency(result.returns, mc["block_days"], n_sims=min(args.mc_sims, 1000), seed=args.seed)
+    mc["consistency_error"] = consistency["methods"][mc["method"]]["relative_error"]
     print()
     print(format_monte_carlo(mc))
     if args.plot:

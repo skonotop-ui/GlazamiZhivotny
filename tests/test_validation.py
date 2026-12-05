@@ -4,7 +4,14 @@ import pytest
 
 from glazami.config import BacktestParams, RiskParams, StrategyParams
 from glazami.data import synthetic_market_data
-from glazami.validation import default_grid, monte_carlo, run_grid, walk_forward
+from glazami.validation import (
+    block_length_auto,
+    bootstrap_consistency,
+    default_grid,
+    monte_carlo,
+    run_grid,
+    walk_forward,
+)
 
 
 def test_default_grid_size_and_uniqueness():
@@ -111,7 +118,59 @@ def test_mc_sensitivity_script_runs_on_synthetic_returns():
     rng = np.random.default_rng(11)
     returns = pd.Series(rng.normal(-0.0002, 0.005, 900))
     frame = module.sensitivity(returns, [5, 21, 63], n_sims=300, seed=3)
-    assert list(frame["блок, дн."]) == [5, 21, 63]
+    assert set(frame["блок, дн."]) == {5, 21, 63}
+    assert set(frame["схема"]) == {"stationary", "circular", "moving"}
+    assert len(frame) == 9
     assert frame["вероятность убытка, %"].between(0, 100).all()
-    text = module.verdict(frame)
+    text = module.verdict(frame, auto_block=21, errors={"moving": -0.3, "circular": 0.0, "stationary": 0.0})
     assert "разброс вероятности убытка" in text
+    assert "moving" in text
+
+
+def test_bootstrap_preserves_sample_mean_for_unbiased_schemes():
+    """Ожидание суммы пути = n × среднее ряда — обязательное свойство схемы.
+
+    наивный moving-block этому не удовлетворяет: дни в начале и конце ряда
+    попадают в выборку блоков в block раз реже, поэтому при концентрации
+    дохода на краю истории он систематически занижает результат.
+    Circular и stationary такого смещения не имеют.
+    """
+    rng = np.random.default_rng(5)
+    # доход сконцентрирован в начале: худший случай для краевого смещения
+    values = rng.normal(0.0, 0.002, 3000)
+    values[:200] += 0.0008
+    series = pd.Series(values)
+    # смещение растёт с длиной блока: берём заведомо большой блок
+    result = bootstrap_consistency(series, block_days=200, n_sims=1500, seed=1)
+    errors = {m: v["relative_error"] for m, v in result["methods"].items()}
+    assert abs(errors["circular"]) < 0.05, errors
+    assert abs(errors["stationary"]) < 0.05, errors
+    # смещение вниз и заметное: при блоке 200 дней оно около -19%
+    assert errors["moving"] < -0.1, errors
+    assert abs(errors["moving"]) > 10 * max(abs(errors["circular"]), abs(errors["stationary"]))
+
+
+def test_block_length_auto_grows_with_serial_dependence():
+    """Politis–White: белый шум даёт короткий блок, кластеризация — длинный."""
+    rng = np.random.default_rng(0)
+    white = rng.normal(0, 0.005, 4000)
+    clustered = np.empty(4000)
+    clustered[0] = 0.005
+    for t in range(1, 4000):
+        clustered[t] = abs(0.9 * clustered[t - 1] + rng.normal(0, 0.002))
+    short = block_length_auto(white)["block_auto"]
+    long = block_length_auto(clustered)["block_auto"]
+    assert short is not None and long is not None
+    assert short <= 5
+    assert long >= short
+
+
+def test_stationary_bootstrap_is_default_and_rejects_unknown_method():
+    rng = np.random.default_rng(2)
+    returns = pd.Series(rng.normal(0.0002, 0.004, 600))
+    default = monte_carlo(returns, n_sims=200, seed=0)
+    stationary = monte_carlo(returns, n_sims=200, seed=0, method="stationary")
+    assert default["method"] == "stationary"
+    assert default == stationary
+    with pytest.raises(ValueError, match="unknown bootstrap method"):
+        monte_carlo(returns, n_sims=100, method="какой-то")
