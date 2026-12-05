@@ -86,3 +86,32 @@ def test_walk_forward_needs_enough_data():
     data = synthetic_market_data(n_days=300, n_instruments=2, seed=1)
     with pytest.raises(ValueError, match="not enough data"):
         walk_forward(data, default_grid(), is_days=1260, oos_days=252)
+
+
+def test_mc_sensitivity_script_runs_on_synthetic_returns():
+    """Скрипт чувствительности должен работать через публичный API пакета.
+
+    Проверяем не цифры, а то, что отчёт строится и что разброс по блокам
+    действительно измеряется: иначе скрипт молча перестанет ловить артефакты.
+    """
+    import importlib.util
+    import os
+    from pathlib import Path
+
+    # в одиночном файле __file__ указывает на него самого: ищем корень по маркерам
+    here = Path(__file__).resolve().parent
+    root = here.parent if (here.parent / "scripts" / "mc_sensitivity.py").exists() else Path(os.getcwd())
+    script = root / "scripts" / "mc_sensitivity.py"
+    if not script.exists():
+        pytest.skip("скрипт доступен только из репозитория, не из одиночного файла")
+    spec = importlib.util.spec_from_file_location("mc_sensitivity", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    rng = np.random.default_rng(11)
+    returns = pd.Series(rng.normal(-0.0002, 0.005, 900))
+    frame = module.sensitivity(returns, [5, 21, 63], n_sims=300, seed=3)
+    assert list(frame["блок, дн."]) == [5, 21, 63]
+    assert frame["вероятность убытка, %"].between(0, 100).all()
+    text = module.verdict(frame)
+    assert "разброс вероятности убытка" in text
