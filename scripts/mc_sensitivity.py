@@ -75,13 +75,19 @@ def sensitivity(returns: pd.Series, blocks: list[int], n_sims: int, seed: int,
     return pd.DataFrame(rows)
 
 
-def verdict(frame: pd.DataFrame, auto_block: int | None, errors: dict[str, float]) -> str:
-    """Разброс по схемам и блокам, плюс смещение каждой схемы."""
+def verdict(frame: pd.DataFrame, auto_block: int | None, errors: dict[str, float],
+            biased: set[str] | frozenset[str] = frozenset(), auto_note: str | None = None) -> str:
+    """Разброс по схемам и блокам, смещение каждой схемы и итоговый вывод.
+
+    ``biased`` — схемы, у которых смещение статистически значимо хотя бы на одной
+    длине блока. Это свойство пары (схема, блок), а не схемы целиком, поэтому
+    набор передаётся явно, а не выводится из одного числа.
+    """
     p = frame["вероятность убытка, %"]
     spread = float(p.max() - p.min())
     lines = [f"разброс вероятности убытка: {spread:.1f} п.п. ({p.min():.1f}% … {p.max():.1f}%)"]
     for method, group in frame.groupby("схема", sort=False):
-        extra = f", авто-длина блока {auto_block}" if auto_block else ""
+        extra = f", авто-длина {auto_note or auto_block}" if (auto_note or auto_block) else ""
         lines.append(
             f"  {method:<11} {group['вероятность убытка, %'].min():.1f}% … "
             f"{group['вероятность убытка, %'].max():.1f}%{extra}"
@@ -92,7 +98,7 @@ def verdict(frame: pd.DataFrame, auto_block: int | None, errors: dict[str, float
             lines.append(f"  {method:<11} {err:+.1%}")
     # устойчивость считаем по схемам без заметного смещения: у смещённой схемы
     # разброс отражает её собственную несостоятельность, а не свойство данных
-    unbiased = [m for m, e in errors.items() if abs(e) <= 0.05] or list(frame["схема"].unique())
+    unbiased = [m for m in frame["схема"].unique() if m not in biased] or list(frame["схема"].unique())
     stable = frame[frame["схема"].isin(unbiased)]["вероятность убытка, %"]
     stable_spread = float(stable.max() - stable.min())
 
@@ -119,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stop-atr", type=float, default=10.0)
     parser.add_argument("--start", default="1999-01-01")
     parser.add_argument("--delay", type=int, default=2, help="задержка исполнения, баров")
+    parser.add_argument("--max-block", type=int, default=126, help="потолок авто-длины блока")
     parser.add_argument("--sims", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
@@ -127,9 +134,12 @@ def main(argv: list[str] | None = None) -> int:
     returns = run_returns(Path(args.data), args.stop_atr, args.start, args.delay)
     print(f"Дневных доходностей: {len(returns)}   стоп {args.stop_atr:g} ATR   задержка {args.delay}")
 
-    auto = block_length_auto(returns.to_numpy())
+    auto = block_length_auto(returns.to_numpy(), max_block=args.max_block)
+    auto_note = f"{auto['block_auto']} дн."
+    if auto.get("saturated"):
+        auto_note = f"> {args.max_block} дн. (оценка {auto['block_raw']:.0f} упирается в потолок — не определено)"
     print(
-        f"Авто-длина блока (Politis–White по |доходностям|): {auto['block_auto']} дн. "
+        f"Авто-длина блока (Politis–White по |доходностям|): {auto_note} "
         f"(обрезка ACF на лаге {auto['cutoff_lag']}, ACF(1)= {auto['acf1_abs']:.3f})"
     )
 
@@ -148,8 +158,12 @@ def main(argv: list[str] | None = None) -> int:
     print("ошибки по блокам (насколько средний путь схемы отличается от факта):")
     for block in blocks:
         c = bootstrap_consistency(returns, block_days=block, n_sims=1000, seed=args.seed)
-        e = ", ".join(f"{m} {v['relative_error']:+.1%}" for m, v in c["methods"].items())
-        print(f"  блок {block:>3}: {e}")
+        parts = []
+        for m, v in c["methods"].items():
+            flag = "*" if v["bias_significant"] else " "
+            parts.append(f"{m} {v['relative_error']:+.1%}{flag}")
+        print(f"  блок {block:>3}: " + ", ".join(parts))
+    print("  (* смещение значимо: |смещение| > 1.96 · MC standard error)")
     print()
     print(verdict(frame, auto["block_auto"], errors))
     return 0

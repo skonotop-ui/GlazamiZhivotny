@@ -2044,16 +2044,18 @@ def block_length_auto(values: np.ndarray, max_block: int = 63) -> dict:
     """Оптимальная длина блока по Politis–White (2004) для |доходностей|.
 
     Зачем: длина блока — единственный свободный параметр бутстрапа, и от неё
-    зависит «вероятность убытка». Вместо выбора на глаз (21? 63?) длина
-    оценивается по данным. Берутся абсолютные доходности (кластеризация
-    волатильности), ACF обрезается по правилу «первый лаг, где
-    |ACF| < 2·sqrt(log10(n)/n)», затем применяется формула
+    зависит «вероятность убытка». Метод даёт воспроизводимый выбор вместо
+    «на глаз», но он не устраняет нестационарность и не гарантирует корректность
+    при нарушении предпосылок — это оценка, а не истина.
 
-        b_opt = (2 G² / D)^(1/3) · n^(1/3),
+    Формула в нормированном виде (γ — автоковариации, ρ = γ/γ(0)):
 
-    где G = Σ λ(k/M)·|k|·γ(k), D = (4/3)·Σ λ(k/M)·γ(k), λ — плосковершинное
-    окно Политиса–Романо. Это не «истина», а воспроизводимый выбор: у метода
-    есть статья и формула, поэтому решение не зависит от вкуса автора отчёта.
+        G = Σ λ(k/M)·|k|·ρ(k),   D = 4/3 · Σ λ(k/M)·ρ(k),
+        b_opt = (2G²/D)^(1/3) · n^(1/3),
+
+    λ — плосковершинное окно Политиса–Романо, M = 2·m_cut. Нормировка обязательна:
+    без неё выражение (2G²/D) теряет смысл и результат начинает зависеть от
+    единиц измерения ряда (проверено тестом на масштаб).
     """
     x = np.abs(np.asarray(values, dtype=float))
     x = x[np.isfinite(x)]
@@ -2065,18 +2067,16 @@ def block_length_auto(values: np.ndarray, max_block: int = 63) -> dict:
     if var0 <= 0:
         return {"block_auto": None, "cutoff_lag": None, "n": n}
 
-    # автоковариации |r|; ограничение по длине, чтобы оценка была устойчивой
     max_lag = int(min(max(np.ceil(np.sqrt(n)), 10), max_block * 2))
-    gamma = [var0] + [
-        float((centred[:-k] * centred[k:]).mean()) for k in range(1, max_lag + 1)
+    rho = [1.0] + [
+        float((centred[:-k] * centred[k:]).mean()) / var0 for k in range(1, max_lag + 1)
     ]
-    acf = [g / var0 for g in gamma]
 
     threshold = 2.0 * np.sqrt(np.log10(n) / n)
     cutoff = max_lag
     for lag in range(1, max_lag + 1):
         # двух подряд промахов достаточно: одиночный выброс ACF не должен обрезать окно
-        window = acf[lag : lag + 2]
+        window = rho[lag : lag + 2]
         if len(window) and all(abs(a) < threshold for a in window):
             cutoff = lag
             break
@@ -2091,18 +2091,22 @@ def block_length_auto(values: np.ndarray, max_block: int = 63) -> dict:
             return 2.0 * (1.0 - ratio)
         return 0.0
 
-    g_hat = sum(taper(k) * k * gamma[k] for k in range(1, min(m, max_lag) + 1)) * 2.0
-    d_hat = (4.0 / 3.0) * (
-        gamma[0] + 2.0 * sum(taper(k) * gamma[k] for k in range(1, min(m, max_lag) + 1))
-    )
+    lags = range(1, min(m, max_lag) + 1)
+    g_hat = 2.0 * sum(taper(k) * k * rho[k] for k in lags)
+    d_hat = (4.0 / 3.0) * (1.0 + 2.0 * sum(taper(k) * rho[k] for k in lags))
     if g_hat <= 0 or d_hat <= 0:
         raw = float(cutoff)
     else:
         raw = ((2.0 * g_hat * g_hat) / d_hat) ** (1.0 / 3.0) * n ** (1.0 / 3.0)
+    # если оптимум выше потолка, честнее сказать «не определено на этом диапазоне»,
+    # чем вернуть границу и выдать её за оценку
+    saturated = bool(raw > max_block)
     return {
         "block_auto": int(np.clip(round(raw), 1, max_block)),
+        "block_raw": float(raw),
+        "saturated": saturated,
         "cutoff_lag": int(cutoff),
-        "acf1_abs": float(acf[1]) if len(acf) > 1 else float("nan"),
+        "acf1_abs": float(rho[1]) if len(rho) > 1 else float("nan"),
         "n": n,
     }
 
@@ -2125,11 +2129,20 @@ def bootstrap_consistency(returns: pd.Series, block_days: int = 21, n_sims: int 
     rows = {}
     for method in ("moving", "circular", "stationary"):
         paths = _bootstrap_paths(values, n_sims, seed, method, block)
-        simulated = float(paths.sum(axis=1).mean())
+        sums = paths.sum(axis=1)
+        simulated = float(sums.mean())
+        # MC standard error: без него «смещение 0.4%» может быть шумом симуляции
+        mc_se = float(sums.std(ddof=1) / np.sqrt(len(sums)))
+        bias = simulated - target
         rows[method] = {
             "mean_path_sum": simulated,
             "actual_sum": target,
-            "relative_error": (simulated - target) / abs(target) if target else float("nan"),
+            "bias": bias,
+            "mc_se": mc_se,
+            "bias_ci_low": bias - 1.96 * mc_se,
+            "bias_ci_high": bias + 1.96 * mc_se,
+            "bias_significant": bool(abs(bias) > 1.96 * mc_se),
+            "relative_error": bias / abs(target) if target else float("nan"),
         }
     return {"n": n, "block_days": block, "methods": rows}
 
@@ -4000,6 +4013,94 @@ def test_stationary_bootstrap_is_default_and_rejects_unknown_method():
     assert default == stationary
     with pytest.raises(ValueError, match="unknown bootstrap method"):
         monte_carlo(returns, n_sims=100, method="какой-то")
+
+
+def _ar1(n: int, phi: float, seed: int = 0, sd: float = 1.0) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    eps = rng.normal(0, sd, n)
+    x = np.empty(n)
+    x[0] = eps[0]
+    for t in range(1, n):
+        x[t] = phi * x[t - 1] + eps[t]
+    return x
+
+
+def test_block_length_auto_is_scale_invariant():
+    """Длина блока не может зависеть от единиц измерения ряда.
+
+    Наивная реализация формулы Политиса–Уайта смешивает автоковариации γ с
+    нормированной статистикой: тогда один и тот же ряд в процентах и в долях
+    даёт разные ответы (проверено — 13, 1 и 63 дня). Ответ обязан совпадать.
+    """
+    series = _ar1(4000, 0.5, seed=1)
+    base = block_length_auto(series)["block_auto"]
+    for scale in (1e-4, 0.01, 100.0):
+        assert block_length_auto(series * scale)["block_auto"] == base
+
+
+def test_block_length_auto_orders_reference_series():
+    """Эталонные ряды: белый шум < зависимость в уровне < кластеризация волатильности."""
+    rng = np.random.default_rng(3)
+    white = block_length_auto(rng.normal(0, 1, 4000))["block_auto"]
+    level = block_length_auto(_ar1(4000, 0.5, seed=1))["block_auto"]
+
+    # GARCH-подобная волатильность: |x| сильно автокоррелированы
+    n = 4000
+    h = np.empty(n)
+    x = np.empty(n)
+    h[0] = 1.0
+    for t in range(n):
+        if t:
+            h[t] = 0.05 + 0.9 * h[t - 1] + 0.05 * x[t - 1] ** 2
+        x[t] = np.sqrt(h[t]) * rng.normal()
+    clustered = block_length_auto(x)["block_auto"]
+
+    assert white <= 3
+    assert level > white
+    assert clustered > white
+    assert clustered >= 10
+
+
+def test_block_length_auto_reports_saturation_instead_of_hiding_it():
+    """Если оптимум выше потолка, это должно быть видно, а не молча обрезано."""
+    strong = _ar1(4000, 0.95, seed=5)
+    result = block_length_auto(strong, max_block=20)
+    assert result["block_auto"] == 20
+    assert result["block_raw"] > 20
+    assert result["saturated"] is True
+
+
+def test_bootstrap_bias_is_judged_against_mc_standard_error():
+    """Смещение сравнивается с MC standard error, а не с нулём.
+
+    Без этого «смещение 0.4%» нельзя отличить от шума симуляции. При 3000
+    симуляциях SE около 0.3% от суммы, поэтому у несмещённых схем ДИ может
+    задеть ноль случайно; при 20000 SE падает втрое, и картина устойчива.
+    """
+    rng = np.random.default_rng(42)
+    values = rng.normal(0.0004, 0.003, 3000)
+    result = bootstrap_consistency(pd.Series(values), block_days=21, n_sims=8000, seed=0)
+
+    for method in ("circular", "stationary"):
+        stats = result["methods"][method]
+        assert stats["mc_se"] > 0
+        assert stats["bias_ci_low"] <= 0.0 <= stats["bias_ci_high"], (method, stats)
+        assert abs(stats["relative_error"]) < 0.01, (method, stats)
+
+    moving = result["methods"]["moving"]
+    assert moving["bias"] < 0.0
+    assert moving["bias_significant"] is True
+    assert abs(moving["relative_error"]) > 0.005
+
+
+def test_bias_estimate_shrinks_with_more_simulations():
+    """MC standard error должна падать как 1/sqrt(n_sims) — признак корректной оценки."""
+    rng = np.random.default_rng(7)
+    series = pd.Series(rng.normal(0.0004, 0.003, 2000))
+    small = bootstrap_consistency(series, block_days=21, n_sims=500, seed=0)
+    large = bootstrap_consistency(series, block_days=21, n_sims=4000, seed=0)
+    for method in ("moving", "circular", "stationary"):
+        assert large["methods"][method]["mc_se"] < small["methods"][method]["mc_se"]
 
 
 # -----------------------------------------------------------------------------

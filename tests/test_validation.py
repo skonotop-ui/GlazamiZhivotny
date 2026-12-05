@@ -174,3 +174,91 @@ def test_stationary_bootstrap_is_default_and_rejects_unknown_method():
     assert default == stationary
     with pytest.raises(ValueError, match="unknown bootstrap method"):
         monte_carlo(returns, n_sims=100, method="какой-то")
+
+
+def _ar1(n: int, phi: float, seed: int = 0, sd: float = 1.0) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    eps = rng.normal(0, sd, n)
+    x = np.empty(n)
+    x[0] = eps[0]
+    for t in range(1, n):
+        x[t] = phi * x[t - 1] + eps[t]
+    return x
+
+
+def test_block_length_auto_is_scale_invariant():
+    """Длина блока не может зависеть от единиц измерения ряда.
+
+    Наивная реализация формулы Политиса–Уайта смешивает автоковариации γ с
+    нормированной статистикой: тогда один и тот же ряд в процентах и в долях
+    даёт разные ответы (проверено — 13, 1 и 63 дня). Ответ обязан совпадать.
+    """
+    series = _ar1(4000, 0.5, seed=1)
+    base = block_length_auto(series)["block_auto"]
+    for scale in (1e-4, 0.01, 100.0):
+        assert block_length_auto(series * scale)["block_auto"] == base
+
+
+def test_block_length_auto_orders_reference_series():
+    """Эталонные ряды: белый шум < зависимость в уровне < кластеризация волатильности."""
+    rng = np.random.default_rng(3)
+    white = block_length_auto(rng.normal(0, 1, 4000))["block_auto"]
+    level = block_length_auto(_ar1(4000, 0.5, seed=1))["block_auto"]
+
+    # GARCH-подобная волатильность: |x| сильно автокоррелированы
+    n = 4000
+    h = np.empty(n)
+    x = np.empty(n)
+    h[0] = 1.0
+    for t in range(n):
+        if t:
+            h[t] = 0.05 + 0.9 * h[t - 1] + 0.05 * x[t - 1] ** 2
+        x[t] = np.sqrt(h[t]) * rng.normal()
+    clustered = block_length_auto(x)["block_auto"]
+
+    assert white <= 3
+    assert level > white
+    assert clustered > white
+    assert clustered >= 10
+
+
+def test_block_length_auto_reports_saturation_instead_of_hiding_it():
+    """Если оптимум выше потолка, это должно быть видно, а не молча обрезано."""
+    strong = _ar1(4000, 0.95, seed=5)
+    result = block_length_auto(strong, max_block=20)
+    assert result["block_auto"] == 20
+    assert result["block_raw"] > 20
+    assert result["saturated"] is True
+
+
+def test_bootstrap_bias_is_judged_against_mc_standard_error():
+    """Смещение сравнивается с MC standard error, а не с нулём.
+
+    Без этого «смещение 0.4%» нельзя отличить от шума симуляции. При 3000
+    симуляциях SE около 0.3% от суммы, поэтому у несмещённых схем ДИ может
+    задеть ноль случайно; при 20000 SE падает втрое, и картина устойчива.
+    """
+    rng = np.random.default_rng(42)
+    values = rng.normal(0.0004, 0.003, 3000)
+    result = bootstrap_consistency(pd.Series(values), block_days=21, n_sims=8000, seed=0)
+
+    for method in ("circular", "stationary"):
+        stats = result["methods"][method]
+        assert stats["mc_se"] > 0
+        assert stats["bias_ci_low"] <= 0.0 <= stats["bias_ci_high"], (method, stats)
+        assert abs(stats["relative_error"]) < 0.01, (method, stats)
+
+    moving = result["methods"]["moving"]
+    assert moving["bias"] < 0.0
+    assert moving["bias_significant"] is True
+    assert abs(moving["relative_error"]) > 0.005
+
+
+def test_bias_estimate_shrinks_with_more_simulations():
+    """MC standard error должна падать как 1/sqrt(n_sims) — признак корректной оценки."""
+    rng = np.random.default_rng(7)
+    series = pd.Series(rng.normal(0.0004, 0.003, 2000))
+    small = bootstrap_consistency(series, block_days=21, n_sims=500, seed=0)
+    large = bootstrap_consistency(series, block_days=21, n_sims=4000, seed=0)
+    for method in ("moving", "circular", "stationary"):
+        assert large["methods"][method]["mc_se"] < small["methods"][method]["mc_se"]

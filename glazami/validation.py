@@ -286,16 +286,18 @@ def block_length_auto(values: np.ndarray, max_block: int = 63) -> dict:
     """Оптимальная длина блока по Politis–White (2004) для |доходностей|.
 
     Зачем: длина блока — единственный свободный параметр бутстрапа, и от неё
-    зависит «вероятность убытка». Вместо выбора на глаз (21? 63?) длина
-    оценивается по данным. Берутся абсолютные доходности (кластеризация
-    волатильности), ACF обрезается по правилу «первый лаг, где
-    |ACF| < 2·sqrt(log10(n)/n)», затем применяется формула
+    зависит «вероятность убытка». Метод даёт воспроизводимый выбор вместо
+    «на глаз», но он не устраняет нестационарность и не гарантирует корректность
+    при нарушении предпосылок — это оценка, а не истина.
 
-        b_opt = (2 G² / D)^(1/3) · n^(1/3),
+    Формула в нормированном виде (γ — автоковариации, ρ = γ/γ(0)):
 
-    где G = Σ λ(k/M)·|k|·γ(k), D = (4/3)·Σ λ(k/M)·γ(k), λ — плосковершинное
-    окно Политиса–Романо. Это не «истина», а воспроизводимый выбор: у метода
-    есть статья и формула, поэтому решение не зависит от вкуса автора отчёта.
+        G = Σ λ(k/M)·|k|·ρ(k),   D = 4/3 · Σ λ(k/M)·ρ(k),
+        b_opt = (2G²/D)^(1/3) · n^(1/3),
+
+    λ — плосковершинное окно Политиса–Романо, M = 2·m_cut. Нормировка обязательна:
+    без неё выражение (2G²/D) теряет смысл и результат начинает зависеть от
+    единиц измерения ряда (проверено тестом на масштаб).
     """
     x = np.abs(np.asarray(values, dtype=float))
     x = x[np.isfinite(x)]
@@ -307,18 +309,16 @@ def block_length_auto(values: np.ndarray, max_block: int = 63) -> dict:
     if var0 <= 0:
         return {"block_auto": None, "cutoff_lag": None, "n": n}
 
-    # автоковариации |r|; ограничение по длине, чтобы оценка была устойчивой
     max_lag = int(min(max(np.ceil(np.sqrt(n)), 10), max_block * 2))
-    gamma = [var0] + [
-        float((centred[:-k] * centred[k:]).mean()) for k in range(1, max_lag + 1)
+    rho = [1.0] + [
+        float((centred[:-k] * centred[k:]).mean()) / var0 for k in range(1, max_lag + 1)
     ]
-    acf = [g / var0 for g in gamma]
 
     threshold = 2.0 * np.sqrt(np.log10(n) / n)
     cutoff = max_lag
     for lag in range(1, max_lag + 1):
         # двух подряд промахов достаточно: одиночный выброс ACF не должен обрезать окно
-        window = acf[lag : lag + 2]
+        window = rho[lag : lag + 2]
         if len(window) and all(abs(a) < threshold for a in window):
             cutoff = lag
             break
@@ -333,18 +333,22 @@ def block_length_auto(values: np.ndarray, max_block: int = 63) -> dict:
             return 2.0 * (1.0 - ratio)
         return 0.0
 
-    g_hat = sum(taper(k) * k * gamma[k] for k in range(1, min(m, max_lag) + 1)) * 2.0
-    d_hat = (4.0 / 3.0) * (
-        gamma[0] + 2.0 * sum(taper(k) * gamma[k] for k in range(1, min(m, max_lag) + 1))
-    )
+    lags = range(1, min(m, max_lag) + 1)
+    g_hat = 2.0 * sum(taper(k) * k * rho[k] for k in lags)
+    d_hat = (4.0 / 3.0) * (1.0 + 2.0 * sum(taper(k) * rho[k] for k in lags))
     if g_hat <= 0 or d_hat <= 0:
         raw = float(cutoff)
     else:
         raw = ((2.0 * g_hat * g_hat) / d_hat) ** (1.0 / 3.0) * n ** (1.0 / 3.0)
+    # если оптимум выше потолка, честнее сказать «не определено на этом диапазоне»,
+    # чем вернуть границу и выдать её за оценку
+    saturated = bool(raw > max_block)
     return {
         "block_auto": int(np.clip(round(raw), 1, max_block)),
+        "block_raw": float(raw),
+        "saturated": saturated,
         "cutoff_lag": int(cutoff),
-        "acf1_abs": float(acf[1]) if len(acf) > 1 else float("nan"),
+        "acf1_abs": float(rho[1]) if len(rho) > 1 else float("nan"),
         "n": n,
     }
 
@@ -367,11 +371,20 @@ def bootstrap_consistency(returns: pd.Series, block_days: int = 21, n_sims: int 
     rows = {}
     for method in ("moving", "circular", "stationary"):
         paths = _bootstrap_paths(values, n_sims, seed, method, block)
-        simulated = float(paths.sum(axis=1).mean())
+        sums = paths.sum(axis=1)
+        simulated = float(sums.mean())
+        # MC standard error: без него «смещение 0.4%» может быть шумом симуляции
+        mc_se = float(sums.std(ddof=1) / np.sqrt(len(sums)))
+        bias = simulated - target
         rows[method] = {
             "mean_path_sum": simulated,
             "actual_sum": target,
-            "relative_error": (simulated - target) / abs(target) if target else float("nan"),
+            "bias": bias,
+            "mc_se": mc_se,
+            "bias_ci_low": bias - 1.96 * mc_se,
+            "bias_ci_high": bias + 1.96 * mc_se,
+            "bias_significant": bool(abs(bias) > 1.96 * mc_se),
+            "relative_error": bias / abs(target) if target else float("nan"),
         }
     return {"n": n, "block_days": block, "methods": rows}
 
