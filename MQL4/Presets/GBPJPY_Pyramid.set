@@ -1,0 +1,13 @@
+; CentAccelerator_Pyramid — GBPJPY, H1
+StartLot=0.10
+LotMultiplier=1.3
+StepPoints=200
+TrailingStop=150
+BreakoutPeriod=20
+TargetMultiplier=3.0
+MaxDrawdownPercent=40.0
+MaxOrders=8
+MaxSpreadPoints=30
+SlippagePoints=30
+UseEquityTarget=true
+MagicNumber=77701

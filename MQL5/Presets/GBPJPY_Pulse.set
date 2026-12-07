@@ -1,0 +1,18 @@
+; CentPulse_Breakout (MT5) — GBPJPY, M15 (открытие Лондона, серверное время)
+StartLot=0.10
+UseRiskLot=false
+RiskPercent=2.0
+ATRPeriod=14
+ATRMultiplier=1.5
+BreakoutBars=10
+StartHour=8
+EndHour=11
+StopLossPoints=150
+TrailingStop=100
+MaxHoldingMinutes=90
+TargetMultiplier=3.0
+MaxDrawdownPercent=30.0
+MaxSpreadPoints=30
+SlippagePoints=30
+UseEquityTarget=true
+MagicNumber=77704

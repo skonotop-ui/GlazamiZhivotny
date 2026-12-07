@@ -1,0 +1,16 @@
+; CentPulse_Breakout — XAUUSD, M15 (открытие Лондона, серверное время)
+StartLot=0.10
+ATRPeriod=14
+ATRMultiplier=1.5
+BreakoutBars=10
+StartHour=8
+EndHour=11
+StopLossPoints=200
+TrailingStop=150
+MaxHoldingMinutes=90
+TargetMultiplier=3.0
+MaxDrawdownPercent=30.0
+MaxSpreadPoints=40
+SlippagePoints=30
+UseEquityTarget=true
+MagicNumber=77704

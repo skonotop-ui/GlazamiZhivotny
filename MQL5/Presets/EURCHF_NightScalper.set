@@ -1,0 +1,18 @@
+; CentNightScalper (MT5) — EURCHF, M15 (азиатская сессия, серверное время)
+StartLot=0.10
+UseRiskLot=false
+RiskPercent=2.0
+StartHour=0
+EndHour=7
+EMAPeriod=20
+BreakoutBars=5
+StopLossPoints=80
+TakeProfitPoints=120
+TrailingStopPoints=50
+MaxHoldingMinutes=120
+TargetMultiplier=3.0
+MaxDrawdownPercent=30.0
+MaxSpreadPoints=20
+SlippagePoints=20
+UseEquityTarget=true
+MagicNumber=77703

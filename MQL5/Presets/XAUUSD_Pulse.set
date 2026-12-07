@@ -1,0 +1,21 @@
+; CentPulse_Breakout (MT5) — XAUUSD, M15 (открытие Лондона, серверное время)
+; ВАЖНО: на мин. лоте 0.01 стоп 200 пунктов = 200 центов убытка.
+; Поэтому: UseRiskLot=true, узкий SL 50 пунктов (~50 центов на 0.01),
+; RiskPercent 5.0. Если депозит 1000 центов — риск 50 центов = 5%.
+StartLot=0.01
+UseRiskLot=true
+RiskPercent=5.0
+ATRPeriod=14
+ATRMultiplier=1.5
+BreakoutBars=10
+StartHour=8
+EndHour=11
+StopLossPoints=50
+TrailingStop=40
+MaxHoldingMinutes=90
+TargetMultiplier=3.0
+MaxDrawdownPercent=30.0
+MaxSpreadPoints=40
+SlippagePoints=30
+UseEquityTarget=true
+MagicNumber=77704

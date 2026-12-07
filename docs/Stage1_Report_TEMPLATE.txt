@@ -1,0 +1,42 @@
+STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат)
+Заполните значениями из MQL5/Files/Stage1_Report.txt (скрипт
+Stage_1_Broker_Diagnostics.mq5, запуск на десктопном MT5 / VPS).
+Не оставляйте NOT COLLECTED — без фактических цифр калибровка невозможна.
+
+Broker: RoboForex
+Account: ProCent MT5
+Currency: USD cents
+Initial Balance: 1000 cents (ваш фактический стартовый баланс)
+Leverage: 1:1000 (ваш фактический)
+
+ACCOUNT:
+Margin Mode: NOT COLLECTED        <- HEDGING или NETTING
+Stop Out Mode: NOT COLLECTED      <- ACCOUNT_MARGIN_SO_MODE
+Stop Out Level: NOT COLLECTED     <- %
+Margin Call Level: NOT COLLECTED  <- %
+
+XAUUSD:
+Filling Modes Bitmask: NOT COLLECTED   <- SYMBOL_FILLING_MODE (1=FOK, 2=IOC, 3=оба)
+Execution Mode: NOT COLLECTED          <- SYMBOL_TRADE_EXEMODE
+Volume Min: NOT COLLECTED              <- SYMBOL_VOLUME_MIN
+Volume Max: NOT COLLECTED              <- SYMBOL_VOLUME_MAX
+Volume Step: NOT COLLECTED             <- SYMBOL_VOLUME_STEP
+Contract Size: NOT COLLECTED           <- SYMBOL_TRADE_CONTRACT_SIZE
+Tick Size: NOT COLLECTED               <- SYMBOL_TRADE_TICK_SIZE
+Tick Value: NOT COLLECTED              <- SYMBOL_TRADE_TICK_VALUE
+Stops Level (pts): NOT COLLECTED       <- SYMBOL_TRADE_STOPS_LEVEL
+Freeze Level (pts): NOT COLLECTED      <- SYMBOL_TRADE_FREEZE_LEVEL
+Digits / Point: NOT COLLECTED
+Current Spread (pts): NOT COLLECTED
+
+MINIMUM LOT RISK (XAUUSD):
+Test Volume: NOT COLLECTED
+Stop Loss Distance (pts): NOT COLLECTED
+Calculated Loss (cents): NOT COLLECTED   <- OrderCalcProfit на мин. лоте
+Required Margin (cents): NOT COLLECTED   <- OrderCalcMargin на мин. лоте
+
+EURUSD: NOT COLLECTED (Volume Min/Step/Max, Stops Level, Filling, Spread)
+GBPJPY: NOT COLLECTED (Volume Min/Step/Max, Stops Level, Filling, Spread)
+AUDCAD: NOT COLLECTED (Volume Min/Step/Max, Stops Level, Filling, Spread)
+
+Diagnostic Status: NOT VERIFIED

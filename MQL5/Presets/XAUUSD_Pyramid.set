@@ -1,0 +1,14 @@
+; CentAccelerator_Pyramid (MT5) — XAUUSD, M15
+; Hedging обязателен. Лот фиксированный (пирамида).
+StartLot=0.10
+LotMultiplier=1.3
+StepPoints=150
+TrailingStop=120
+BreakoutPeriod=20
+TargetMultiplier=3.0
+MaxDrawdownPercent=40.0
+MaxOrders=8
+MaxSpreadPoints=30
+SlippagePoints=30
+UseEquityTarget=true
+MagicNumber=77701

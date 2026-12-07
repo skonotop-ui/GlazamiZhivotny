@@ -1,0 +1,14 @@
+; CentAccelerator_Pyramid — XAUUSD, M15
+; Старт: 1000-2000 центов, плечо 1:1000+
+StartLot=0.10
+LotMultiplier=1.3
+StepPoints=150
+TrailingStop=120
+BreakoutPeriod=20
+TargetMultiplier=3.0
+MaxDrawdownPercent=40.0
+MaxOrders=8
+MaxSpreadPoints=30
+SlippagePoints=30
+UseEquityTarget=true
+MagicNumber=77701
