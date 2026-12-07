@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
 """
-Валидатор отчёта Stage 1 (Stage1_Report.txt), v1.20.
+Валидатор отчёта Stage 1 (Stage1_Report.txt), v1.21.
 
 Принцип: диагностика только собирает факты, валидатор проверяет их,
 решение о разблокировке Stage 2 принимается отдельно.
-Валидатор FAIL-CLOSED: отсутствующие данные = BLOCKED, а не PASS.
-
-Проверяет:
-  - Margin Mode (Hedging/Netting) -> какие EA разрешены;
-  - Stop Out Mode + Level, Leverage -> пригодность для разгона;
-  - Currency: риск сравнивается в единицах валюты счёта (без
-    предположения «cents»);
-  - По КАЖДОМУ символу: Volume Min/Step/Max, Stops Level, Filling,
-    Execution Mode, маржа и убыток мин. лота (OrderCalcProfit);
-  - Полноту: ноль блоков символов или пустые поля -> BLOCKED.
+Валидатор СТРОГО FAIL-CLOSED (VAL-01..VAL-06):
+  - отсутствие любого обязательного символа или валюты счёта -> BLOCKED;
+  - Stop Out: PERCENT проверяется порогом 20%; MONEY -> BLOCKED
+    (процентное правило непроверяемо, требуется ручная проверка);
+  - целостность файла: обязателен маркер END OF REPORT,
+    File write errors == 0, секция полноты присутствует;
+  - риск и маржа парсятся строго внутри блока своего символа.
 
 Использование:
   python3 tools/validate_stage1.py Stage1_Report.txt
@@ -27,13 +24,12 @@ import re
 import sys
 
 MIN_LEVERAGE = 1000
-MAX_STOP_OUT = 20.0  # %
+MAX_STOP_OUT_PERCENT = 20.0
 REQUIRED_SYMBOLS = {"EURUSD", "GBPJPY", "AUDCAD", "AUDNZD",
                     "NZDCAD", "EURCHF", "USDCAD", "XAUUSD"}
 
 
 def section(text: str, start: str, end: str | None) -> str:
-    """Вырезает секцию между маркерами (парсинг только внутри неё)."""
     i = text.find(start)
     if i < 0:
         return ""
@@ -42,22 +38,29 @@ def section(text: str, start: str, end: str | None) -> str:
 
 
 def parse_report(text: str) -> dict:
-    d: dict = {"symbols": {}}
+    d: dict = {"symbols": {}, "integrity": {}}
+    # Целостность файла (VAL: контроль выходного файла)
+    d["integrity"]["end_marker"] = "END OF REPORT" in text
+    m = re.search(r"File write errors:\s*(\d+)", text)
+    d["integrity"]["write_errors"] = int(m.group(1)) if m else None
+    d["integrity"]["completeness"] = "[3. DATA COMPLETENESS]" in text
+
     acc = section(text, "[1. ACCOUNT PARAMETERS]", "[2.")
     d["margin_mode"] = (m.group(1).upper() if (m := re.search(
         r"Margin Mode:\s*(HEDGING|NETTING|EXCHANGE)", acc, re.I)) else None)
     d["leverage"] = (int(m.group(1)) if (m := re.search(
         r"Leverage:\s*1:(\d+)", acc)) else None)
-    d["stop_out"] = (float(m.group(1)) if (m := re.search(
-        r"Stop Out Level:\s*([\d.]+)\s*%", acc)) else None)
     d["so_mode"] = (m.group(1).upper() if (m := re.search(
         r"Stop Out Mode:\s*(PERCENT|MONEY)", acc, re.I)) else None)
+    # Stop Out Level: "20.00%" (PERCENT) или "100.00 USD" (MONEY)
+    m = re.search(r"Stop Out Level:\s*([\d.]+)\s*(\S+)?", acc)
+    d["stop_out"] = float(m.group(1)) if m else None
+    d["stop_out_suffix"] = m.group(2) if m else None
     d["currency"] = (m.group(1) if (m := re.search(
         r"Currency:\s*(\S+)", acc)) else None)
     d["trade_mode"] = (m.group(1) if (m := re.search(
         r"Trade Mode:\s*(\S+)", acc)) else None)
 
-    # Блоки символов: риск и маржа — строго внутри своего блока
     parts = re.split(r"---\s*(\S+)\s*---", text)
     for i in range(1, len(parts), 2):
         sym, body = parts[i], parts[i + 1]
@@ -75,6 +78,9 @@ def parse_report(text: str) -> dict:
         m = re.search(r"Filling Modes Bitmask:\s*(\d+)", body)
         if m:
             e["filling"] = int(m.group(1))
+        m = re.search(r"Order Modes Bitmask:\s*(\d+)", body)
+        if m:
+            e["order_mode"] = int(m.group(1))
         m = re.search(r"Execution Mode:\s*(\S+)", body)
         if m:
             e["exmode"] = m.group(1)
@@ -94,7 +100,7 @@ def parse_report(text: str) -> dict:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Валидатор отчёта Stage 1 v1.20 (fail-closed)")
+    p = argparse.ArgumentParser(description="Валидатор отчёта Stage 1 v1.21 (strict fail-closed)")
     p.add_argument("report", help="Путь к Stage1_Report.txt")
     p.add_argument("--risk", type=float, default=5.0,
                    help="Лимит риска в единицах валюты счёта (по умолчанию 5)")
@@ -112,13 +118,28 @@ def main() -> int:
     problems: list[str] = []
     notes: list[str] = []
 
-    print("=== STAGE 1 VALIDATION v1.20 (fail-closed) ===")
+    print("=== STAGE 1 VALIDATION v1.21 (strict fail-closed) ===")
     print(f"Currency:    {d['currency'] or 'NOT COLLECTED'}")
     print(f"Trade Mode:  {d['trade_mode'] or 'NOT COLLECTED'}")
     print(f"Margin Mode: {d['margin_mode'] or 'NOT COLLECTED'}")
     print(f"Leverage:    {d['leverage'] if d['leverage'] is not None else 'NOT COLLECTED'}")
     print(f"Stop Out:    {d['so_mode'] or 'NOT COLLECTED'} "
-          f"{d['stop_out'] if d['stop_out'] is not None else 'NOT COLLECTED'}%")
+          f"{d['stop_out'] if d['stop_out'] is not None else 'NOT COLLECTED'} "
+          f"{d['stop_out_suffix'] or ''}")
+
+    # Целостность файла
+    if not d["integrity"]["end_marker"]:
+        problems.append("Маркер END OF REPORT отсутствует (файл обрезан)")
+    if d["integrity"]["write_errors"] is None:
+        problems.append("Счётчик File write errors отсутствует")
+    elif d["integrity"]["write_errors"] != 0:
+        problems.append(f"Ошибки записи в отчёт: {d['integrity']['write_errors']}")
+    if not d["integrity"]["completeness"]:
+        problems.append("Секция [3. DATA COMPLETENESS] отсутствует")
+
+    # Валюта (обязательно)
+    if not d["currency"] or d["currency"] == "NOT":
+        problems.append("Валюта счёта отсутствует (fail-closed)")
 
     # 1. Margin Mode (обязательно)
     if d["margin_mode"] == "HEDGING":
@@ -130,35 +151,40 @@ def main() -> int:
     else:
         problems.append("Margin Mode отсутствует (fail-closed)")
 
-    # 2. Leverage / Stop Out (обязательно, fail-closed)
+    # 2. Leverage (обязательно)
     if d["leverage"] is None:
         problems.append("Leverage отсутствует (fail-closed)")
     elif d["leverage"] < MIN_LEVERAGE:
         problems.append(f"Плечо 1:{d['leverage']} < 1:{MIN_LEVERAGE}")
-    if d["stop_out"] is None:
-        problems.append("Stop Out Level отсутствует (fail-closed)")
-    elif d["stop_out"] > MAX_STOP_OUT:
-        problems.append(f"Stop Out {d['stop_out']}% > {MAX_STOP_OUT}% — запас хода мал")
-    if d["so_mode"] is None:
-        problems.append("Stop Out Mode отсутствует (fail-closed)")
 
-    # 3. Полнота символов (обязательно)
-    if not d["symbols"]:
-        problems.append("Блоки символов отсутствуют (fail-closed)")
-    missing_syms = REQUIRED_SYMBOLS - {s.split(".")[0] for s in d["symbols"]}
-    if missing_syms:
-        notes.append(f"Не покрыты символы портфеля: {', '.join(sorted(missing_syms))} "
-                     f"(для полного аудита нужен отчёт по всем {len(REQUIRED_SYMBOLS)})")
+    # 3. Stop Out: PERCENT vs MONEY (раздельная проверка)
+    if d["so_mode"] is None or d["stop_out"] is None:
+        problems.append("Stop Out Mode/Level отсутствуют (fail-closed)")
+    elif d["so_mode"] == "PERCENT":
+        if d["stop_out"] > MAX_STOP_OUT_PERCENT:
+            problems.append(f"Stop Out {d['stop_out']}% > {MAX_STOP_OUT_PERCENT}%")
+        else:
+            notes.append(f"Stop Out {d['stop_out']}% в пределах порога.")
+    elif d["so_mode"] == "MONEY":
+        problems.append("Stop Out MONEY: процентное правило непроверяемо, "
+                        "требуется ручная проверка (fail-closed)")
 
-    # 4. По каждому символу: лимиты, filling, exmode, риск
+    # 4. Все обязательные символы (строго)
+    present = {s.split(".")[0] for s in d["symbols"]}
+    for sym in sorted(REQUIRED_SYMBOLS - present):
+        problems.append(f"Обязательный символ {sym} отсутствует в отчёте")
+
+    # 5. По каждому символу: лимиты, filling, exmode, риск
     for sym, e in sorted(d["symbols"].items()):
         if e.get("status") == "NOT COLLECTED":
-            problems.append(f"{sym}: символ не найден в Market Watch")
+            problems.append(f"{sym}: символ не найден в базе сервера")
             continue
         if "vol_min" not in e:
             problems.append(f"{sym}: Volume Min/Step/Max отсутствуют")
         if "filling" not in e:
             problems.append(f"{sym}: Filling Mode отсутствует")
+        if "order_mode" not in e:
+            problems.append(f"{sym}: Order Modes Bitmask отсутствует")
         if "exmode" not in e:
             problems.append(f"{sym}: Execution Mode отсутствует")
         if "test_loss" not in e:
@@ -178,7 +204,8 @@ def main() -> int:
         if "vol_min" in e:
             print(f"  vol {e['vol_min']}/{e['vol_step']}/{e['vol_max']}, "
                   f"stops_level={e.get('stops_level')}, filling={e.get('filling')}, "
-                  f"exmode={e.get('exmode')}, spread={e.get('spread')} п.")
+                  f"order_mode={e.get('order_mode')}, exmode={e.get('exmode')}, "
+                  f"spread={e.get('spread')} п.")
 
     print("\n--- ВЕРДИКТ (выносит валидатор, не диагностика) ---")
     for n in notes:

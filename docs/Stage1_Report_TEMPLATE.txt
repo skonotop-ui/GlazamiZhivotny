@@ -1,6 +1,6 @@
-STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат, v1.20)
+STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат, v1.21)
 Заполните значениями из MQL5/Files/Stage1_Report.txt (скрипт
-Stage_1_Broker_Diagnostics.mq5 v1.20, запуск на десктопном MT5 / VPS).
+Stage_1_Broker_Diagnostics.mq5 v1.21, запуск на десктопном MT5 / VPS).
 Диагностика только собирает факты; решение выносит валидатор.
 Не оставляйте NOT COLLECTED — без фактических цифр аудит невозможен.
 
@@ -14,7 +14,7 @@ Leverage: NOT COLLECTED (1:N)
 Balance: NOT COLLECTED
 Equity: NOT COLLECTED
 Stop Out Mode: NOT COLLECTED (PERCENT/MONEY)
-Stop Out Level: NOT COLLECTED (%)
+Stop Out Level: NOT COLLECTED (% при PERCENT, валюта при MONEY)
 Margin Call Level: NOT COLLECTED (%)
 Trade Allowed: NOT COLLECTED (YES/NO)
 EA Allowed: NOT COLLECTED (YES/NO)
@@ -30,9 +30,16 @@ Contract Size: NOT COLLECTED
 Tick Size / Tick Value: NOT COLLECTED
 Stops Level / Freeze Level (pts): NOT COLLECTED
 Swaps (Long / Short): NOT COLLECTED
-Filling Modes Bitmask: NOT COLLECTED (1=FOK, 2=IOC, 3=оба, 0=default)
+Filling Modes Bitmask: NOT COLLECTED (1=FOK, 2=IOC, 4=RETURN, 0=default)
 Execution Mode: NOT COLLECTED (MARKET/INSTANT/REQUEST/EXCHANGE)
+Order Modes Bitmask: NOT COLLECTED
 Margin for MinLot: NOT COLLECTED (значение + валюта счёта)
 Loss on MinLot at 200 pts SL: NOT COLLECTED (значение + валюта счёта)
+
+[3. DATA COMPLETENESS]
+Collected fields: NOT COLLECTED
+Missing fields: NOT COLLECTED
+File write errors: NOT COLLECTED (должно быть 0)
+END OF REPORT (обязательный маркер конца файла)
 
 Diagnostic Status: NOT VERIFIED

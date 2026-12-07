@@ -28,8 +28,10 @@
 | Артефакт | Подтверждённое состояние |
 |----------|--------------------------|
 | Stage_1_Broker_Diagnostics.mq5 v1.10 | STATIC REVIEW — FAIL |
-| Stage_1_Broker_Diagnostics.mq5 v1.20 | FIXED — PENDING RE-AUDIT, NOT COMPILE VERIFIED |
-| validate_stage1.py v1.20 | FIXED (fail-closed) — PENDING RE-AUDIT |
+| Stage_1_Broker_Diagnostics.mq5 v1.20 | STATIC REVIEW — FAIL (остаточные DEF-02/05/06/07/08/10) |
+| Stage_1_Broker_Diagnostics.mq5 v1.21 | FIXED — PENDING RE-AUDIT, NOT COMPILE VERIFIED |
+| validate_stage1.py v1.20 | STATIC REVIEW — FAIL (VAL-01–VAL-06) |
+| validate_stage1.py v1.21 | FIXED (strict fail-closed) — PENDING RE-AUDIT |
 | Шаблоны и инструкции | NOT VERIFIED |
 | Реестр дефектов CentAccelerator_Pyramid.mq4 | STATIC REVIEW — NOT COMPILE VERIFIED |
 
