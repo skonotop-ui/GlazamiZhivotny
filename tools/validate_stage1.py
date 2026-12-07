@@ -100,7 +100,7 @@ def parse_report(text: str) -> dict:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Валидатор отчёта Stage 1 v1.22 (strict fail-closed)")
+    p = argparse.ArgumentParser(description="Валидатор отчёта Stage 1 v1.23 (strict fail-closed)")
     p.add_argument("report", help="Путь к Stage1_Report.txt")
     p.add_argument("--risk", type=float, default=5.0,
                    help="Лимит риска в единицах валюты счёта (по умолчанию 5)")
@@ -118,7 +118,7 @@ def main() -> int:
     problems: list[str] = []
     notes: list[str] = []
 
-    print("=== STAGE 1 VALIDATION v1.21 (strict fail-closed) ===")
+    print("=== STAGE 1 VALIDATION v1.23 (strict fail-closed) ===")
     print(f"Currency:    {d['currency'] or 'NOT COLLECTED'}")
     print(f"Trade Mode:  {d['trade_mode'] or 'NOT COLLECTED'}")
     print(f"Margin Mode: {d['margin_mode'] or 'NOT COLLECTED'}")
@@ -191,6 +191,13 @@ def main() -> int:
             problems.append(f"{sym}: Order Modes Bitmask отсутствует")
         if "exmode" not in e:
             problems.append(f"{sym}: Execution Mode отсутствует")
+        # DEF-16: полнота данных по каждому символу
+        if "spread" not in e:
+            problems.append(f"{sym}: Spread отсутствует (DEF-16)")
+        if "stops_level" not in e:
+            problems.append(f"{sym}: Stops Level отсутствует (DEF-16)")
+        if "margin_minlot" not in e:
+            problems.append(f"{sym}: маржа мин. лота отсутствует (DEF-16)")
         # VAL-08: математическая валидация параметров символа
         if "vol_min" in e:
             if e["vol_min"] <= 0 or e["vol_step"] <= 0 or e["vol_max"] < e["vol_min"]:
@@ -211,9 +218,10 @@ def main() -> int:
             print(f"\n{sym}: убыток мин. лота {loss:.4f} {e.get('loss_cur', '?')} "
                   f"при SL {sl} п. ({per_point:.4f}/пункт)")
             print(f"  Лимит {args.risk:g} -> макс. SL = {max_sl:.0f} пунктов")
+            # DEF-13: превышение лимита риска блокирует Stage 2
             if loss > args.risk:
-                notes.append(f"{sym}: SL {sl} п. превышает лимит {args.risk:g} "
-                             f"-> SL <= {max_sl:.0f} п. или UseRiskLot=true.")
+                problems.append(f"{sym}: убыток {loss:.4f} превышает лимит {args.risk:g} "
+                                f"-> SL <= {max_sl:.0f} п. или UseRiskLot=true (DEF-13)")
         if "margin_minlot" in e and e.get("margin_cur") != d["currency"]:
             problems.append(f"{sym}: валюта маржи {e.get('margin_cur')} != валюте счёта "
                             f"{d['currency']} (VAL-07)")
@@ -233,7 +241,7 @@ def main() -> int:
                   "Обязательный символ", "Volume Min", "Filling Mode",
                   "Order Modes", "Execution Mode", "убыток мин. лота",
                   "не найден в базе", "VAL-07", "VAL-08", "VAL-09", "VAL-11"))
-    risk_fail = any("превышает лимит" in n for n in notes) or any(
+    risk_fail = any("превышает лимит" in pr for pr in problems) or any(
         "VAL-07" in pr or "VAL-09" in pr for pr in problems)
 
     print("\n--- ВЕРДИКТ (выносит валидатор, не диагностика) ---")

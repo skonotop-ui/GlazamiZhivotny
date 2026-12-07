@@ -30,10 +30,12 @@
 | Stage_1_Broker_Diagnostics.mq5 v1.10 | STATIC REVIEW — FAIL |
 | Stage_1_Broker_Diagnostics.mq5 v1.20 | STATIC REVIEW — FAIL (остаточные DEF-02/05/06/07/08/10) |
 | Stage_1_Broker_Diagnostics.mq5 v1.21 | STATIC REVIEW — FAIL (DEF-12 + остаточные) |
-| Stage_1_Broker_Diagnostics.mq5 v1.22 | FIXED — PENDING RE-AUDIT, NOT COMPILE VERIFIED |
+| Stage_1_Broker_Diagnostics.mq5 v1.22 | STATIC REVIEW — FAIL (DEF-14, DEF-15) |
+| Stage_1_Broker_Diagnostics.mq5 v1.23 | FIXED — PENDING RE-AUDIT, NOT COMPILE VERIFIED |
 | validate_stage1.py v1.20 | STATIC REVIEW — FAIL (VAL-01–VAL-06) |
 | validate_stage1.py v1.21 | STATIC REVIEW — FAIL (VAL-07–VAL-11) |
-| validate_stage1.py v1.22 | FIXED (strict fail-closed) — PENDING RE-AUDIT |
+| validate_stage1.py v1.22 | STATIC REVIEW — FAIL (DEF-13, DEF-16, DEF-17) |
+| validate_stage1.py v1.23 | FIXED (strict fail-closed) — PENDING RE-AUDIT |
 | Шаблоны и инструкции | NOT VERIFIED |
 | Реестр дефектов CentAccelerator_Pyramid.mq4 | STATIC REVIEW — NOT COMPILE VERIFIED |
 
@@ -102,19 +104,15 @@ MT5-портфель в `MQL5/Experts/` (все на `CTrade`, без `OrderSend
   в центах счёта, а не «пункты × догадка»;
 - `trade.SetTypeFillingBySymbol()` — нет ошибки `Unsupported filling mode`.
 
-## Установка Stage 2
+## Установка Stage 2 — BLOCKED
 
-1. Запустите диагностику, сохраните `Stage1_Report.txt` (пришлите ключевые
-   цифры — сверим с пресетами).
-2. `MQL5/Experts/*.mq5` → `MQL5/Experts/`, компиляция в MetaEditor.
-3. `MQL5/Presets/*.set` → папка пресетов.
-4. Счета 1–2 — только Hedging-счета. Если ваш ProCent открыт в Netting —
-   откройте отдельный Hedging-счёт у брокера (RoboForex позволяет).
-5. Время сессий (EA-03, EA-04) — серверное. Сверьте `TimeCurrent()`.
+> Stage 2 заблокирован: калибровка `.set` и торговые запуски запрещены
+> до фактического `Stage1_Report.txt` и успешной проверки валидатором.
+> Инструкции по установке не публикуются до разблокировки.
 
 ## Открытые вопросы для утверждения Stage 1
 
 - [ ] Margin Mode из отчёта (Hedging/Netting)?
 - [ ] Filling bitmask по каждому символу?
-- [ ] XAUUSD: убыток на мин. лоте при SL 200 п. (ожидаем ~200 центов)?
+- [ ] XAUUSD: убыток на мин. лоте при SL 200 п. (ожидаем ~200 единиц валюты счёта)?
 - [ ] Реальные имена символов с суффиксами (если скрипт нашёл `EURUSD.pro` и т.п.)?

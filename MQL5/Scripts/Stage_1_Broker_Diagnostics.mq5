@@ -2,7 +2,7 @@
 //|                                   Stage_1_Broker_Diagnostics.mq5 |
 //|                     RoboForex ProCent MT5 Environment & Spec Audit |
 //|                                                                  |
-//|  Stage 1, v1.22: ТОЛЬКО сбор фактов. Не совершает сделок, не     |
+//|  Stage 1, v1.23: ТОЛЬКО сбор фактов. Не совершает сделок, не     |
 //|  выносит PASS/FAIL. Проверку полноты и решение о Stage 1 делает |
 //|  независимый валидатор (tools/validate_stage1.py).               |
 //|                                                                  |
@@ -10,17 +10,15 @@
 //|  Каждое неудачное чтение фиксируется как NOT COLLECTED с кодом   |
 //|  ошибки — отсутствие данных никогда не выглядит как успех.       |
 //|                                                                  |
-//|  Изменения v1.22 (закрытие DEF-12, остаточных DEF-02/05/07/08/10)|
-//|  - DEF-12: официальные константы ACCOUNT_STOPOUT_MODE_PERCENT /  |
-//|    ACCOUNT_STOPOUT_MODE_MONEY (ENUM_ACCOUNT_STOPOUT_MODE);       |
-//|  - DEF-02: Margin Call Level форматируется по soMode;            |
-//|  - DEF-07: DecodeFilling бит 4 = BOC; DecodeOrderMode + SL/TP/   |
-//|    CLOSEBY;                                                      |
-//|  - DEF-05/08/10: поштучная проверка ResetLastError/GetLastError  |
-//|    для критических свойств; StringLen-контроль записи.           |
+//|  Изменения v1.23 (закрытие DEF-14, DEF-15):                      |
+//|  - DEF-14: денежные расчёты только при errVol==0 && errTick==0   |
+//|    && errDigits==0 и положительных volMin/point/tickSize/       |
+//|    tickValue/contract, иначе NOT COLLECTED;                      |
+//|  - DEF-15: индивидуальная обёртка ResetLastError/GetLastError    |
+//|    для ВСЕХ свойств символа и ключевых параметров счёта.          |
 //+------------------------------------------------------------------+
 #property copyright "Portfolio Spec Stage 1"
-#property version   "1.22"
+#property version   "1.23"
 #property script_show_inputs
 
 input string InpSymbols = "EURUSD,GBPJPY,AUDCAD,AUDNZD,NZDCAD,EURCHF,USDCAD,XAUUSD"; // Инструменты портфеля через запятую
@@ -45,43 +43,55 @@ void OnStart()
    }
 
    WriteLine(handle, "==================================================");
-   WriteLine(handle, "STAGE 1: ROBOFOREX PROCENT MT5 DIAGNOSTICS REPORT v1.22");
+   WriteLine(handle, "STAGE 1: ROBOFOREX PROCENT MT5 DIAGNOSTICS REPORT v1.23");
    WriteLine(handle, "Date: " + TimeToString(TimeCurrent(), TIME_DATE | TIME_MINUTES));
    WriteLine(handle, "Note: FACTS ONLY. No PASS/FAIL verdict in this report.");
    WriteLine(handle, "Validation is performed separately by validate_stage1.py.");
    WriteLine(handle, "==================================================");
 
-   // [1] Счёт: сырые факты, без выводов
-   ResetLastError();
-   string currency = AccountInfoString(ACCOUNT_CURRENCY);
-   int curErr = GetLastError();
-   bool curOk = (currency != "" && curErr == 0);
+   // [1] Счёт: DEF-15 — каждое свойство с индивидуальной проверкой
+   string currency, broker, server;
+   long login, tradeMode, marginMode, leverage, tradeAllowed, eaAllowed, soMode, termBuild;
+   double balance, equity, soLevel, mcLevel;
+   bool okCur = GetAccString(ACCOUNT_CURRENCY, currency);
+   bool okBroker = GetAccString(ACCOUNT_COMPANY, broker);
+   bool okServer = GetAccString(ACCOUNT_SERVER, server);
+   bool okLogin = GetAccLong(ACCOUNT_LOGIN, login);
+   bool okTradeMode = GetAccLong(ACCOUNT_TRADE_MODE, tradeMode);
+   bool okMarginMode = GetAccLong(ACCOUNT_MARGIN_MODE, marginMode);
+   bool okLeverage = GetAccLong(ACCOUNT_LEVERAGE, leverage);
+   bool okBalance = GetAccDouble(ACCOUNT_BALANCE, balance);
+   bool okEquity = GetAccDouble(ACCOUNT_EQUITY, equity);
+   bool okSoMode = GetAccLong(ACCOUNT_MARGIN_SO_MODE, soMode);
+   bool okSoLevel = GetAccDouble(ACCOUNT_MARGIN_SO_SO, soLevel);
+   bool okMcLevel = GetAccDouble(ACCOUNT_MARGIN_SO_CALL, mcLevel);
+   bool okTradeAllowed = GetAccLong(ACCOUNT_TRADE_ALLOWED, tradeAllowed);
+   bool okEaAllowed = GetAccLong(ACCOUNT_TRADE_EXPERT, eaAllowed);
+   bool okBuild = GetAccLong(TERMINAL_BUILD, termBuild);
+
+   bool curOk = okCur && (currency != "");
    if(!curOk) { currency = "NOT COLLECTED"; g_missing++; }
    else g_collected++;
 
-   long soMode = AccountInfoInteger(ACCOUNT_MARGIN_SO_MODE);
-   double soLevel = AccountInfoDouble(ACCOUNT_MARGIN_SO_SO);
-   double mcLevel = AccountInfoDouble(ACCOUNT_MARGIN_SO_CALL);
-   // DEF-02: суффиксы строго по режиму soMode
-   string soLevelStr = FormatLevelByMode(soLevel, soMode, currency);
-   string mcLevelStr = FormatLevelByMode(mcLevel, soMode, currency);
+   string soLevelStr = okSoLevel ? FormatLevelByMode(soLevel, soMode, currency) : "NOT COLLECTED";
+   string mcLevelStr = okMcLevel ? FormatLevelByMode(mcLevel, soMode, currency) : "NOT COLLECTED";
 
    WriteLine(handle, "\n[1. ACCOUNT PARAMETERS]");
-   WriteLine(handle, "Broker: " + AccountInfoString(ACCOUNT_COMPANY));
-   WriteLine(handle, "Server: " + AccountInfoString(ACCOUNT_SERVER));
-   WriteLine(handle, "Account Login: " + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)));
-   WriteLine(handle, "Trade Mode: " + TradeModeToString(AccountInfoInteger(ACCOUNT_TRADE_MODE)));
+   WriteLine(handle, "Broker: " + (okBroker ? broker : "NOT COLLECTED"));
+   WriteLine(handle, "Server: " + (okServer ? server : "NOT COLLECTED"));
+   WriteLine(handle, "Account Login: " + (okLogin ? IntegerToString(login) : "NOT COLLECTED"));
+   WriteLine(handle, "Trade Mode: " + (okTradeMode ? TradeModeToString(tradeMode) : "NOT COLLECTED"));
    WriteLine(handle, "Currency: " + currency);
-   WriteLine(handle, "Margin Mode: " + MarginModeToString(AccountInfoInteger(ACCOUNT_MARGIN_MODE)));
-   WriteLine(handle, "Leverage: 1:" + IntegerToString(AccountInfoInteger(ACCOUNT_LEVERAGE)));
-   WriteLine(handle, "Balance: " + DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2));
-   WriteLine(handle, "Equity: " + DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2));
-   WriteLine(handle, "Stop Out Mode: " + SoModeToString(soMode));
+   WriteLine(handle, "Margin Mode: " + (okMarginMode ? MarginModeToString(marginMode) : "NOT COLLECTED"));
+   WriteLine(handle, "Leverage: " + (okLeverage ? "1:" + IntegerToString(leverage) : "NOT COLLECTED"));
+   WriteLine(handle, "Balance: " + (okBalance ? DoubleToString(balance, 2) : "NOT COLLECTED"));
+   WriteLine(handle, "Equity: " + (okEquity ? DoubleToString(equity, 2) : "NOT COLLECTED"));
+   WriteLine(handle, "Stop Out Mode: " + (okSoMode ? SoModeToString(soMode) : "NOT COLLECTED"));
    WriteLine(handle, "Stop Out Level: " + soLevelStr);
    WriteLine(handle, "Margin Call Level: " + mcLevelStr);
-   WriteLine(handle, "Trade Allowed: " + (AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "YES" : "NO"));
-   WriteLine(handle, "EA Allowed: " + (AccountInfoInteger(ACCOUNT_TRADE_EXPERT) ? "YES" : "NO"));
-   WriteLine(handle, "Terminal Build: " + IntegerToString(TerminalInfoInteger(TERMINAL_BUILD)));
+   WriteLine(handle, "Trade Allowed: " + (okTradeAllowed ? (tradeAllowed ? "YES" : "NO") : "NOT COLLECTED"));
+   WriteLine(handle, "EA Allowed: " + (okEaAllowed ? (eaAllowed ? "YES" : "NO") : "NOT COLLECTED"));
+   WriteLine(handle, "Terminal Build: " + (okBuild ? IntegerToString(termBuild) : "NOT COLLECTED"));
    WriteLine(handle, "Values above are in account currency units (" + currency + ").");
    WriteLine(handle, "On ProCent accounts the displayed balance may be in cents;");
    WriteLine(handle, "the validator interprets units explicitly, this script does not assume.");
@@ -110,9 +120,11 @@ void OnStart()
       }
       sym = realSym;
 
-      // DEF-05: поштучная проверка критических свойств
+      // DEF-15: поштучная проверка ВСЕХ свойств символа
       double volMin, volMax, volStep, contract, tickSize, tickValue, point;
-      int errVol = 0, errTick = 0;
+      double swapLong, swapShort;
+      long stopsLevel, freezeLevel, digitsL, spread, fillingMode, exeMode, orderMode;
+      int errVol = 0, errTick = 0, errStops = 0, errDigits = 0, errMisc = 0;
       if(!GetSymDouble(sym, SYMBOL_VOLUME_MIN, volMin)) errVol = GetLastError();
       if(!GetSymDouble(sym, SYMBOL_VOLUME_MAX, volMax)) errVol = GetLastError();
       if(!GetSymDouble(sym, SYMBOL_VOLUME_STEP, volStep)) errVol = GetLastError();
@@ -120,22 +132,37 @@ void OnStart()
       if(!GetSymDouble(sym, SYMBOL_TRADE_TICK_SIZE, tickSize)) errTick = GetLastError();
       if(!GetSymDouble(sym, SYMBOL_TRADE_TICK_VALUE, tickValue)) errTick = GetLastError();
       if(!GetSymDouble(sym, SYMBOL_POINT, point)) errTick = GetLastError();
-
-      long stopsLevel, freezeLevel;
-      int errStops = 0;
       if(!GetSymLong(sym, SYMBOL_TRADE_STOPS_LEVEL, stopsLevel)) errStops = GetLastError();
       if(!GetSymLong(sym, SYMBOL_TRADE_FREEZE_LEVEL, freezeLevel)) errStops = GetLastError();
+      if(!GetSymLong(sym, SYMBOL_DIGITS, digitsL)) errDigits = GetLastError();
+      if(!GetSymLong(sym, SYMBOL_SPREAD, spread)) errMisc = GetLastError();
+      if(!GetSymDouble(sym, SYMBOL_SWAP_LONG, swapLong)) errMisc = GetLastError();
+      if(!GetSymDouble(sym, SYMBOL_SWAP_SHORT, swapShort)) errMisc = GetLastError();
+      if(!GetSymLong(sym, SYMBOL_FILLING_MODE, fillingMode)) errMisc = GetLastError();
+      if(!GetSymLong(sym, SYMBOL_TRADE_EXEMODE, exeMode)) errMisc = GetLastError();
+      if(!GetSymLong(sym, SYMBOL_ORDER_MODE, orderMode)) errMisc = GetLastError();
+      int digits = (int)digitsL;
 
-      int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
-      long spread = SymbolInfoInteger(sym, SYMBOL_SPREAD);
-      double swapLong = SymbolInfoDouble(sym, SYMBOL_SWAP_LONG);
-      double swapShort = SymbolInfoDouble(sym, SYMBOL_SWAP_SHORT);
-      long fillingMode = SymbolInfoInteger(sym, SYMBOL_FILLING_MODE);
-      long exeMode = SymbolInfoInteger(sym, SYMBOL_TRADE_EXEMODE);
-      long orderMode = SymbolInfoInteger(sym, SYMBOL_ORDER_MODE);
-
-      WriteLine(handle, "Digits / Point: " + IntegerToString(digits) + " / " + DoubleToString(point, digits));
-      WriteLine(handle, "Current Spread (pts): " + IntegerToString(spread));
+      if(errDigits == 0)
+         WriteLine(handle, "Digits / Point: " + IntegerToString(digits) + " / " + DoubleToString(point, digits));
+      else
+      {
+         WriteLine(handle, "Digits / Point: NOT COLLECTED (error " + IntegerToString(errDigits) + ")");
+         g_missing++;
+      }
+      if(errMisc == 0)
+      {
+         WriteLine(handle, "Current Spread (pts): " + IntegerToString(spread));
+         WriteLine(handle, "Swaps (Long / Short): " + DoubleToString(swapLong, 2) + " / " + DoubleToString(swapShort, 2));
+         WriteLine(handle, "Filling Modes Bitmask: " + IntegerToString(fillingMode) + " [" + DecodeFilling(fillingMode) + "]");
+         WriteLine(handle, "Execution Mode: " + ExeModeToString(exeMode));
+         WriteLine(handle, "Order Modes Bitmask: " + IntegerToString(orderMode) + " [" + DecodeOrderMode(orderMode) + "]");
+      }
+      else
+      {
+         WriteLine(handle, "Spread/Swaps/Filling/ExMode/OrderMode: NOT COLLECTED (error " + IntegerToString(errMisc) + ")");
+         g_missing++;
+      }
       if(errVol == 0)
          WriteLine(handle, "Volume Min / Step / Max: " + DoubleToString(volMin, 2) + " / " + DoubleToString(volStep, 2) + " / " + DoubleToString(volMax, 2));
       else
@@ -160,10 +187,6 @@ void OnStart()
          WriteLine(handle, "Stops Level / Freeze Level: NOT COLLECTED (error " + IntegerToString(errStops) + ")");
          g_missing++;
       }
-      WriteLine(handle, "Swaps (Long / Short): " + DoubleToString(swapLong, 2) + " / " + DoubleToString(swapShort, 2));
-      WriteLine(handle, "Filling Modes Bitmask: " + IntegerToString(fillingMode) + " [" + DecodeFilling(fillingMode) + "]");
-      WriteLine(handle, "Execution Mode: " + ExeModeToString(exeMode));
-      WriteLine(handle, "Order Modes Bitmask: " + IntegerToString(orderMode) + " [" + DecodeOrderMode(orderMode) + "]");
       g_collected++;
 
       // DEF-08: единый снимок тика
@@ -179,10 +202,19 @@ void OnStart()
       }
       double ask = tick.ask;
 
-      // DEF-05/10: пустая валюта блокирует денежные расчёты
+      // DEF-14: fail-closed гейт денежных расчётов
+      bool propsOk = (errVol == 0 && errTick == 0 && errDigits == 0 &&
+                      volMin > 0 && point > 0 && tickSize > 0 &&
+                      tickValue > 0 && contract > 0);
       if(!curOk)
       {
          WriteLine(handle, "Margin/Loss calc: NOT COLLECTED (account currency unknown)");
+         g_missing++;
+         continue;
+      }
+      if(!propsOk)
+      {
+         WriteLine(handle, "Margin/Loss calc: NOT COLLECTED (symbol properties invalid or unreadable)");
          g_missing++;
          continue;
       }
@@ -229,7 +261,7 @@ void OnStart()
    FileFlush(handle); // DEF-10: сброс буфера перед закрытием
    FileClose(handle);
 
-   Print("Диагностика Stage 1 v1.22 завершена. Отчет: MQL5\\Files\\", filename,
+   Print("Диагностика Stage 1 v1.23 завершена. Отчет: MQL5\\Files\\", filename,
          " (ошибок записи: ", g_writeErrors, ")");
 }
 
@@ -258,7 +290,29 @@ string ResolveSymbol(string shortName, bool &ambiguous)
    return found;
 }
 
-// DEF-05: чтение double-свойства с контролем ошибки
+// DEF-15: обёртки чтения параметров счёта с контролем ошибки
+bool GetAccString(ENUM_ACCOUNT_INFO_STRING prop, string &val)
+{
+   ResetLastError();
+   val = AccountInfoString(prop);
+   return (GetLastError() == 0 && val != "");
+}
+
+bool GetAccLong(ENUM_ACCOUNT_INFO_INTEGER prop, long &val)
+{
+   ResetLastError();
+   val = AccountInfoInteger(prop);
+   return (GetLastError() == 0);
+}
+
+bool GetAccDouble(ENUM_ACCOUNT_INFO_DOUBLE prop, double &val)
+{
+   ResetLastError();
+   val = AccountInfoDouble(prop);
+   return (GetLastError() == 0);
+}
+
+// DEF-15: чтение double-свойства символа с контролем ошибки
 bool GetSymDouble(string sym, ENUM_SYMBOL_INFO_DOUBLE prop, double &val)
 {
    ResetLastError();
@@ -266,7 +320,7 @@ bool GetSymDouble(string sym, ENUM_SYMBOL_INFO_DOUBLE prop, double &val)
    return (GetLastError() == 0);
 }
 
-// DEF-05: чтение integer-свойства с контролем ошибки
+// DEF-15: чтение integer-свойства символа с контролем ошибки
 bool GetSymLong(string sym, ENUM_SYMBOL_INFO_INTEGER prop, long &val)
 {
    ResetLastError();

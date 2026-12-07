@@ -1,4 +1,4 @@
-STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат, v1.21)
+STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат, v1.23)
 Заполните значениями из MQL5/Files/Stage1_Report.txt (скрипт
 Stage_1_Broker_Diagnostics.mq5 v1.21, запуск на десктопном MT5 / VPS).
 Диагностика только собирает факты; решение выносит валидатор.
