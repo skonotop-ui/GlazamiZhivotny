@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Валидатор отчёта Stage 1 (Stage1_Report.txt), v1.21.
+Валидатор отчёта Stage 1 (Stage1_Report.txt), v1.24.
 
 Принцип: диагностика только собирает факты, валидатор проверяет их,
 решение о разблокировке Stage 2 принимается отдельно.
@@ -20,6 +20,7 @@
 """
 
 import argparse
+import math
 import re
 import sys
 
@@ -75,6 +76,16 @@ def parse_report(text: str) -> dict:
         m = re.search(r"Stops Level / Freeze Level \(pts\):\s*(\d+)\s*/\s*(\d+)", body)
         if m:
             e["stops_level"], e["freeze_level"] = int(m.group(1)), int(m.group(2))
+        # DEF-16: обязательные поля Point / Contract / Tick
+        m = re.search(r"Digits / Point:\s*\d+\s*/\s*([\d.]+)", body)
+        if m:
+            e["point"] = float(m.group(1))
+        m = re.search(r"Contract Size:\s*([\d.]+)", body)
+        if m:
+            e["contract"] = float(m.group(1))
+        m = re.search(r"Tick Size / Tick Value:\s*([\d.]+)\s*/\s*([\d.]+)", body)
+        if m:
+            e["tick_size"], e["tick_value"] = float(m.group(1)), float(m.group(2))
         m = re.search(r"Filling Modes Bitmask:\s*(\d+)", body)
         if m:
             e["filling"] = int(m.group(1))
@@ -100,13 +111,21 @@ def parse_report(text: str) -> dict:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Валидатор отчёта Stage 1 v1.23 (strict fail-closed)")
+    p = argparse.ArgumentParser(description="Валидатор отчёта Stage 1 v1.24 (strict fail-closed)")
     p.add_argument("report", help="Путь к Stage1_Report.txt")
     p.add_argument("--risk", type=float, default=5.0,
                    help="Лимит риска в единицах валюты счёта (по умолчанию 5)")
     p.add_argument("--sl-points", type=int, default=200,
                    help="Тестовый SL в пунктах (для пересчёта)")
     args = p.parse_args()
+
+    # DEF-17: математическая валидация входных параметров
+    if not math.isfinite(args.risk) or args.risk <= 0:
+        print("Ошибка: --risk должен быть конечным числом > 0", file=sys.stderr)
+        return 1
+    if not math.isfinite(args.sl_points) or args.sl_points <= 0:
+        print("Ошибка: --sl-points должен быть конечным числом > 0", file=sys.stderr)
+        return 1
 
     try:
         text = open(args.report, encoding="utf-8", errors="replace").read()
@@ -118,7 +137,7 @@ def main() -> int:
     problems: list[str] = []
     notes: list[str] = []
 
-    print("=== STAGE 1 VALIDATION v1.23 (strict fail-closed) ===")
+    print("=== STAGE 1 VALIDATION v1.24 (strict fail-closed) ===")
     print(f"Currency:    {d['currency'] or 'NOT COLLECTED'}")
     print(f"Trade Mode:  {d['trade_mode'] or 'NOT COLLECTED'}")
     print(f"Margin Mode: {d['margin_mode'] or 'NOT COLLECTED'}")
@@ -198,10 +217,20 @@ def main() -> int:
             problems.append(f"{sym}: Stops Level отсутствует (DEF-16)")
         if "margin_minlot" not in e:
             problems.append(f"{sym}: маржа мин. лота отсутствует (DEF-16)")
-        # VAL-08: математическая валидация параметров символа
+        # VAL-08 + DEF-16: математическая валидация параметров символа
         if "vol_min" in e:
             if e["vol_min"] <= 0 or e["vol_step"] <= 0 or e["vol_max"] < e["vol_min"]:
                 problems.append(f"{sym}: некорректные Volume Min/Step/Max (VAL-08)")
+        for fld, label in (("point", "Point"), ("contract", "Contract Size"),
+                           ("tick_size", "Tick Size"), ("tick_value", "Tick Value")):
+            if fld not in e:
+                problems.append(f"{sym}: {label} отсутствует (DEF-16)")
+            elif e[fld] <= 0:
+                problems.append(f"{sym}: {label} <= 0 (DEF-16)")
+        if "freeze_level" not in e:
+            problems.append(f"{sym}: Freeze Level отсутствует (DEF-16)")
+        elif e["freeze_level"] < 0:
+            problems.append(f"{sym}: Freeze Level < 0 (DEF-16)")
         if "test_loss" not in e:
             problems.append(f"{sym}: убыток мин. лота отсутствует (OrderCalcProfit)")
         else:
@@ -233,16 +262,13 @@ def main() -> int:
                   f"order_mode={e.get('order_mode')}, exmode={e.get('exmode')}, "
                   f"spread={e.get('spread')} п.")
 
-    # VAL-10: раздельные статусы целостности и рисков
-    structural_fail = any(
-        k in pr for pr in problems
-        for k in ("END OF REPORT", "File write errors", "DATA COMPLETENESS",
-                  "Валюта счёта", "Margin Mode", "Leverage", "Stop Out",
-                  "Обязательный символ", "Volume Min", "Filling Mode",
-                  "Order Modes", "Execution Mode", "убыток мин. лота",
-                  "не найден в базе", "VAL-07", "VAL-08", "VAL-09", "VAL-11"))
-    risk_fail = any("превышает лимит" in pr for pr in problems) or any(
-        "VAL-07" in pr or "VAL-09" in pr for pr in problems)
+    # VAL-10 + DEF-16: раздельные статусы — риск только по риск-маркерам,
+    # всё остальное относится к структурной целостности
+    RISK_MARKERS = ("превышает лимит", "DEF-13")
+    risk_problems = [pr for pr in problems if any(k in pr for k in RISK_MARKERS)]
+    struct_problems = [pr for pr in problems if pr not in risk_problems]
+    structural_fail = len(struct_problems) > 0
+    risk_fail = len(risk_problems) > 0
 
     print("\n--- ВЕРДИКТ (выносит валидатор, не диагностика) ---")
     print(f"Structural integrity: {'FAIL' if structural_fail else 'PASS'}")

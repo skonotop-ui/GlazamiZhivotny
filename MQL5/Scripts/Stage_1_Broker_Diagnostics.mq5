@@ -2,13 +2,19 @@
 //|                                   Stage_1_Broker_Diagnostics.mq5 |
 //|                     RoboForex ProCent MT5 Environment & Spec Audit |
 //|                                                                  |
-//|  Stage 1, v1.23: ТОЛЬКО сбор фактов. Не совершает сделок, не     |
+//|  Stage 1, v1.24: ТОЛЬКО сбор фактов. Не совершает сделок, не     |
 //|  выносит PASS/FAIL. Проверку полноты и решение о Stage 1 делает |
 //|  независимый валидатор (tools/validate_stage1.py).               |
 //|                                                                  |
 //|  Отчёт: MQL5/Files/Stage1_Report.txt (UTF-8).                    |
 //|  Каждое неудачное чтение фиксируется как NOT COLLECTED с кодом   |
 //|  ошибки — отсутствие данных никогда не выглядит как успех.       |
+//|                                                                  |
+//|  Изменения v1.24 (DEF-18..DEF-21):                               |
+//|  - DEF-18: Terminal Build через GetTermLong/TerminalInfoInteger; |
+//|  - DEF-19: Digits/Point только при errDigits==0 && errPoint==0;  |
+//|  - DEF-20: счётчики Collected/Missing по каждой группе свойств;  |
+//|  - DEF-21: строгий гейт inputsOk + symSpecsOk.                   |
 //|                                                                  |
 //|  Изменения v1.23 (закрытие DEF-14, DEF-15):                      |
 //|  - DEF-14: денежные расчёты только при errVol==0 && errTick==0   |
@@ -18,7 +24,7 @@
 //|    для ВСЕХ свойств символа и ключевых параметров счёта.          |
 //+------------------------------------------------------------------+
 #property copyright "Portfolio Spec Stage 1"
-#property version   "1.23"
+#property version   "1.24"
 #property script_show_inputs
 
 input string InpSymbols = "EURUSD,GBPJPY,AUDCAD,AUDNZD,NZDCAD,EURCHF,USDCAD,XAUUSD"; // Инструменты портфеля через запятую
@@ -43,7 +49,7 @@ void OnStart()
    }
 
    WriteLine(handle, "==================================================");
-   WriteLine(handle, "STAGE 1: ROBOFOREX PROCENT MT5 DIAGNOSTICS REPORT v1.23");
+   WriteLine(handle, "STAGE 1: ROBOFOREX PROCENT MT5 DIAGNOSTICS REPORT v1.24");
    WriteLine(handle, "Date: " + TimeToString(TimeCurrent(), TIME_DATE | TIME_MINUTES));
    WriteLine(handle, "Note: FACTS ONLY. No PASS/FAIL verdict in this report.");
    WriteLine(handle, "Validation is performed separately by validate_stage1.py.");
@@ -67,14 +73,15 @@ void OnStart()
    bool okMcLevel = GetAccDouble(ACCOUNT_MARGIN_SO_CALL, mcLevel);
    bool okTradeAllowed = GetAccLong(ACCOUNT_TRADE_ALLOWED, tradeAllowed);
    bool okEaAllowed = GetAccLong(ACCOUNT_TRADE_EXPERT, eaAllowed);
-   bool okBuild = GetAccLong(TERMINAL_BUILD, termBuild);
+   bool okBuild = GetTermLong(TERMINAL_BUILD, termBuild); // DEF-18
 
    bool curOk = okCur && (currency != "");
    if(!curOk) { currency = "NOT COLLECTED"; g_missing++; }
    else g_collected++;
 
-   string soLevelStr = okSoLevel ? FormatLevelByMode(soLevel, soMode, currency) : "NOT COLLECTED";
-   string mcLevelStr = okMcLevel ? FormatLevelByMode(mcLevel, soMode, currency) : "NOT COLLECTED";
+   // DEF-21: при неизвестном режиме уровни не форматируются
+   string soLevelStr = (okSoLevel && okSoMode) ? FormatLevelByMode(soLevel, soMode, currency) : "NOT COLLECTED";
+   string mcLevelStr = (okMcLevel && okSoMode) ? FormatLevelByMode(mcLevel, soMode, currency) : "NOT COLLECTED";
 
    WriteLine(handle, "\n[1. ACCOUNT PARAMETERS]");
    WriteLine(handle, "Broker: " + (okBroker ? broker : "NOT COLLECTED"));
@@ -124,14 +131,14 @@ void OnStart()
       double volMin, volMax, volStep, contract, tickSize, tickValue, point;
       double swapLong, swapShort;
       long stopsLevel, freezeLevel, digitsL, spread, fillingMode, exeMode, orderMode;
-      int errVol = 0, errTick = 0, errStops = 0, errDigits = 0, errMisc = 0;
+      int errVol = 0, errTick = 0, errStops = 0, errDigits = 0, errMisc = 0, errPoint = 0;
       if(!GetSymDouble(sym, SYMBOL_VOLUME_MIN, volMin)) errVol = GetLastError();
       if(!GetSymDouble(sym, SYMBOL_VOLUME_MAX, volMax)) errVol = GetLastError();
       if(!GetSymDouble(sym, SYMBOL_VOLUME_STEP, volStep)) errVol = GetLastError();
       if(!GetSymDouble(sym, SYMBOL_TRADE_CONTRACT_SIZE, contract)) errTick = GetLastError();
       if(!GetSymDouble(sym, SYMBOL_TRADE_TICK_SIZE, tickSize)) errTick = GetLastError();
       if(!GetSymDouble(sym, SYMBOL_TRADE_TICK_VALUE, tickValue)) errTick = GetLastError();
-      if(!GetSymDouble(sym, SYMBOL_POINT, point)) errTick = GetLastError();
+      if(!GetSymDouble(sym, SYMBOL_POINT, point)) errPoint = GetLastError(); // DEF-19
       if(!GetSymLong(sym, SYMBOL_TRADE_STOPS_LEVEL, stopsLevel)) errStops = GetLastError();
       if(!GetSymLong(sym, SYMBOL_TRADE_FREEZE_LEVEL, freezeLevel)) errStops = GetLastError();
       if(!GetSymLong(sym, SYMBOL_DIGITS, digitsL)) errDigits = GetLastError();
@@ -143,11 +150,15 @@ void OnStart()
       if(!GetSymLong(sym, SYMBOL_ORDER_MODE, orderMode)) errMisc = GetLastError();
       int digits = (int)digitsL;
 
-      if(errDigits == 0)
+      // DEF-19: вывод только при обоих успешных чтениях
+      if(errDigits == 0 && errPoint == 0)
+      {
          WriteLine(handle, "Digits / Point: " + IntegerToString(digits) + " / " + DoubleToString(point, digits));
+         g_collected++; // DEF-20
+      }
       else
       {
-         WriteLine(handle, "Digits / Point: NOT COLLECTED (error " + IntegerToString(errDigits) + ")");
+         WriteLine(handle, "Digits / Point: NOT COLLECTED (digits err " + IntegerToString(errDigits) + ", point err " + IntegerToString(errPoint) + ")");
          g_missing++;
       }
       if(errMisc == 0)
@@ -157,6 +168,7 @@ void OnStart()
          WriteLine(handle, "Filling Modes Bitmask: " + IntegerToString(fillingMode) + " [" + DecodeFilling(fillingMode) + "]");
          WriteLine(handle, "Execution Mode: " + ExeModeToString(exeMode));
          WriteLine(handle, "Order Modes Bitmask: " + IntegerToString(orderMode) + " [" + DecodeOrderMode(orderMode) + "]");
+         g_collected++;
       }
       else
       {
@@ -164,7 +176,10 @@ void OnStart()
          g_missing++;
       }
       if(errVol == 0)
+      {
          WriteLine(handle, "Volume Min / Step / Max: " + DoubleToString(volMin, 2) + " / " + DoubleToString(volStep, 2) + " / " + DoubleToString(volMax, 2));
+         g_collected++;
+      }
       else
       {
          WriteLine(handle, "Volume Min / Step / Max: NOT COLLECTED (error " + IntegerToString(errVol) + ")");
@@ -174,6 +189,7 @@ void OnStart()
       {
          WriteLine(handle, "Contract Size: " + DoubleToString(contract, 2));
          WriteLine(handle, "Tick Size / Tick Value: " + DoubleToString(tickSize, digits) + " / " + DoubleToString(tickValue, 5));
+         g_collected++;
       }
       else
       {
@@ -181,13 +197,15 @@ void OnStart()
          g_missing++;
       }
       if(errStops == 0)
+      {
          WriteLine(handle, "Stops Level / Freeze Level (pts): " + IntegerToString(stopsLevel) + " / " + IntegerToString(freezeLevel));
+         g_collected++;
+      }
       else
       {
          WriteLine(handle, "Stops Level / Freeze Level: NOT COLLECTED (error " + IntegerToString(errStops) + ")");
          g_missing++;
       }
-      g_collected++;
 
       // DEF-08: единый снимок тика
       MqlTick tick;
@@ -202,17 +220,25 @@ void OnStart()
       }
       double ask = tick.ask;
 
-      // DEF-14: fail-closed гейт денежных расчётов
-      bool propsOk = (errVol == 0 && errTick == 0 && errDigits == 0 &&
-                      volMin > 0 && point > 0 && tickSize > 0 &&
-                      tickValue > 0 && contract > 0);
+      // DEF-21: единый строгий гейт (входные параметры + спецификации)
+      bool inputsOk = (MathIsValidNumber(InpTestRisk) && InpTestRisk > 0 && InpTestSLPoints > 0);
+      bool symSpecsOk = (errVol == 0 && errTick == 0 && errDigits == 0 && errPoint == 0 &&
+                         volMin > 0 && volStep > 0 && volMax >= volMin &&
+                         point > 0 && tickSize > 0 && tickValue > 0 && contract > 0 &&
+                         stopsLevel >= 0 && freezeLevel >= 0);
+      if(!inputsOk)
+      {
+         WriteLine(handle, "Margin/Loss calc: NOT COLLECTED (invalid test inputs)");
+         g_missing++;
+         continue;
+      }
       if(!curOk)
       {
          WriteLine(handle, "Margin/Loss calc: NOT COLLECTED (account currency unknown)");
          g_missing++;
          continue;
       }
-      if(!propsOk)
+      if(!symSpecsOk)
       {
          WriteLine(handle, "Margin/Loss calc: NOT COLLECTED (symbol properties invalid or unreadable)");
          g_missing++;
@@ -261,7 +287,7 @@ void OnStart()
    FileFlush(handle); // DEF-10: сброс буфера перед закрытием
    FileClose(handle);
 
-   Print("Диагностика Stage 1 v1.23 завершена. Отчет: MQL5\\Files\\", filename,
+   Print("Диагностика Stage 1 v1.24 завершена. Отчет: MQL5\\Files\\", filename,
          " (ошибок записи: ", g_writeErrors, ")");
 }
 
@@ -309,6 +335,14 @@ bool GetAccDouble(ENUM_ACCOUNT_INFO_DOUBLE prop, double &val)
 {
    ResetLastError();
    val = AccountInfoDouble(prop);
+   return (GetLastError() == 0);
+}
+
+// DEF-18: обёртка TerminalInfoInteger (отдельный тип перечисления)
+bool GetTermLong(ENUM_TERMINAL_INFO_INTEGER prop, long &val)
+{
+   ResetLastError();
+   val = TerminalInfoInteger(prop);
    return (GetLastError() == 0);
 }
 

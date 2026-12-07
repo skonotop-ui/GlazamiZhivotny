@@ -1,6 +1,6 @@
-STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат, v1.23)
+STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат, v1.24)
 Заполните значениями из MQL5/Files/Stage1_Report.txt (скрипт
-Stage_1_Broker_Diagnostics.mq5 v1.21, запуск на десктопном MT5 / VPS).
+Stage_1_Broker_Diagnostics.mq5 v1.24, запуск на десктопном MT5 / VPS).
 Диагностика только собирает факты; решение выносит валидатор.
 Не оставляйте NOT COLLECTED — без фактических цифр аудит невозможен.
 
@@ -15,7 +15,7 @@ Balance: NOT COLLECTED
 Equity: NOT COLLECTED
 Stop Out Mode: NOT COLLECTED (PERCENT/MONEY)
 Stop Out Level: NOT COLLECTED (% при PERCENT, валюта при MONEY)
-Margin Call Level: NOT COLLECTED (%)
+Margin Call Level: NOT COLLECTED (% при PERCENT, валюта при MONEY)
 Trade Allowed: NOT COLLECTED (YES/NO)
 EA Allowed: NOT COLLECTED (YES/NO)
 Terminal Build: NOT COLLECTED
