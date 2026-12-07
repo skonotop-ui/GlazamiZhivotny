@@ -1,42 +1,38 @@
-STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат)
+STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат, v1.20)
 Заполните значениями из MQL5/Files/Stage1_Report.txt (скрипт
-Stage_1_Broker_Diagnostics.mq5, запуск на десктопном MT5 / VPS).
-Не оставляйте NOT COLLECTED — без фактических цифр калибровка невозможна.
+Stage_1_Broker_Diagnostics.mq5 v1.20, запуск на десктопном MT5 / VPS).
+Диагностика только собирает факты; решение выносит валидатор.
+Не оставляйте NOT COLLECTED — без фактических цифр аудит невозможен.
 
 Broker: RoboForex
-Account: ProCent MT5
-Currency: USD cents
-Initial Balance: 1000 cents (ваш фактический стартовый баланс)
-Leverage: 1:1000 (ваш фактический)
+Server: NOT COLLECTED
+Account Login: NOT COLLECTED
+Trade Mode: NOT COLLECTED (DEMO/REAL/CONTEST)
+Currency: NOT COLLECTED (сырая строка счёта, без предположений)
+Margin Mode: NOT COLLECTED (HEDGING/NETTING)
+Leverage: NOT COLLECTED (1:N)
+Balance: NOT COLLECTED
+Equity: NOT COLLECTED
+Stop Out Mode: NOT COLLECTED (PERCENT/MONEY)
+Stop Out Level: NOT COLLECTED (%)
+Margin Call Level: NOT COLLECTED (%)
+Trade Allowed: NOT COLLECTED (YES/NO)
+EA Allowed: NOT COLLECTED (YES/NO)
+Terminal Build: NOT COLLECTED
 
-ACCOUNT:
-Margin Mode: NOT COLLECTED        <- HEDGING или NETTING
-Stop Out Mode: NOT COLLECTED      <- ACCOUNT_MARGIN_SO_MODE
-Stop Out Level: NOT COLLECTED     <- %
-Margin Call Level: NOT COLLECTED  <- %
-
-XAUUSD:
-Filling Modes Bitmask: NOT COLLECTED   <- SYMBOL_FILLING_MODE (1=FOK, 2=IOC, 3=оба)
-Execution Mode: NOT COLLECTED          <- SYMBOL_TRADE_EXEMODE
-Volume Min: NOT COLLECTED              <- SYMBOL_VOLUME_MIN
-Volume Max: NOT COLLECTED              <- SYMBOL_VOLUME_MAX
-Volume Step: NOT COLLECTED             <- SYMBOL_VOLUME_STEP
-Contract Size: NOT COLLECTED           <- SYMBOL_TRADE_CONTRACT_SIZE
-Tick Size: NOT COLLECTED               <- SYMBOL_TRADE_TICK_SIZE
-Tick Value: NOT COLLECTED              <- SYMBOL_TRADE_TICK_VALUE
-Stops Level (pts): NOT COLLECTED       <- SYMBOL_TRADE_STOPS_LEVEL
-Freeze Level (pts): NOT COLLECTED      <- SYMBOL_TRADE_FREEZE_LEVEL
+Для КАЖДОГО символа портфеля (EURUSD, GBPJPY, AUDCAD, AUDNZD, NZDCAD,
+EURCHF, USDCAD, XAUUSD) — блок вида:
+--- SYMBOL ---
 Digits / Point: NOT COLLECTED
 Current Spread (pts): NOT COLLECTED
-
-MINIMUM LOT RISK (XAUUSD):
-Test Volume: NOT COLLECTED
-Stop Loss Distance (pts): NOT COLLECTED
-Calculated Loss (cents): NOT COLLECTED   <- OrderCalcProfit на мин. лоте
-Required Margin (cents): NOT COLLECTED   <- OrderCalcMargin на мин. лоте
-
-EURUSD: NOT COLLECTED (Volume Min/Step/Max, Stops Level, Filling, Spread)
-GBPJPY: NOT COLLECTED (Volume Min/Step/Max, Stops Level, Filling, Spread)
-AUDCAD: NOT COLLECTED (Volume Min/Step/Max, Stops Level, Filling, Spread)
+Volume Min / Step / Max: NOT COLLECTED
+Contract Size: NOT COLLECTED
+Tick Size / Tick Value: NOT COLLECTED
+Stops Level / Freeze Level (pts): NOT COLLECTED
+Swaps (Long / Short): NOT COLLECTED
+Filling Modes Bitmask: NOT COLLECTED (1=FOK, 2=IOC, 3=оба, 0=default)
+Execution Mode: NOT COLLECTED (MARKET/INSTANT/REQUEST/EXCHANGE)
+Margin for MinLot: NOT COLLECTED (значение + валюта счёта)
+Loss on MinLot at 200 pts SL: NOT COLLECTED (значение + валюта счёта)
 
 Diagnostic Status: NOT VERIFIED

@@ -27,10 +27,19 @@
 
 | Артефакт | Подтверждённое состояние |
 |----------|--------------------------|
-| Stage_1_Broker_Diagnostics.mq5 | NOT VERIFIED |
-| validate_stage1.py | NOT RECEIVED |
+| Stage_1_Broker_Diagnostics.mq5 v1.10 | STATIC REVIEW — FAIL |
+| Stage_1_Broker_Diagnostics.mq5 v1.20 | FIXED — PENDING RE-AUDIT, NOT COMPILE VERIFIED |
+| validate_stage1.py v1.20 | FIXED (fail-closed) — PENDING RE-AUDIT |
 | Шаблоны и инструкции | NOT VERIFIED |
 | Реестр дефектов CentAccelerator_Pyramid.mq4 | STATIC REVIEW — NOT COMPILE VERIFIED |
+
+v1.20: диагностика только собирает факты (вердикт убран), добавлены
+`ACCOUNT_MARGIN_SO_MODE`, `ACCOUNT_LOGIN`, `TRADE_MODE`,
+`SYMBOL_TRADE_EXEMODE`, значения в валюте счёта без предположения «cents»,
+полный список символов портфеля, filling на каждый символ, явные
+NOT COLLECTED с кодами ошибок. Валидатор v1.20 fail-closed: отсутствующие
+данные = BLOCKED, риск считается строго внутри блока своего символа.
+Статус PASS требует повторного независимого аудита влитой версии.
 
 Обсуждение или согласование названия файла не подтверждает его фактическое
 создание, наличие в репозитории или готовность к запуску. До получения
