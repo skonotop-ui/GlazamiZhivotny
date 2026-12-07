@@ -100,7 +100,7 @@ def parse_report(text: str) -> dict:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Валидатор отчёта Stage 1 v1.21 (strict fail-closed)")
+    p = argparse.ArgumentParser(description="Валидатор отчёта Stage 1 v1.22 (strict fail-closed)")
     p.add_argument("report", help="Путь к Stage1_Report.txt")
     p.add_argument("--risk", type=float, default=5.0,
                    help="Лимит риска в единицах валюты счёта (по умолчанию 5)")
@@ -157,15 +157,19 @@ def main() -> int:
     elif d["leverage"] < MIN_LEVERAGE:
         problems.append(f"Плечо 1:{d['leverage']} < 1:{MIN_LEVERAGE}")
 
-    # 3. Stop Out: PERCENT vs MONEY (раздельная проверка)
+    # 3. Stop Out: PERCENT vs MONEY + сверка суффикса (VAL-11)
     if d["so_mode"] is None or d["stop_out"] is None:
         problems.append("Stop Out Mode/Level отсутствуют (fail-closed)")
     elif d["so_mode"] == "PERCENT":
+        if d["stop_out_suffix"] != "%":
+            problems.append("Stop Out PERCENT: суффикс не '%' (VAL-11)")
         if d["stop_out"] > MAX_STOP_OUT_PERCENT:
             problems.append(f"Stop Out {d['stop_out']}% > {MAX_STOP_OUT_PERCENT}%")
         else:
             notes.append(f"Stop Out {d['stop_out']}% в пределах порога.")
     elif d["so_mode"] == "MONEY":
+        if d["stop_out_suffix"] != d["currency"]:
+            problems.append("Stop Out MONEY: суффикс не совпадает с валютой (VAL-11)")
         problems.append("Stop Out MONEY: процентное правило непроверяемо, "
                         "требуется ручная проверка (fail-closed)")
 
@@ -187,10 +191,21 @@ def main() -> int:
             problems.append(f"{sym}: Order Modes Bitmask отсутствует")
         if "exmode" not in e:
             problems.append(f"{sym}: Execution Mode отсутствует")
+        # VAL-08: математическая валидация параметров символа
+        if "vol_min" in e:
+            if e["vol_min"] <= 0 or e["vol_step"] <= 0 or e["vol_max"] < e["vol_min"]:
+                problems.append(f"{sym}: некорректные Volume Min/Step/Max (VAL-08)")
         if "test_loss" not in e:
             problems.append(f"{sym}: убыток мин. лота отсутствует (OrderCalcProfit)")
         else:
             loss, sl = e["test_loss"], e["test_sl_points"]
+            # VAL-07: строгая сверка валют
+            if e.get("loss_cur") != d["currency"]:
+                problems.append(f"{sym}: валюта убытка {e.get('loss_cur')} != валюте счёта "
+                                f"{d['currency']} (VAL-07)")
+            # VAL-09: сверка тестового SL с аргументом --sl-points
+            if sl != args.sl_points:
+                problems.append(f"{sym}: тестовый SL {sl} п. != --sl-points {args.sl_points} (VAL-09)")
             per_point = loss / sl if sl else 0
             max_sl = args.risk / per_point if per_point > 0 else 0
             print(f"\n{sym}: убыток мин. лота {loss:.4f} {e.get('loss_cur', '?')} "
@@ -199,6 +214,9 @@ def main() -> int:
             if loss > args.risk:
                 notes.append(f"{sym}: SL {sl} п. превышает лимит {args.risk:g} "
                              f"-> SL <= {max_sl:.0f} п. или UseRiskLot=true.")
+        if "margin_minlot" in e and e.get("margin_cur") != d["currency"]:
+            problems.append(f"{sym}: валюта маржи {e.get('margin_cur')} != валюте счёта "
+                            f"{d['currency']} (VAL-07)")
         if "margin_minlot" in e:
             print(f"  Маржа мин. лота: {e['margin_minlot']:.4f} {e.get('margin_cur', '?')}")
         if "vol_min" in e:
@@ -207,7 +225,20 @@ def main() -> int:
                   f"order_mode={e.get('order_mode')}, exmode={e.get('exmode')}, "
                   f"spread={e.get('spread')} п.")
 
+    # VAL-10: раздельные статусы целостности и рисков
+    structural_fail = any(
+        k in pr for pr in problems
+        for k in ("END OF REPORT", "File write errors", "DATA COMPLETENESS",
+                  "Валюта счёта", "Margin Mode", "Leverage", "Stop Out",
+                  "Обязательный символ", "Volume Min", "Filling Mode",
+                  "Order Modes", "Execution Mode", "убыток мин. лота",
+                  "не найден в базе", "VAL-07", "VAL-08", "VAL-09", "VAL-11"))
+    risk_fail = any("превышает лимит" in n for n in notes) or any(
+        "VAL-07" in pr or "VAL-09" in pr for pr in problems)
+
     print("\n--- ВЕРДИКТ (выносит валидатор, не диагностика) ---")
+    print(f"Structural integrity: {'FAIL' if structural_fail else 'PASS'}")
+    print(f"Risk checks:          {'FAIL' if risk_fail else 'PASS'}")
     for n in notes:
         print(f"  [NOTE] {n}")
     if problems:

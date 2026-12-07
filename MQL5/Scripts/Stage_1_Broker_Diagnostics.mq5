@@ -2,7 +2,7 @@
 //|                                   Stage_1_Broker_Diagnostics.mq5 |
 //|                     RoboForex ProCent MT5 Environment & Spec Audit |
 //|                                                                  |
-//|  Stage 1, v1.21: ТОЛЬКО сбор фактов. Не совершает сделок, не     |
+//|  Stage 1, v1.22: ТОЛЬКО сбор фактов. Не совершает сделок, не     |
 //|  выносит PASS/FAIL. Проверку полноты и решение о Stage 1 делает |
 //|  независимый валидатор (tools/validate_stage1.py).               |
 //|                                                                  |
@@ -10,20 +10,17 @@
 //|  Каждое неудачное чтение фиксируется как NOT COLLECTED с кодом   |
 //|  ошибки — отсутствие данных никогда не выглядит как успех.       |
 //|                                                                  |
-//|  Изменения v1.21 (закрытие DEF-02/05/06/07/08/10):               |
-//|  - DEF-02: суффикс % только при ACCOUNT_STOPOUT_PERCENT;         |
-//|    при ACCOUNT_STOPOUT_MONEY выводится валюта счёта;             |
-//|  - DEF-05/10: ResetLastError() перед вызовами, GetLastError()    |
-//|    после; пустая валюта блокирует расчёты маржи/убытка;          |
-//|  - DEF-06: поиск по ВСЕЙ базе сервера SymbolsTotal(false),       |
-//|    проверка неоднозначности (AMBIGUOUS), SymbolSelect с проверкой|
-//|  - DEF-07: SYMBOL_ORDER_MODE + побитовая расшифровка FILLING     |
-//|    (FOK/IOC/RETURN);                                             |
-//|  - DEF-08: единый снимок тика SymbolInfoTick (tick.ask > 0);     |
-//|  - DEF-10: FileFlush() перед закрытием, ошибки записи в отчёте.  |
+//|  Изменения v1.22 (закрытие DEF-12, остаточных DEF-02/05/07/08/10)|
+//|  - DEF-12: официальные константы ACCOUNT_STOPOUT_MODE_PERCENT /  |
+//|    ACCOUNT_STOPOUT_MODE_MONEY (ENUM_ACCOUNT_STOPOUT_MODE);       |
+//|  - DEF-02: Margin Call Level форматируется по soMode;            |
+//|  - DEF-07: DecodeFilling бит 4 = BOC; DecodeOrderMode + SL/TP/   |
+//|    CLOSEBY;                                                      |
+//|  - DEF-05/08/10: поштучная проверка ResetLastError/GetLastError  |
+//|    для критических свойств; StringLen-контроль записи.           |
 //+------------------------------------------------------------------+
 #property copyright "Portfolio Spec Stage 1"
-#property version   "1.21"
+#property version   "1.22"
 #property script_show_inputs
 
 input string InpSymbols = "EURUSD,GBPJPY,AUDCAD,AUDNZD,NZDCAD,EURCHF,USDCAD,XAUUSD"; // Инструменты портфеля через запятую
@@ -48,7 +45,7 @@ void OnStart()
    }
 
    WriteLine(handle, "==================================================");
-   WriteLine(handle, "STAGE 1: ROBOFOREX PROCENT MT5 DIAGNOSTICS REPORT v1.21");
+   WriteLine(handle, "STAGE 1: ROBOFOREX PROCENT MT5 DIAGNOSTICS REPORT v1.22");
    WriteLine(handle, "Date: " + TimeToString(TimeCurrent(), TIME_DATE | TIME_MINUTES));
    WriteLine(handle, "Note: FACTS ONLY. No PASS/FAIL verdict in this report.");
    WriteLine(handle, "Validation is performed separately by validate_stage1.py.");
@@ -64,14 +61,10 @@ void OnStart()
 
    long soMode = AccountInfoInteger(ACCOUNT_MARGIN_SO_MODE);
    double soLevel = AccountInfoDouble(ACCOUNT_MARGIN_SO_SO);
-   // DEF-02: суффикс зависит от режима Stop Out
-   string soLevelStr;
-   if(soMode == ACCOUNT_STOP_OUT_PERCENT)
-      soLevelStr = DoubleToString(soLevel, 2) + "%";
-   else if(soMode == ACCOUNT_STOP_OUT_MONEY)
-      soLevelStr = DoubleToString(soLevel, 2) + " " + currency;
-   else
-      soLevelStr = DoubleToString(soLevel, 2) + " (unknown mode)";
+   double mcLevel = AccountInfoDouble(ACCOUNT_MARGIN_SO_CALL);
+   // DEF-02: суффиксы строго по режиму soMode
+   string soLevelStr = FormatLevelByMode(soLevel, soMode, currency);
+   string mcLevelStr = FormatLevelByMode(mcLevel, soMode, currency);
 
    WriteLine(handle, "\n[1. ACCOUNT PARAMETERS]");
    WriteLine(handle, "Broker: " + AccountInfoString(ACCOUNT_COMPANY));
@@ -85,7 +78,7 @@ void OnStart()
    WriteLine(handle, "Equity: " + DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2));
    WriteLine(handle, "Stop Out Mode: " + SoModeToString(soMode));
    WriteLine(handle, "Stop Out Level: " + soLevelStr);
-   WriteLine(handle, "Margin Call Level: " + DoubleToString(AccountInfoDouble(ACCOUNT_MARGIN_SO_CALL), 2) + "%");
+   WriteLine(handle, "Margin Call Level: " + mcLevelStr);
    WriteLine(handle, "Trade Allowed: " + (AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "YES" : "NO"));
    WriteLine(handle, "EA Allowed: " + (AccountInfoInteger(ACCOUNT_TRADE_EXPERT) ? "YES" : "NO"));
    WriteLine(handle, "Terminal Build: " + IntegerToString(TerminalInfoInteger(TERMINAL_BUILD)));
@@ -117,30 +110,56 @@ void OnStart()
       }
       sym = realSym;
 
-      ResetLastError();
-      double volMin      = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN);
-      double volMax      = SymbolInfoDouble(sym, SYMBOL_VOLUME_MAX);
-      double volStep     = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
-      double contract    = SymbolInfoDouble(sym, SYMBOL_TRADE_CONTRACT_SIZE);
-      double tickSize    = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE);
-      double tickValue   = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_VALUE);
-      double point       = SymbolInfoDouble(sym, SYMBOL_POINT);
-      int    digits      = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
-      long   spread      = SymbolInfoInteger(sym, SYMBOL_SPREAD);
-      long   stopsLevel  = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL);
-      long   freezeLevel = SymbolInfoInteger(sym, SYMBOL_TRADE_FREEZE_LEVEL);
-      double swapLong    = SymbolInfoDouble(sym, SYMBOL_SWAP_LONG);
-      double swapShort   = SymbolInfoDouble(sym, SYMBOL_SWAP_SHORT);
-      long   fillingMode = SymbolInfoInteger(sym, SYMBOL_FILLING_MODE);
-      long   exeMode     = SymbolInfoInteger(sym, SYMBOL_TRADE_EXEMODE);
-      long   orderMode   = SymbolInfoInteger(sym, SYMBOL_ORDER_MODE);
+      // DEF-05: поштучная проверка критических свойств
+      double volMin, volMax, volStep, contract, tickSize, tickValue, point;
+      int errVol = 0, errTick = 0;
+      if(!GetSymDouble(sym, SYMBOL_VOLUME_MIN, volMin)) errVol = GetLastError();
+      if(!GetSymDouble(sym, SYMBOL_VOLUME_MAX, volMax)) errVol = GetLastError();
+      if(!GetSymDouble(sym, SYMBOL_VOLUME_STEP, volStep)) errVol = GetLastError();
+      if(!GetSymDouble(sym, SYMBOL_TRADE_CONTRACT_SIZE, contract)) errTick = GetLastError();
+      if(!GetSymDouble(sym, SYMBOL_TRADE_TICK_SIZE, tickSize)) errTick = GetLastError();
+      if(!GetSymDouble(sym, SYMBOL_TRADE_TICK_VALUE, tickValue)) errTick = GetLastError();
+      if(!GetSymDouble(sym, SYMBOL_POINT, point)) errTick = GetLastError();
+
+      long stopsLevel, freezeLevel;
+      int errStops = 0;
+      if(!GetSymLong(sym, SYMBOL_TRADE_STOPS_LEVEL, stopsLevel)) errStops = GetLastError();
+      if(!GetSymLong(sym, SYMBOL_TRADE_FREEZE_LEVEL, freezeLevel)) errStops = GetLastError();
+
+      int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+      long spread = SymbolInfoInteger(sym, SYMBOL_SPREAD);
+      double swapLong = SymbolInfoDouble(sym, SYMBOL_SWAP_LONG);
+      double swapShort = SymbolInfoDouble(sym, SYMBOL_SWAP_SHORT);
+      long fillingMode = SymbolInfoInteger(sym, SYMBOL_FILLING_MODE);
+      long exeMode = SymbolInfoInteger(sym, SYMBOL_TRADE_EXEMODE);
+      long orderMode = SymbolInfoInteger(sym, SYMBOL_ORDER_MODE);
 
       WriteLine(handle, "Digits / Point: " + IntegerToString(digits) + " / " + DoubleToString(point, digits));
       WriteLine(handle, "Current Spread (pts): " + IntegerToString(spread));
-      WriteLine(handle, "Volume Min / Step / Max: " + DoubleToString(volMin, 2) + " / " + DoubleToString(volStep, 2) + " / " + DoubleToString(volMax, 2));
-      WriteLine(handle, "Contract Size: " + DoubleToString(contract, 2));
-      WriteLine(handle, "Tick Size / Tick Value: " + DoubleToString(tickSize, digits) + " / " + DoubleToString(tickValue, 5));
-      WriteLine(handle, "Stops Level / Freeze Level (pts): " + IntegerToString(stopsLevel) + " / " + IntegerToString(freezeLevel));
+      if(errVol == 0)
+         WriteLine(handle, "Volume Min / Step / Max: " + DoubleToString(volMin, 2) + " / " + DoubleToString(volStep, 2) + " / " + DoubleToString(volMax, 2));
+      else
+      {
+         WriteLine(handle, "Volume Min / Step / Max: NOT COLLECTED (error " + IntegerToString(errVol) + ")");
+         g_missing++;
+      }
+      if(errTick == 0)
+      {
+         WriteLine(handle, "Contract Size: " + DoubleToString(contract, 2));
+         WriteLine(handle, "Tick Size / Tick Value: " + DoubleToString(tickSize, digits) + " / " + DoubleToString(tickValue, 5));
+      }
+      else
+      {
+         WriteLine(handle, "Contract/Tick: NOT COLLECTED (error " + IntegerToString(errTick) + ")");
+         g_missing++;
+      }
+      if(errStops == 0)
+         WriteLine(handle, "Stops Level / Freeze Level (pts): " + IntegerToString(stopsLevel) + " / " + IntegerToString(freezeLevel));
+      else
+      {
+         WriteLine(handle, "Stops Level / Freeze Level: NOT COLLECTED (error " + IntegerToString(errStops) + ")");
+         g_missing++;
+      }
       WriteLine(handle, "Swaps (Long / Short): " + DoubleToString(swapLong, 2) + " / " + DoubleToString(swapShort, 2));
       WriteLine(handle, "Filling Modes Bitmask: " + IntegerToString(fillingMode) + " [" + DecodeFilling(fillingMode) + "]");
       WriteLine(handle, "Execution Mode: " + ExeModeToString(exeMode));
@@ -210,7 +229,7 @@ void OnStart()
    FileFlush(handle); // DEF-10: сброс буфера перед закрытием
    FileClose(handle);
 
-   Print("Диагностика Stage 1 v1.21 завершена. Отчет: MQL5\\Files\\", filename,
+   Print("Диагностика Stage 1 v1.22 завершена. Отчет: MQL5\\Files\\", filename,
          " (ошибок записи: ", g_writeErrors, ")");
 }
 
@@ -239,6 +258,32 @@ string ResolveSymbol(string shortName, bool &ambiguous)
    return found;
 }
 
+// DEF-05: чтение double-свойства с контролем ошибки
+bool GetSymDouble(string sym, ENUM_SYMBOL_INFO_DOUBLE prop, double &val)
+{
+   ResetLastError();
+   val = SymbolInfoDouble(sym, prop);
+   return (GetLastError() == 0);
+}
+
+// DEF-05: чтение integer-свойства с контролем ошибки
+bool GetSymLong(string sym, ENUM_SYMBOL_INFO_INTEGER prop, long &val)
+{
+   ResetLastError();
+   val = SymbolInfoInteger(sym, prop);
+   return (GetLastError() == 0);
+}
+
+// DEF-02: форматирование уровня строго по режиму Stop Out
+string FormatLevelByMode(double level, long soMode, string currency)
+{
+   if(soMode == ACCOUNT_STOPOUT_MODE_PERCENT)
+      return DoubleToString(level, 2) + "%";
+   if(soMode == ACCOUNT_STOPOUT_MODE_MONEY)
+      return DoubleToString(level, 2) + " " + currency;
+   return DoubleToString(level, 2);
+}
+
 string MarginModeToString(long mode)
 {
    if(mode == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING) return "HEDGING";
@@ -249,8 +294,9 @@ string MarginModeToString(long mode)
 
 string SoModeToString(long mode)
 {
-   if(mode == ACCOUNT_STOP_OUT_PERCENT) return "PERCENT";
-   if(mode == ACCOUNT_STOP_OUT_MONEY)   return "MONEY";
+   // DEF-12: официальные константы ENUM_ACCOUNT_STOPOUT_MODE
+   if(mode == ACCOUNT_STOPOUT_MODE_PERCENT) return "PERCENT";
+   if(mode == ACCOUNT_STOPOUT_MODE_MONEY)   return "MONEY";
    return "UNKNOWN(" + IntegerToString(mode) + ")";
 }
 
@@ -271,18 +317,18 @@ string ExeModeToString(long mode)
    return "UNKNOWN(" + IntegerToString(mode) + ")";
 }
 
-// DEF-07: побитовая расшифровка filling (бит 0=FOK, бит 1=IOC, бит 2=RETURN)
+// DEF-07: бит 0=FOK, бит 1=IOC, бит 2=BOC (SYMBOL_FILLING_BOC)
 string DecodeFilling(long mask)
 {
    string out = "";
    if((mask & 1) != 0) out += "FOK ";
    if((mask & 2) != 0) out += "IOC ";
-   if((mask & 4) != 0) out += "RETURN ";
+   if((mask & 4) != 0) out += "BOC ";
    if(out == "") out = "default";
    return out;
 }
 
-// DEF-07: расшифровка order mode (бит 0=market, 1=limit, 2=stop, 3=stop-limit)
+// DEF-07: биты order mode + SL(16)/TP(32)/CLOSEBY(64)
 string DecodeOrderMode(long mask)
 {
    string out = "";
@@ -290,14 +336,19 @@ string DecodeOrderMode(long mask)
    if((mask & 2) != 0) out += "limit ";
    if((mask & 4) != 0) out += "stop ";
    if((mask & 8) != 0) out += "stop-limit ";
+   if((mask & 16) != 0) out += "SL ";
+   if((mask & 32) != 0) out += "TP ";
+   if((mask & 64) != 0) out += "CLOSEBY ";
    if(out == "") out = "none";
    return out;
 }
 
 void WriteLine(int handle, string text)
 {
-   uint written = FileWriteString(handle, text + "\r\n");
-   if(written == 0)
+   string line = text + "\r\n";
+   uint written = FileWriteString(handle, line);
+   // DEF-10: контроль полноты записи
+   if(written < (uint)StringLen(line))
    {
       g_writeErrors++;
       Print("ОШИБКА записи в отчет: ", GetLastError());
