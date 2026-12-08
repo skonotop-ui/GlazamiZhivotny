@@ -5,6 +5,14 @@
 серверные параметры не выдумываются — проверяется только логика валидатора
 (fail-closed: неизвестные/недостоверные данные не должны давать PASS).
 
+Состав (14 тестов):
+  * 1 позитивный  — полный валидный отчёт -> exit 0, "Stage 1: PASS";
+  * 11 негативных — нарушение данных -> exit 2, ожидаемая причина BLOCKED;
+  * 2 на CLI      — некорректные аргументы -> exit 1.
+
+Каждый негативный тест проверяет не только код выхода, но и конкретную
+причину BLOCKED и отсутствие ложного PASS.
+
 Запуск:  python3 -m unittest discover -s tests -v
 """
 
@@ -88,82 +96,94 @@ def build_report(
 
 class ValidatorTest(unittest.TestCase):
     def run_validator(self, report: str | None = None, *args: str) -> subprocess.CompletedProcess:
+        """Запускает валидатор; временный файл всегда удаляется."""
         if report is None:
-            path = str(TEMPLATE)
-        else:
-            tmp = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False,
-                                              encoding="utf-8")
-            tmp.write(report)
-            tmp.close()
-            path = tmp.name
-        return subprocess.run(
-            [sys.executable, str(VALIDATOR), path, *args],
-            capture_output=True, text=True,
-        )
+            return subprocess.run(
+                [sys.executable, str(VALIDATOR), str(TEMPLATE), *args],
+                capture_output=True, text=True,
+            )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "report.txt"
+            path.write_text(report, encoding="utf-8")
+            return subprocess.run(
+                [sys.executable, str(VALIDATOR), str(path), *args],
+                capture_output=True, text=True,
+            )
+
+    def assert_blocked(self, result: subprocess.CompletedProcess, reason: str) -> None:
+        """exit 2 + ожидаемая причина BLOCKED + отсутствие ложного PASS."""
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 2, output)
+        self.assertIn("[BLOCKED]", result.stdout, output)
+        self.assertIn(reason, result.stdout,
+                      f"ожидалась причина {reason!r}:\n{result.stdout}")
+        self.assertNotIn("Stage 1: PASS", result.stdout, output)
 
     # --- позитивный сценарий -------------------------------------------
     def test_full_valid_report_passes(self):
         result = self.run_validator(build_report())
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Stage 1: PASS", result.stdout)
+        self.assertNotIn("[BLOCKED]", result.stdout)
 
     # --- fail-closed: денежные значения --------------------------------
     def test_zero_loss_is_blocked(self):
-        result = self.run_validator(build_report(loss="0.0000"))
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(build_report(loss="0.0000")),
+                            "не положителен/не конечен")
 
     def test_zero_margin_is_blocked(self):
-        result = self.run_validator(build_report(margin="0.0000"))
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(build_report(margin="0.0000")),
+                            "маржа мин. лота не положительна")
 
     def test_risk_limit_exceeded_is_blocked(self):
-        result = self.run_validator(build_report(loss="200.0000"))
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(build_report(loss="200.0000")),
+                            "превышает лимит")
 
     # --- fail-closed: Stop Out -----------------------------------------
     def test_money_stop_out_is_blocked(self):
-        result = self.run_validator(build_report(so_mode="MONEY",
-                                                 so_level="100.00 USD"))
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(
+            build_report(so_mode="MONEY", so_level="100.00 USD")),
+            "Stop Out MONEY")
 
     # --- fail-closed: полнота отчёта -----------------------------------
     def test_missing_fields_counter_nonzero_is_blocked(self):
-        result = self.run_validator(build_report(missing="3"))
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(build_report(missing="3")),
+                            "Missing fields = 3")
 
     def test_zero_collected_counter_is_blocked(self):
-        result = self.run_validator(build_report(collected="0"))
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(build_report(collected="0")),
+                            "Collected fields <= 0")
 
     def test_not_collected_broker_is_blocked(self):
-        result = self.run_validator(build_report(broker="NOT COLLECTED"))
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(build_report(broker="NOT COLLECTED")),
+                            "Broker отсутствует или NOT COLLECTED")
 
     def test_missing_end_marker_is_blocked(self):
-        result = self.run_validator(build_report(end_marker=False))
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(build_report(end_marker=False)),
+                            "END OF REPORT отсутствует")
 
     def test_missing_required_symbol_is_blocked(self):
-        result = self.run_validator(build_report(symbols=REQUIRED_SYMBOLS[:-1]))
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(build_report(symbols=REQUIRED_SYMBOLS[:-1])),
+                            "Обязательный символ XAUUSD отсутствует")
 
     def test_invalid_trade_mode_is_blocked(self):
-        result = self.run_validator(build_report(trade_mode="WEIRD"))
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(build_report(trade_mode="WEIRD")),
+                            "Trade Mode 'WEIRD' недопустим")
 
     # --- аргументы CLI --------------------------------------------------
     def test_nan_risk_argument_is_rejected(self):
         result = self.run_validator(build_report(), "--risk", "nan")
         self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("--risk", result.stderr)
 
     def test_zero_sl_points_argument_is_rejected(self):
         result = self.run_validator(build_report(), "--sl-points", "0")
         self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("--sl-points", result.stderr)
 
     # --- пустой шаблон --------------------------------------------------
     def test_empty_template_is_blocked(self):
-        result = self.run_validator(None)
-        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assert_blocked(self.run_validator(None), "BLOCKED")
 
 
 if __name__ == "__main__":
