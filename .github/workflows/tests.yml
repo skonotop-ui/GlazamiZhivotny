@@ -39,10 +39,13 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   # Воспроизводимость модели: чистый раннер, без локальной настройки автора.
-  # Только main и ручной запуск — прогон занимает ~5 минут.
+  # Прогон ~5 минут, поэтому: PR в main, push в main и ручной запуск.
   audit-repro:
     name: Model v3.1.3 reproduction
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
