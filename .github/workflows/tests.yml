@@ -58,19 +58,30 @@ jobs:
       - name: Record python version
         run: python -VV
 
+      # DEF-CI-01: эталон снимается из Git ДО запуска модели, иначе сверка
+      # пойдёт с манифестом, который модель только что перезаписала.
+      - name: Save reference manifest from Git
+        run: git show HEAD:audit/results_v31/MANIFEST.md > "$RUNNER_TEMP/reference_MANIFEST.md"
+
       - name: Recompute 23 cells (69 000 paths)
         run: python audit/pyramid_model_v31.py
 
       - name: Verify artefacts (fail-closed)
         run: python audit/verify_v31.py
 
+      # Сверка с эталоном из Git: падает при любом расхождении.
+      - name: Compare with committed manifest (byte-level reproduction)
+        run: python audit/compare_manifest.py "$RUNNER_TEMP/reference_MANIFEST.md" audit/results_v31
+
       - name: Publish artefact hashes
         run: |
           echo "## sha256 артефактов v3.1.3" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           sha256sum audit/pyramid_model_v31.py audit/verify_v31.py \
+                    audit/compare_manifest.py \
                     audit/results_v31/paths.csv.gz audit/results_v31/summary.json \
-                    audit/results_v31/mirror.csv >> "$GITHUB_STEP_SUMMARY"
+                    audit/results_v31/mirror.csv audit/results_v31/loss_bound.csv \
+                    >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           sha256sum audit/results_v31/paths.csv.gz audit/results_v31/summary.json
 

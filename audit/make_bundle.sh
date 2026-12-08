@@ -6,11 +6,12 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d)
 mkdir -p "$TMP/b/results_v31"
 cp "$ROOT"/audit/pyramid_model_v31.py "$ROOT"/audit/verify_v31.py \
-   "$ROOT"/audit/compare_versions.py "$ROOT"/audit/factorial_v31.py "$TMP/b/"
+   "$ROOT"/audit/compare_versions.py "$ROOT"/audit/compare_manifest.py \
+   "$ROOT"/audit/factorial_v31.py "$TMP/b/"
 cp "$ROOT"/audit/results_v31/* "$TMP/b/results_v31/"
 cp "$ROOT"/audit/REPRO.md "$TMP/b/REPRO.md"
 ( cd "$TMP/b" && sha256sum pyramid_model_v31.py verify_v31.py \
-    compare_versions.py factorial_v31.py results_v31/* > SHA256SUMS )
+    compare_versions.py compare_manifest.py factorial_v31.py results_v31/* > SHA256SUMS )
 python3 - "$TMP/b" "$ROOT/audit/v313_bundle.zip" <<'PY'
 import os, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
