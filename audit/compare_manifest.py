@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Сверка пересчитанных артефактов с ЭТАЛОННЫМ манифестом (DEF-CI-01).
+"""Сверка пересчитанных артефактов с ЭТАЛОННЫМ манифестом (DEF-CI-01/03).
 
 Зачем это нужно. `verify_v31.py` проверяет, что файлы в `results_v31/`
 совпадают с `MANIFEST.md`, лежащим в той же папке. Но модель v3.1.3 при
@@ -7,9 +7,12 @@
 доказывает только внутреннюю согласованность свежего прогона, а не
 совпадение с опубликованными ранее артефактами.
 
-Этот скрипт закрывает пробел: он берёт манифест, зафиксированный в Git
-ДО запуска модели, и сравнивает с ним то, что получилось после пересчёта.
-Любое расхождение — ненулевой код возврата.
+Этот скрипт берёт манифест, зафиксированный в Git ДО запуска модели,
+и сравнивает с ним то, что получилось после пересчёта.
+
+Fail-closed (DEF-CI-03): эталон обязан содержать РОВНО четыре ожидаемых
+файла. Пропавшая строка, лишняя строка, дубликат, битый sha256 или
+нечисловой размер — ошибка, а не «сравнили что осталось».
 
 Использование:
     python3 audit/compare_manifest.py ЭТАЛОННЫЙ_MANIFEST.md audit/results_v31
@@ -19,9 +22,16 @@
 """
 import hashlib
 import os
+import re
 import sys
 
 PREFIX = "| `results_v31/"
+
+# Жёсткий список: без него манифест, потерявший строку, «проходил» бы.
+EXPECTED = frozenset({"paths.csv.gz", "mirror.csv", "summary.json",
+                      "loss_bound.csv"})
+
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def sha256(path):
@@ -30,44 +40,75 @@ def sha256(path):
 
 
 def parse_manifest(path):
-    """Возвращает {имя файла: (размер, sha256)} из markdown-таблицы."""
-    rows = {}
+    """Разбирает markdown-таблицу. Возвращает (rows, errors).
+
+    rows: {имя: (размер, sha256)}; errors: список проблем самого манифеста.
+    """
+    rows, errors = {}, []
     with open(path, encoding="utf-8") as fh:
-        for line in fh:
+        for lineno, line in enumerate(fh, 1):
             if not line.startswith(PREFIX):
                 continue
             parts = [p.strip() for p in line.split("|")]
-            name = parts[1].strip("`").split("/")[1]
-            size = int(parts[2])
+            # ... | `results_v31/name` | size | `sha` |  -> 6 элементов с пустыми краями
+            if len(parts) < 5:
+                errors.append(f"строка {lineno}: неверное число колонок")
+                continue
+            name = parts[1].strip("`").split("/")[-1]
+            try:
+                size = int(parts[2])
+            except ValueError:
+                errors.append(f"строка {lineno}: размер не число: {parts[2]!r}")
+                continue
             digest = parts[3].strip("`")
+            if not SHA_RE.match(digest):
+                errors.append(f"строка {lineno}: sha256 не 64 hex-символа")
+                continue
+            if name in rows:
+                errors.append(f"строка {lineno}: дубликат файла {name}")
+                continue
             rows[name] = (size, digest)
-    return rows
+    return rows, errors
 
 
-def main():
-    if len(sys.argv) != 3:
-        sys.exit("использование: compare_manifest.py ЭТАЛОН.md КАТАЛОГ_РЕЗУЛЬТАТОВ")
-    ref_path, res_dir = sys.argv[1], sys.argv[2]
+def main(argv=None):
+    argv = sys.argv if argv is None else argv
+    if len(argv) != 3:
+        print("использование: compare_manifest.py ЭТАЛОН.md КАТАЛОГ_РЕЗУЛЬТАТОВ")
+        return 2
+    ref_path, res_dir = argv[1], argv[2]
 
     if not os.path.isfile(ref_path):
-        sys.exit(f"FAIL: эталонный манифест не найден: {ref_path}")
+        print(f"FAIL: эталонный манифест не найден: {ref_path}")
+        return 1
 
-    ref = parse_manifest(ref_path)
-    if not ref:
-        sys.exit(f"FAIL: в эталоне нет строк результатов: {ref_path}")
+    ref, errors = parse_manifest(ref_path)
 
     print(f"=== Сверка с эталоном: {ref_path} ===")
-    print(f"файлов в эталоне: {len(ref)}")
+    print(f"файлов в эталоне: {len(ref)} из {len(EXPECTED)} ожидаемых")
 
     failures = 0
-    for name, (want_size, want_sha) in sorted(ref.items()):
+    for err in errors:
+        print(f"FAIL: манифест повреждён — {err}")
+        failures += 1
+
+    missing_ref = EXPECTED - set(ref)
+    extra_ref = set(ref) - EXPECTED
+    if missing_ref:
+        print(f"FAIL: в эталоне нет файлов: {sorted(missing_ref)}")
+        failures += 1
+    if extra_ref:
+        print(f"FAIL: в эталоне лишние файлы: {sorted(extra_ref)}")
+        failures += 1
+
+    for name in sorted(EXPECTED & set(ref)):
+        want_size, want_sha = ref[name]
         path = os.path.join(res_dir, name)
         if not os.path.isfile(path):
-            print(f"FAIL: {name} отсутствует")
+            print(f"FAIL: {name} отсутствует в результатах")
             failures += 1
             continue
-        got_size = os.path.getsize(path)
-        got_sha = sha256(path)
+        got_size, got_sha = os.path.getsize(path), sha256(path)
         if got_sha != want_sha:
             print(f"FAIL: {name}: sha256 {got_sha[:16]}… != {want_sha[:16]}…")
             failures += 1
@@ -77,21 +118,13 @@ def main():
         else:
             print(f"OK:   {name}: {got_sha[:16]}… ({got_size} байт)")
 
-    # манифест не должен потерять файлы: сверяем состав каталога
-    have = {f for f in os.listdir(res_dir)
-            if os.path.isfile(os.path.join(res_dir, f)) and f != "MANIFEST.md"}
-    extra = have - set(ref)
-    if extra:
-        # Прочие файлы (factorial.json, version_diff*.json) создаются другими
-        # скриптами и в этот манифест не входят — это не расхождение.
-        print(f"примечание: вне манифеста лежат {sorted(extra)}")
-
     if failures:
-        print(f"\nИТОГ: {failures} расхождений с эталоном — воспроизводимость НЕ подтверждена")
-        sys.exit(1)
+        print(f"\nИТОГ: {failures} проблем — воспроизводимость НЕ подтверждена")
+        return 1
 
-    print(f"\nИТОГ: все {len(ref)} файлов побайтово совпали с эталоном из Git")
+    print(f"\nИТОГ: все {len(EXPECTED)} файла побайтово совпали с эталоном из Git")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
