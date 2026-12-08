@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
-"""Модель v3.1 — исправления DEF-MODEL-17…20 (новая версия, числа не переносятся).
+"""Модель v3.1.1 — v3.1 + исправления DEF-MODEL-24…29.
+
+DEF-MODEL-24 (денежная размерность). Параметр `point_value_cents` — это
+размер контракта в унциях на 1.00 лот: pv = L_oz. Тогда
+    PnL_cents = Δprice / point * lots * pv,
+и 1.00 лота при Δprice = 1.00 USD/oz даёт 100 * L_oz центов. Значение 1.0
+означает 1 лот = 1 oz — самый благоприятный для счёта вариант; у брокера
+обычно 100 oz. Обе крайности вынесены в сценарии.
+
+DEF-MODEL-25/29 (доливка через гэп). Если открытие бара уже за уровнем
+доливки, исполнение идёт по open, а не по level.
+
 
 Что изменено относительно v3:
 
@@ -46,7 +57,7 @@ from collections import Counter
 CONFIG = dict(
     px0=2400.0,
     point=0.01,
-    point_value_cents=1.0,
+    point_value_cents=1.0,   # = размер контракта в oz на 1.00 лот (DEF-MODEL-24)
     sigma_day=0.012,
     bars_per_day=96,
     half_spread_pts=15,
@@ -185,14 +196,26 @@ def simulate(path, cfg=CONFIG, *, trail=120, step=150, mult=1.30, maxpos=8,
         while pos and len(pos) < maxpos:
             side, last_entry, last_lot = pos[-1][0], pos[-1][1], pos[-1][2]
             level = last_entry + side * step * pt
-            hit = a_hi >= level if side > 0 else b_lo <= level
-            if not hit:
-                break
+            # DEF-MODEL-25/29: открытие уже за уровнем -> исполнение по open
+            if side > 0:
+                if a_o >= level:
+                    fill = a_o
+                elif a_hi >= level:
+                    fill = level
+                else:
+                    break
+            else:
+                if b_o <= level:
+                    fill = b_o
+                elif b_lo <= level:
+                    fill = level
+                else:
+                    break
             if cfg["reject_prob"] > 0.0 and noise.random() < cfg["reject_prob"]:
                 rejected += 1
                 break
-            pos.append([side, level, round(last_lot * mult, 2),
-                        level - side * initial_sl * pt if initial_sl else 0.0,
+            pos.append([side, fill, round(last_lot * mult, 2),
+                        fill - side * initial_sl * pt if initial_sl else 0.0,
                         bar])
         max_pos = max(max_pos, len(pos))
 
@@ -344,8 +367,14 @@ SCENARIOS = [
     ("SL 150 + издержки/гэпы", dict(initial_sl=150), dict(STRESS)),
     ("v1.10 + издержки/гэпы", {}, dict(STRESS)),
     ("SL 150 + жёсткий гэп", dict(initial_sl=150), dict(HARD_GAP)),
-    ("SL 150, пункт = 0.5 цента", dict(initial_sl=150), dict(point_value_cents=0.5)),
-    ("SL 150, пункт = 2 цента", dict(initial_sl=150), dict(point_value_cents=2.0)),
+    ("SL 150, контракт 0.5 oz/лот", dict(initial_sl=150),
+     dict(point_value_cents=0.5)),
+    ("SL 150, контракт 2 oz/лот", dict(initial_sl=150),
+     dict(point_value_cents=2.0)),
+    ("SL 150, контракт 10 oz/лот", dict(initial_sl=150),
+     dict(point_value_cents=10.0)),
+    ("SL 150, контракт 100 oz/лот", dict(initial_sl=150),
+     dict(point_value_cents=100.0)),
 ]
 
 
@@ -390,6 +419,23 @@ def summarise(recs, n):
     )
 
 
+def dimension_table():
+    """DEF-MODEL-24: сколько движения цены съедает 40 % счёта.
+
+    PnL_центов = Δprice / point * lots * L_oz  (point = 0.01)
+    порог: PnL = 0.40 * 1000 = 400 центов
+    => Δprice = 400 * point / (lots * L_oz)
+    """
+    rows = []
+    for lots in (0.10, 1.00, 2.42):
+        for l_oz in (0.5, 1.0, 2.0, 10.0, 100.0):
+            d_px = 0.40 * CONFIG["bal0"] * CONFIG["point"] / (lots * l_oz)
+            rows.append(dict(lots=lots, lot_oz=l_oz, d_price_usd=round(d_px, 6),
+                             d_pct_of_2400=round(d_px / CONFIG["px0"] * 100, 6),
+                             notional_usd=round(lots * l_oz * CONFIG["px0"], 2)))
+    return rows
+
+
 def loss_bound():
     lots, l = [], 0.10
     for _ in range(8):
@@ -424,7 +470,8 @@ def row_of(scen, pol, ib, seed, r):
             round(r["dist_to_target"], 2), round(r["dist_to_dd"], 2)]
 
 
-def write_all(rows, mirror_rows, summary, paired, sens, lots, total, lb):
+def write_all(rows, mirror_rows, summary, paired, sens, lots, total, lb,
+              dim):
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results_v31")
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "paths.csv.gz"), "wb") as fh:
@@ -444,7 +491,8 @@ def write_all(rows, mirror_rows, summary, paired, sens, lots, total, lb):
     with open(os.path.join(out, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(dict(config=CONFIG, sigma_bar=SIGMA_BAR, scenarios=summary,
                        paired_vs_base=paired, policy_sensitivity=sens,
-                       lot_ladder=lots, lot_total=total, loss_bound=lb),
+                       lot_ladder=lots, lot_total=total, loss_bound=lb,
+                       dimensions=dim),
                   f, ensure_ascii=False, indent=1)
     with open(os.path.join(out, "loss_bound.csv"), "w", encoding="utf-8") as f:
         f.write("sl_pts,slip_pts,commission_per_lot,loss_cents,loss_pct_of_1000\n")
@@ -569,7 +617,14 @@ def main():
     print(f"  путей 1000, расхождений {bad}")
 
     lots, total, lb = loss_bound()
-    out = write_all(rows, mirror_rows, summary, paired, sens, lots, total, lb)
+    dim = dimension_table()
+    print("\n=== DEF-MODEL-24: движение цены, съедающее 40 % (400 центов) ===")
+    for r in dim:
+        if r["lots"] in (0.10, 2.42):
+            print(f"  лоты {r['lots']:4.2f} × {r['lot_oz']:5.1f} oz = "
+                  f"{r['notional_usd']:9.0f} USD ноционала: "
+                  f"{r['d_price_usd']:8.4f} USD/oz = {r['d_pct_of_2400']:7.4f} %")
+    out = write_all(rows, mirror_rows, summary, paired, sens, lots, total, lb, dim)
     print(f"\nАртефакты: {out}/  строк: {len(rows)}")
 
 

@@ -30,6 +30,32 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.join(HERE, "results_v31")
 N_EXPECTED = 3000
 BASE_KEY = ("v1.10 как есть", "prev", "True")
+
+# DEF-MODEL-26/28: полный ожидаемый набор ячеек задан явно, а не выводится
+# из summary.json (иначе пропавшая ячейка не вызовет ошибку).
+MAIN_SCENARIOS = (
+    "v1.10 как есть",
+    "+ SL 150 на каждой ноге",
+    "+ SL 300 на каждой ноге",
+    "доли равного размера (mult 1.0)",
+    "без пирамидинга (maxpos 1)",
+    "без пирамидинга + SL 150",
+    "трейлинг/шаг 300",
+    "трейлинг/шаг 300 + SL 150",
+    "SL 150 + издержки/гэпы",
+    "v1.10 + издержки/гэпы",
+    "SL 150 + жёсткий гэп",
+    "SL 150, контракт 0.5 oz/лот",
+    "SL 150, контракт 2 oz/лот",
+    "SL 150, контракт 10 oz/лот",
+    "SL 150, контракт 100 oz/лот",
+)
+SENS_SCENARIOS = ("v1.10 как есть", "+ SL 150 на каждой ноге")
+EXPECTED_CELLS = (
+    {(n, "prev", "True") for n in MAIN_SCENARIOS}
+    | {(n, p, "True") for n in SENS_SCENARIOS for p in ("adv_first", "fav_first")}
+    | {(n, "prev", "False") for n in SENS_SCENARIOS}
+)
 TOL = 1e-9
 
 failures: list[str] = []
@@ -79,6 +105,10 @@ def wilson(k, n, z=1.96):
 
 def verify_cells(cells):
     ok = True
+    got, want = set(cells), set(EXPECTED_CELLS)
+    ok &= check(got == want,
+                f"набор ячеек: лишние {sorted(got - want)}, "
+                f"отсутствуют {sorted(want - got)}")
     for key, rows in cells.items():
         n = len(rows)
         seeds = sorted(int(r["seed"]) for r in rows)
@@ -86,7 +116,8 @@ def verify_cells(cells):
         ok &= check(seeds == list(range(N_EXPECTED)), f"{key}: seed не 0..n-1")
         bad = {r["out"] for r in rows} - {"TARGET", "DRAWDOWN", "HORIZON", "AMBIG"}
         ok &= check(not bad, f"{key}: неизвестные исходы {bad}")
-    print(f"[2] ячейки: {len(cells)}, размер проверен: {'OK' if ok else 'ОШИБКИ'}")
+    print(f"[2] ячеек {len(cells)} из {len(EXPECTED_CELLS)} ожидаемых, "
+          f"размер и seed проверены: {'OK' if ok else 'ОШИБКИ'}")
     return ok
 
 
@@ -109,12 +140,26 @@ def verify_summary(cells, summary):
                         f"{name}: верхняя граница ДИ ({ci_field})")
             if not ok:
                 break
-    # все ячейки, не только prev: доли считаются заново
+    # DEF-MODEL-28: все ячейки, включая execution-policy и intrabar=False
     for key, rows in cells.items():
         n = len(rows)
         c = Counter(r["out"] for r in rows)
-        lo, hi = wilson(c["DRAWDOWN"], n)
-        ok &= check(0.0 <= lo <= hi <= 1.0, f"{key}: ДИ вне [0,1]")
+        for lab in ("TARGET", "DRAWDOWN", "HORIZON", "AMBIG"):
+            lo, hi = wilson(c[lab], n)
+            ok &= check(0.0 <= lo <= hi <= 1.0, f"{key}: ДИ {lab} вне [0,1]")
+        # сверка дополнительных ячеек с policy_sensitivity
+        if key in EXPECTED_CELLS and key[1:] != ("prev", "True"):
+            ref = summary["policy_sensitivity"][key[0]]
+            refkey = "intrabar=False" if key[2] == "False" else key[1]
+            v = ref[refkey]
+            for lab, ref_field in (("TARGET", "target_pct"),
+                                   ("DRAWDOWN", "drawdown_pct"),
+                                   ("HORIZON", "horizon_pct"),
+                                   ("AMBIG", "ambiguous_pct")):
+                pct = c[lab] / n * 100
+                maxdev = max(maxdev, abs(pct - v[ref_field]))
+                ok &= check(abs(pct - v[ref_field]) < 1e-9,
+                            f"{key}: {ref_field} расходится с policy_sensitivity")
     print(f"[3] summary: max|Δ| = {maxdev:.1e} п.п., обе границы ДИ: "
           f"{'OK' if ok else 'ОШИБКИ'}")
     return ok
@@ -162,12 +207,21 @@ def verify_paired(cells, summary):
     return ok
 
 
-def verify_mirror():
+def verify_mirror(n_pairs=1000):
     path = os.path.join(RES, "mirror.csv")
     rows = list(csv.DictReader(gzip.open(path, "rt", encoding="utf-8")))
+    ok = check(len(rows) == 2 * n_pairs,
+               f"mirror.csv: строк {len(rows)}, ожидалось {2 * n_pairs}")
     by_seed = defaultdict(dict)
+    dup = 0
     for r in rows:
-        by_seed[int(r["seed"])][r["arm"]] = r
+        arm = r["arm"]
+        if arm in by_seed[int(r["seed"])]:
+            dup += 1
+        by_seed[int(r["seed"])][arm] = r
+    ok &= check(dup == 0, f"mirror.csv: повторных записей {dup}")
+    ok &= check(sorted(by_seed) == list(range(n_pairs)),
+                "mirror.csv: seed не 0..999 без пропусков")
     bad = 0
     keys = ("out", "bars", "max_pos", "final_equity", "min_equity",
             "open_legs", "open_lots")
@@ -185,7 +239,7 @@ def verify_mirror():
                 if x != y:
                     bad += 1
                     break
-    ok = check(bad == 0, f"зеркальность: расхождений {bad} из {len(by_seed)}")
+    ok &= check(bad == 0, f"зеркальность: расхождений {bad} из {len(by_seed)}")
     print(f"[5] зеркальность по данным: путей {len(by_seed)}, "
           f"расхождений {bad}: {'OK' if ok else 'ОШИБКИ'}")
     return ok

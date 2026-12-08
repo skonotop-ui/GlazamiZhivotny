@@ -67,17 +67,58 @@
   },
   "+ SL 150 на каждой ноге": {
    "n": 3000,
-   "target": 9,
-   "target_pct": 0.3,
+   "target": 7,
+   "target_pct": 0.23333333333333336,
    "target_ci": [
-    0.15791144978060884,
-    0.5692107793009781
+    0.11307176584015298,
+    0.4808876493300746
    ],
-   "drawdown": 2984,
-   "drawdown_pct": 99.46666666666667,
+   "drawdown": 2988,
+   "drawdown_pct": 99.6,
    "drawdown_ci": [
-    99.1353626136761,
-    99.67144530855258
+    99.3020993416443,
+    99.77103420840709
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 5,
+   "ambiguous_pct": 0.16666666666666669,
+   "dd_median_bars": 210.0,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 173087.7,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "+ SL 300 на каждой ноге": {
+   "n": 3000,
+   "target": 6,
+   "target_pct": 0.2,
+   "target_ci": [
+    0.09169177531076662,
+    0.4356862329037811
+   ],
+   "drawdown": 2987,
+   "drawdown_pct": 99.56666666666666,
+   "drawdown_ci": [
+    99.25997167063181,
+    99.74658047246389
    ],
    "horizon": 0,
    "horizon_pct": 0.0,
@@ -87,7 +128,7 @@
    ],
    "ambiguous": 7,
    "ambiguous_pct": 0.23333333333333336,
-   "dd_median_bars": 204.0,
+   "dd_median_bars": 93,
    "censoring": {
     "n": 0,
     "with_open": 0,
@@ -99,48 +140,7 @@
    },
    "costs": {
     "commission": 0.0,
-    "spread": 169200.9,
-    "rejected": 0
-   },
-   "exec_diag": {
-    "max_legs_one_bar": 8
-   }
-  },
-  "+ SL 300 на каждой ноге": {
-   "n": 3000,
-   "target": 7,
-   "target_pct": 0.23333333333333336,
-   "target_ci": [
-    0.11307176584015298,
-    0.4808876493300746
-   ],
-   "drawdown": 2984,
-   "drawdown_pct": 99.46666666666667,
-   "drawdown_ci": [
-    99.1353626136761,
-    99.67144530855258
-   ],
-   "horizon": 0,
-   "horizon_pct": 0.0,
-   "horizon_ci": [
-    1.0842021724855044e-17,
-    0.12788956648046956
-   ],
-   "ambiguous": 9,
-   "ambiguous_pct": 0.3,
-   "dd_median_bars": 92.0,
-   "censoring": {
-    "n": 0,
-    "with_open": 0,
-    "with_open_pct": 0.0,
-    "equity_p10": NaN,
-    "equity_p50": NaN,
-    "equity_p90": NaN,
-    "in_profit_pct": 0.0
-   },
-   "costs": {
-    "commission": 0.0,
-    "spread": 81555.3,
+    "spread": 82359.9,
     "rejected": 0
    },
    "exec_diag": {
@@ -181,7 +181,7 @@
    },
    "costs": {
     "commission": 0.0,
-    "spread": 76365.0,
+    "spread": 76263.0,
     "rejected": 0
    },
    "exec_diag": {
@@ -333,7 +333,7 @@
    ],
    "ambiguous": 1,
    "ambiguous_pct": 0.03333333333333333,
-   "dd_median_bars": 277.0,
+   "dd_median_bars": 287.0,
    "censoring": {
     "n": 0,
     "with_open": 0,
@@ -345,7 +345,7 @@
    },
    "costs": {
     "commission": 0.0,
-    "spread": 220993.2,
+    "spread": 227955.9,
     "rejected": 0
    },
    "exec_diag": {
@@ -354,17 +354,17 @@
   },
   "SL 150 + издержки/гэпы": {
    "n": 3000,
-   "target": 12,
-   "target_pct": 0.4,
+   "target": 9,
+   "target_pct": 0.3,
    "target_ci": [
-    0.22896579159291378,
-    0.6979006583557121
+    0.15791144978060884,
+    0.5692107793009781
    ],
-   "drawdown": 2976,
-   "drawdown_pct": 99.2,
+   "drawdown": 2985,
+   "drawdown_pct": 99.5,
    "drawdown_ci": [
-    98.81234414029639,
-    99.46181252628683
+    99.17663193213107,
+    99.69675739705328
    ],
    "horizon": 0,
    "horizon_pct": 0.0,
@@ -372,9 +372,9 @@
     1.0842021724855044e-17,
     0.12788956648046956
    ],
-   "ambiguous": 12,
-   "ambiguous_pct": 0.4,
-   "dd_median_bars": 197.0,
+   "ambiguous": 6,
+   "ambiguous_pct": 0.2,
+   "dd_median_bars": 203,
    "censoring": {
     "n": 0,
     "with_open": 0,
@@ -385,9 +385,9 @@
     "in_profit_pct": 0.0
    },
    "costs": {
-    "commission": 10472.94,
-    "spread": 157094.1,
-    "rejected": 1185
+    "commission": 10705.42,
+    "spread": 160581.3,
+    "rejected": 1207
    },
    "exec_diag": {
     "max_legs_one_bar": 8
@@ -395,17 +395,17 @@
   },
   "v1.10 + издержки/гэпы": {
    "n": 3000,
-   "target": 7,
-   "target_pct": 0.23333333333333336,
+   "target": 6,
+   "target_pct": 0.2,
    "target_ci": [
-    0.11307176584015298,
-    0.4808876493300746
+    0.09169177531076662,
+    0.4356862329037811
    ],
-   "drawdown": 2978,
-   "drawdown_pct": 99.26666666666667,
+   "drawdown": 2980,
+   "drawdown_pct": 99.33333333333333,
    "drawdown_ci": [
-    98.89210269379534,
-    99.51521678669926
+    98.97246281208699,
+    99.56801948231893
    ],
    "horizon": 0,
    "horizon_pct": 0.0,
@@ -413,8 +413,8 @@
     1.0842021724855044e-17,
     0.12788956648046956
    ],
-   "ambiguous": 15,
-   "ambiguous_pct": 0.5,
+   "ambiguous": 14,
+   "ambiguous_pct": 0.46666666666666673,
    "dd_median_bars": 41.0,
    "censoring": {
     "n": 0,
@@ -426,9 +426,9 @@
     "in_profit_pct": 0.0
    },
    "costs": {
-    "commission": 1315.72,
-    "spread": 19735.8,
-    "rejected": 364
+    "commission": 1306.22,
+    "spread": 19593.3,
+    "rejected": 363
    },
    "exec_diag": {
     "max_legs_one_bar": 8
@@ -436,11 +436,52 @@
   },
   "SL 150 + жёсткий гэп": {
    "n": 3000,
-   "target": 9,
-   "target_pct": 0.3,
+   "target": 7,
+   "target_pct": 0.23333333333333336,
    "target_ci": [
-    0.15791144978060884,
-    0.5692107793009781
+    0.11307176584015298,
+    0.4808876493300746
+   ],
+   "drawdown": 2990,
+   "drawdown_pct": 99.66666666666667,
+   "drawdown_ci": [
+    99.38745776988131,
+    99.81883859408144
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 3,
+   "ambiguous_pct": 0.1,
+   "dd_median_bars": 180.0,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 9275.46,
+    "spread": 139131.9,
+    "rejected": 1050
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "SL 150, контракт 0.5 oz/лот": {
+   "n": 3000,
+   "target": 2,
+   "target_pct": 0.06666666666666667,
+   "target_ci": [
+    0.018283926037763888,
+    0.24276845435406508
    ],
    "drawdown": 2983,
    "drawdown_pct": 99.43333333333332,
@@ -448,75 +489,34 @@
     99.09432916690223,
     99.64589734837077
    ],
-   "horizon": 0,
-   "horizon_pct": 0.0,
+   "horizon": 15,
+   "horizon_pct": 0.5,
    "horizon_ci": [
-    1.0842021724855044e-17,
-    0.12788956648046956
+    0.3032426029467361,
+    0.8233680678689289
    ],
-   "ambiguous": 8,
-   "ambiguous_pct": 0.26666666666666666,
-   "dd_median_bars": 176,
+   "ambiguous": 0,
+   "ambiguous_pct": 0.0,
+   "dd_median_bars": 411,
    "censoring": {
-    "n": 0,
-    "with_open": 0,
-    "with_open_pct": 0.0,
-    "equity_p10": NaN,
-    "equity_p50": NaN,
-    "equity_p90": NaN,
-    "in_profit_pct": 0.0
-   },
-   "costs": {
-    "commission": 9136.24,
-    "spread": 137043.6,
-    "rejected": 1033
-   },
-   "exec_diag": {
-    "max_legs_one_bar": 8
-   }
-  },
-  "SL 150, пункт = 0.5 цента": {
-   "n": 3000,
-   "target": 4,
-   "target_pct": 0.13333333333333333,
-   "target_ci": [
-    0.051861726297971554,
-    0.34235346800521677
-   ],
-   "drawdown": 2981,
-   "drawdown_pct": 99.36666666666667,
-   "drawdown_ci": [
-    99.01289504783904,
-    99.5941686535226
-   ],
-   "horizon": 13,
-   "horizon_pct": 0.4333333333333333,
-   "horizon_ci": [
-    0.2534195275361228,
-    0.7400283293681827
-   ],
-   "ambiguous": 2,
-   "ambiguous_pct": 0.06666666666666667,
-   "dd_median_bars": 372,
-   "censoring": {
-    "n": 13,
-    "with_open": 1,
-    "with_open_pct": 7.6923076923076925,
-    "equity_p10": 843.2227177715536,
-    "equity_p50": 1077.3102857957215,
-    "equity_p90": 1498.176727462786,
-    "in_profit_pct": 53.84615384615385
+    "n": 15,
+    "with_open": 2,
+    "with_open_pct": 13.333333333333334,
+    "equity_p10": 734.6188832926127,
+    "equity_p50": 916.663481473877,
+    "equity_p90": 1638.9154122068874,
+    "in_profit_pct": 33.33333333333333
    },
    "costs": {
     "commission": 0.0,
-    "spread": 217425.0,
+    "spread": 231406.2,
     "rejected": 0
    },
    "exec_diag": {
     "max_legs_one_bar": 8
    }
   },
-  "SL 150, пункт = 2 цента": {
+  "SL 150, контракт 2 oz/лот": {
    "n": 3000,
    "target": 1,
    "target_pct": 0.03333333333333333,
@@ -524,11 +524,11 @@
     0.005884242821930162,
     0.1885867306142191
    ],
-   "drawdown": 2982,
-   "drawdown_pct": 99.4,
+   "drawdown": 2985,
+   "drawdown_pct": 99.5,
    "drawdown_ci": [
-    99.0535122523481,
-    99.62013285596922
+    99.17663193213107,
+    99.69675739705328
    ],
    "horizon": 0,
    "horizon_pct": 0.0,
@@ -536,9 +536,9 @@
     1.0842021724855044e-17,
     0.12788956648046956
    ],
-   "ambiguous": 17,
-   "ambiguous_pct": 0.5666666666666667,
-   "dd_median_bars": 113.0,
+   "ambiguous": 14,
+   "ambiguous_pct": 0.46666666666666673,
+   "dd_median_bars": 113,
    "censoring": {
     "n": 0,
     "with_open": 0,
@@ -550,42 +550,124 @@
    },
    "costs": {
     "commission": 0.0,
-    "spread": 139246.2,
+    "spread": 139734.0,
     "rejected": 0
    },
    "exec_diag": {
     "max_legs_one_bar": 7
    }
+  },
+  "SL 150, контракт 10 oz/лот": {
+   "n": 3000,
+   "target": 0,
+   "target_pct": 0.0,
+   "target_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "drawdown": 2993,
+   "drawdown_pct": 99.76666666666667,
+   "drawdown_ci": [
+    99.51911235066994,
+    99.88692823415984
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 7,
+   "ambiguous_pct": 0.23333333333333336,
+   "dd_median_bars": 32,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 10527.0,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 3
+   }
+  },
+  "SL 150, контракт 100 oz/лот": {
+   "n": 3000,
+   "target": 0,
+   "target_pct": 0.0,
+   "target_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "drawdown": 1989,
+   "drawdown_pct": 66.3,
+   "drawdown_ci": [
+    64.58862629355028,
+    67.9696817077771
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 1011,
+   "ambiguous_pct": 33.7,
+   "dd_median_bars": 31,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 0.0,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 0
+   }
   }
  },
  "paired_vs_base": {
   "+ SL 150 на каждой ноге": {
-   "target_diff_pp": 0.16666666666666669,
-   "target_ci": [
-    -0.03333333333333333,
-    0.4
-   ],
-   "target_p": 0.2265625,
-   "dd_diff_pp": 0.13333333333333333,
-   "dd_ci": [
-    -0.23333333333333336,
-    0.5
-   ],
-   "dd_p": 0.5966148958541453
-  },
-  "+ SL 300 на каждой ноге": {
    "target_diff_pp": 0.1,
    "target_ci": [
-    -0.03333333333333333,
+    -0.1,
+    0.33333333333333337
+   ],
+   "target_p": 0.548828125,
+   "dd_diff_pp": 0.26666666666666666,
+   "dd_ci": [
+    -0.06666666666666667,
+    0.6333333333333333
+   ],
+   "dd_p": 0.20048842206597328
+  },
+  "+ SL 300 на каждой ноге": {
+   "target_diff_pp": 0.06666666666666667,
+   "target_ci": [
+    -0.1,
     0.23333333333333336
    ],
-   "target_p": 0.375,
-   "dd_diff_pp": 0.13333333333333333,
+   "target_p": 0.6875,
+   "dd_diff_pp": 0.23333333333333336,
    "dd_ci": [
-    -0.16666666666666669,
-    0.46666666666666673
+    -0.06666666666666667,
+    0.5333333333333333
    ],
-   "dd_p": 0.5412561893463135
+   "dd_p": 0.21003961563110352
   },
   "доли равного размера (mult 1.0)": {
    "target_diff_pp": 0.03333333333333333,
@@ -658,74 +740,102 @@
    "dd_p": 0.03569813817739487
   },
   "SL 150 + издержки/гэпы": {
-   "target_diff_pp": 0.26666666666666666,
-   "target_ci": [
-    0.03333333333333333,
-    0.5333333333333333
-   ],
-   "target_p": 0.057373046875,
-   "dd_diff_pp": -0.13333333333333333,
-   "dd_ci": [
-    -0.5666666666666667,
-    0.3
-   ],
-   "dd_p": 0.6358280026288412
-  },
-  "v1.10 + издержки/гэпы": {
-   "target_diff_pp": 0.1,
-   "target_ci": [
-    0.0,
-    0.23333333333333336
-   ],
-   "target_p": 0.25,
-   "dd_diff_pp": -0.06666666666666667,
-   "dd_ci": [
-    -0.23333333333333336,
-    0.1
-   ],
-   "dd_p": 0.6875
-  },
-  "SL 150 + жёсткий гэп": {
    "target_diff_pp": 0.16666666666666669,
    "target_ci": [
-    -0.03333333333333333,
+    -0.06666666666666667,
     0.4
    ],
-   "target_p": 0.2265625,
-   "dd_diff_pp": 0.1,
+   "target_p": 0.266845703125,
+   "dd_diff_pp": 0.16666666666666669,
    "dd_ci": [
-    -0.3,
-    0.46666666666666673
+    -0.2,
+    0.5333333333333333
    ],
-   "dd_p": 0.7283324808813632
+   "dd_p": 0.48685024166479707
   },
-  "SL 150, пункт = 0.5 цента": {
-   "target_diff_pp": 0.0,
+  "v1.10 + издержки/гэпы": {
+   "target_diff_pp": 0.06666666666666667,
    "target_ci": [
-    -0.16666666666666669,
-    0.2
+    0.0,
+    0.16666666666666669
    ],
-   "target_p": 1.0,
-   "dd_diff_pp": 0.03333333333333333,
+   "target_p": 0.5,
+   "dd_diff_pp": 0.0,
    "dd_ci": [
-    -0.36666666666666664,
-    0.4333333333333333
+    -0.13333333333333333,
+    0.13333333333333333
    ],
    "dd_p": 1.0
   },
-  "SL 150, пункт = 2 цента": {
+  "SL 150 + жёсткий гэп": {
+   "target_diff_pp": 0.1,
+   "target_ci": [
+    -0.1,
+    0.3
+   ],
+   "target_p": 0.548828125,
+   "dd_diff_pp": 0.33333333333333337,
+   "dd_ci": [
+    0.0,
+    0.7000000000000001
+   ],
+   "dd_p": 0.09873714670538902
+  },
+  "SL 150, контракт 0.5 oz/лот": {
+   "target_diff_pp": -0.06666666666666667,
+   "target_ci": [
+    -0.23333333333333336,
+    0.1
+   ],
+   "target_p": 0.6875,
+   "dd_diff_pp": 0.1,
+   "dd_ci": [
+    -0.3,
+    0.5
+   ],
+   "dd_p": 0.7428293587290682
+  },
+  "SL 150, контракт 2 oz/лот": {
    "target_diff_pp": -0.1,
    "target_ci": [
     -0.23333333333333336,
     0.0
    ],
    "target_p": 0.25,
-   "dd_diff_pp": 0.06666666666666667,
+   "dd_diff_pp": 0.16666666666666669,
    "dd_ci": [
-    -0.3,
-    0.4333333333333333
+    -0.16666666666666669,
+    0.5333333333333333
    ],
-   "dd_p": 0.8641662404406816
+   "dd_p": 0.47312965989112854
+  },
+  "SL 150, контракт 10 oz/лот": {
+   "target_diff_pp": -0.13333333333333333,
+   "target_ci": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "target_p": 0.125,
+   "dd_diff_pp": 0.4333333333333333,
+   "dd_ci": [
+    0.1,
+    0.7666666666666666
+   ],
+   "dd_p": 0.0191572904586792
+  },
+  "SL 150, контракт 100 oz/лот": {
+   "target_diff_pp": -0.13333333333333333,
+   "target_ci": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "target_p": 0.125,
+   "dd_diff_pp": -33.03333333333333,
+   "dd_ci": [
+    -34.733333333333334,
+    -31.233333333333334
+   ],
+   "dd_p": 2.118158001734581e-272
   }
  },
  "policy_sensitivity": {
@@ -751,10 +861,10 @@
   },
   "+ SL 150 на каждой ноге": {
    "adv_first": {
-    "target_pct": 0.0,
+    "target_pct": 0.03333333333333333,
     "drawdown_pct": 99.76666666666667,
     "horizon_pct": 0.0,
-    "ambiguous_pct": 0.23333333333333336
+    "ambiguous_pct": 0.2
    },
    "fav_first": {
     "target_pct": 94.73333333333333,
@@ -763,9 +873,9 @@
     "ambiguous_pct": 0.0
    },
    "intrabar=False": {
-    "target_pct": 4.233333333333333,
-    "drawdown_pct": 95.39999999999999,
-    "horizon_pct": 0.36666666666666664,
+    "target_pct": 3.266666666666666,
+    "drawdown_pct": 96.23333333333333,
+    "horizon_pct": 0.5,
     "ambiguous_pct": 0.0
    }
   }
@@ -921,6 +1031,113 @@
    "commission_per_lot": 2.0,
    "loss_cents": 972.84,
    "loss_pct_of_1000": 97.28
+  }
+ ],
+ "dimensions": [
+  {
+   "lots": 0.1,
+   "lot_oz": 0.5,
+   "d_price_usd": 80.0,
+   "d_pct_of_2400": 3.333333,
+   "notional_usd": 120.0
+  },
+  {
+   "lots": 0.1,
+   "lot_oz": 1.0,
+   "d_price_usd": 40.0,
+   "d_pct_of_2400": 1.666667,
+   "notional_usd": 240.0
+  },
+  {
+   "lots": 0.1,
+   "lot_oz": 2.0,
+   "d_price_usd": 20.0,
+   "d_pct_of_2400": 0.833333,
+   "notional_usd": 480.0
+  },
+  {
+   "lots": 0.1,
+   "lot_oz": 10.0,
+   "d_price_usd": 4.0,
+   "d_pct_of_2400": 0.166667,
+   "notional_usd": 2400.0
+  },
+  {
+   "lots": 0.1,
+   "lot_oz": 100.0,
+   "d_price_usd": 0.4,
+   "d_pct_of_2400": 0.016667,
+   "notional_usd": 24000.0
+  },
+  {
+   "lots": 1.0,
+   "lot_oz": 0.5,
+   "d_price_usd": 8.0,
+   "d_pct_of_2400": 0.333333,
+   "notional_usd": 1200.0
+  },
+  {
+   "lots": 1.0,
+   "lot_oz": 1.0,
+   "d_price_usd": 4.0,
+   "d_pct_of_2400": 0.166667,
+   "notional_usd": 2400.0
+  },
+  {
+   "lots": 1.0,
+   "lot_oz": 2.0,
+   "d_price_usd": 2.0,
+   "d_pct_of_2400": 0.083333,
+   "notional_usd": 4800.0
+  },
+  {
+   "lots": 1.0,
+   "lot_oz": 10.0,
+   "d_price_usd": 0.4,
+   "d_pct_of_2400": 0.016667,
+   "notional_usd": 24000.0
+  },
+  {
+   "lots": 1.0,
+   "lot_oz": 100.0,
+   "d_price_usd": 0.04,
+   "d_pct_of_2400": 0.001667,
+   "notional_usd": 240000.0
+  },
+  {
+   "lots": 2.42,
+   "lot_oz": 0.5,
+   "d_price_usd": 3.305785,
+   "d_pct_of_2400": 0.137741,
+   "notional_usd": 2904.0
+  },
+  {
+   "lots": 2.42,
+   "lot_oz": 1.0,
+   "d_price_usd": 1.652893,
+   "d_pct_of_2400": 0.068871,
+   "notional_usd": 5808.0
+  },
+  {
+   "lots": 2.42,
+   "lot_oz": 2.0,
+   "d_price_usd": 0.826446,
+   "d_pct_of_2400": 0.034435,
+   "notional_usd": 11616.0
+  },
+  {
+   "lots": 2.42,
+   "lot_oz": 10.0,
+   "d_price_usd": 0.165289,
+   "d_pct_of_2400": 0.006887,
+   "notional_usd": 58080.0
+  },
+  {
+   "lots": 2.42,
+   "lot_oz": 100.0,
+   "d_price_usd": 0.016529,
+   "d_pct_of_2400": 0.000689,
+   "notional_usd": 580800.0
   }
  ]
 }
