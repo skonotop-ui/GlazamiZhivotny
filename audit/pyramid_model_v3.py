@@ -33,6 +33,7 @@
 
 from __future__ import annotations
 
+import csv
 import gzip
 import hashlib
 import io
@@ -456,9 +457,10 @@ def write_artifacts(rows, summary, paired, mirror, lots, total, lb, sens):
     with open(csv_path, "wb") as fh:
         gz = gzip.GzipFile(filename="paths.v3.csv", mode="wb", fileobj=fh, mtime=0)
         with io.TextIOWrapper(gz, encoding="utf-8", newline="") as f:
-            f.write(cols + "\n")
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(cols.split(","))
             for r in rows:
-                f.write(",".join(str(x) for x in r) + "\n")
+                w.writerow(r)          # кавычит поля с запятыми (имена сценариев)
     with open(os.path.join(out, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(dict(config=CONFIG, sigma_bar=SIGMA_BAR,
                        scenarios=summary, paired_vs_base=paired,
