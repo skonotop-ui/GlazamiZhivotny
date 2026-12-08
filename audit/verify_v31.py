@@ -223,8 +223,13 @@ def verify_mirror(n_pairs=1000):
     ok &= check(sorted(by_seed) == list(range(n_pairs)),
                 "mirror.csv: seed не 0..999 без пропусков")
     bad = 0
-    keys = ("out", "bars", "max_pos", "final_equity", "min_equity",
-            "open_legs", "open_lots")
+    with gzip.open(os.path.join(RES, "mirror.csv"), "rt",
+                   encoding="utf-8") as fh:
+        header = fh.readline()
+    keys = tuple(k.strip() for k in header.strip().split(",") if k.strip()
+                 not in ("seed", "arm"))
+    ok &= check(len(keys) == 16,
+                f"mirror.csv: полей {len(keys)}, ожидалось 16 (DEF-MODEL-31)")
     for seed, arms in by_seed.items():
         if set(arms) != {"buy", "sell_mirror"}:
             bad += 1

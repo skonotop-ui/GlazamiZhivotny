@@ -1,5 +1,15 @@
 #!/usr/bin/env python3
-"""Модель v3.1.1 — v3.1 + исправления DEF-MODEL-24…29.
+"""Модель v3.1.2 — v3.1.1 + исправления DEF-MODEL-30/31.
+
+DEF-MODEL-30 (хронология). Позиции, существующие на момент открытия бара
+(n_pre штук после обработки стопов), оцениваются по экстремумам этого бара.
+Доливки и вход, открытые ВНУТРИ бара, оцениваются по своей цене входа, то есть
+с нулевым PnL: бар не приписывает им ни прибыли, ни убытка, которые могли
+возникнуть до их появления. Полноценно они участвуют с следующего бара.
+
+DEF-MODEL-31 (зеркальный валидатор). mirror.csv содержит ВСЕ поля _rec,
+валидатор сверяет каждое поле, а не семь.
+
 
 DEF-MODEL-24 (денежная размерность). Параметр `point_value_cents` — это
 размер контракта в унциях на 1.00 лот: pv = L_oz. Тогда
@@ -146,6 +156,7 @@ def simulate(path, cfg=CONFIG, *, trail=120, step=150, mult=1.30, maxpos=8,
         b_c, a_c = c - s, c + s
 
         # --- уровни на момент открытия бара (до любых подтяжек)
+        n_pre = 0
         levels_at_open = [p[3] for p in pos]
 
         # --- трейлинг (порядок зависит от политики)
@@ -184,6 +195,9 @@ def simulate(path, cfg=CONFIG, *, trail=120, step=150, mult=1.30, maxpos=8,
                     closed_now += 1
             max_same_bar = max(max_same_bar, closed_now)
             pos = alive
+
+        # DEF-MODEL-30: столько позиций существовало до событий этого бара
+        n_pre = len(pos)
 
         # --- трейлинг для политик с отложенным обновлением
         if pos and prev_ext is not None:
@@ -244,10 +258,14 @@ def simulate(path, cfg=CONFIG, *, trail=120, step=150, mult=1.30, maxpos=8,
         # --- эквити: по Close и по неблагоприятному экстремуму
         eq = balance + sum(_pnl(sd, e, lot, b_c if sd > 0 else a_c, pt, pv)
                            for sd, e, lot, _, _ in pos)
-        eq_worst = balance + sum(_pnl(sd, e, lot, b_lo if sd > 0 else a_hi, pt, pv)
-                                 for sd, e, lot, _, _ in pos)
-        eq_best = balance + sum(_pnl(sd, e, lot, b_hi if sd > 0 else a_lo, pt, pv)
-                                for sd, e, lot, _, _ in pos)
+        # Позиции, открытые внутри этого бара (доливки, вход по Close), по
+        # экстремумам бара не оцениваются: экстремумы сформировались до них.
+        eq_worst = balance + sum(
+            _pnl(sd, e, lot, b_lo if sd > 0 else a_hi, pt, pv)
+            for i, (sd, e, lot, _, _) in enumerate(pos) if i < n_pre)
+        eq_best = balance + sum(
+            _pnl(sd, e, lot, b_hi if sd > 0 else a_lo, pt, pv)
+            for i, (sd, e, lot, _, _) in enumerate(pos) if i < n_pre)
         min_eq = min(min_eq, eq)
         min_eq_ib = min(min_eq_ib, eq_worst if ib else eq)
 
@@ -454,6 +472,12 @@ def loss_bound():
     return lots, total, rows
 
 
+# DEF-MODEL-31: все поля результата, а не подмножество
+MIRROR_FIELDS = ["out", "bars", "max_pos", "min_equity", "final_equity",
+                 "final_balance", "open_legs", "open_lots", "floating_open",
+                 "realized", "commission", "spread_paid", "rejected",
+                 "max_legs_one_bar", "dist_to_target", "dist_to_dd"]
+
 COLS = ["scenario", "policy", "intrabar", "seed", "out", "bars", "max_pos",
         "min_equity", "final_equity", "final_balance", "open_legs", "open_lots",
         "floating_open", "realized", "commission", "spread_paid", "rejected",
@@ -485,8 +509,7 @@ def write_all(rows, mirror_rows, summary, paired, sens, lots, total, lb,
                            mtime=0)
         with io.TextIOWrapper(gz, encoding="utf-8", newline="") as f:
             w = csv.writer(f, lineterminator="\n")
-            w.writerow(["seed", "arm", "out", "bars", "max_pos", "final_equity",
-                        "min_equity", "open_legs", "open_lots"])
+            w.writerow(["seed", "arm"] + MIRROR_FIELDS)
             w.writerows(mirror_rows)
     with open(os.path.join(out, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(dict(config=CONFIG, sigma_bar=SIGMA_BAR, scenarios=summary,
@@ -608,10 +631,7 @@ def main():
         b = run_one(mirror_path(p), dict(CONFIG), force_side=-1,
                     seed_for_noise=s, **BASE)
         for arm, r in (("buy", a), ("sell_mirror", b)):
-            mirror_rows.append([s, arm, r["out"], r["bars"], r["max_pos"],
-                                round(r["final_equity"], 6),
-                                round(r["min_equity"], 6), r["open_legs"],
-                                r["open_lots"]])
+            mirror_rows.append([s, arm] + [r[k] for k in MIRROR_FIELDS])
     bad = sum(1 for i in range(0, len(mirror_rows), 2)
               if mirror_rows[i][2:] != mirror_rows[i + 1][2:])
     print(f"  путей 1000, расхождений {bad}")
