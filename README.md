@@ -23,6 +23,8 @@
 | Stage 2 (MT5-портфель) | **BLOCKED** |
 | Калибровка `.set` | **BLOCKED** |
 | Торговые запуски | **NOT AUTHORIZED** |
+| Аудит модели `CentAccelerator_Pyramid` (v3.1.3) | **NOT INDEPENDENTLY VERIFIED** |
+| Денежная калибровка модели | **BLOCKED** (нужна спецификация контракта брокера) |
 | Компиляция в MetaEditor | **NOT VERIFIED** (в репозитории нет компилятора) |
 
 Вся документация и порядок чтения: [docs/README.md](docs/README.md).
@@ -128,7 +130,18 @@ docs/
   GET_REPORT.md                как получить Stage1_Report.txt
   Stage1_Report_TEMPLATE.txt   шаблон отчёта для вставки
   DEFECTS_CentAccelerator_Pyramid.md  реестр дефектов MT4-пирамиды
-.github/workflows/tests.yml    CI: тесты валидатора
+audit/                         исследовательский трек (не торговый код)
+  pyramid_model_v31.py         модель v3.1.3 — 23 ячейки
+  verify_v31.py                независимый fail-closed валидатор
+  compare_versions.py          парное сравнение версий модели
+  factorial_v31.py             факторный эксперимент 2×2
+  results_v31/                 артефакты v3.1.3: 69 000 путей, сводки, зеркало
+  V313_SUMMARY.md              сводка для проверки в одну страницу
+  REPRO.md                     порядок воспроизведения
+  make_bundle.sh               сборка пакета v313_bundle.zip
+  archive/                     SUPERSEDED: модели v1–v3 и их результаты
+AUDIT_CentAccelerator_Pyramid_v110.md   полный отчёт аудита модели
+.github/workflows/tests.yml    CI: тесты валидатора + воспроизведение модели
 ```
 
 ## Проверка валидатора (тесты и CI)
@@ -147,6 +160,26 @@ python3 -m unittest discover -s tests -v
 Тесты синтетические: реальный отчёт брокера не нужен, серверные параметры
 не выдумываются — проверяется только логика fail-closed. CI-workflow
 `.github/workflows/tests.yml` прогоняет их на каждый push и pull request.
+
+
+## Аудит модели (отдельный трек, не торговый код)
+
+Помимо портфеля в репозитории ведётся аудит модели `CentAccelerator_Pyramid`:
+проверка того, что модель риска вообще соответствует советнику. Это
+исследование, а не бэктест: пути синтетические, дрейфа нет, денежная
+калибровка не подтверждена.
+
+| Документ | Что внутри |
+|---|---|
+| [AUDIT_CentAccelerator_Pyramid_v110.md](AUDIT_CentAccelerator_Pyramid_v110.md) | полный отчёт: дефекты P-01…P-19, версии модели v3 → v3.1.3, все проверки |
+| [audit/V313_SUMMARY.md](audit/V313_SUMMARY.md) | сводка актуальной версии в одну страницу |
+| [audit/REPRO.md](audit/REPRO.md) | порядок воспроизведения (4 команды, без зависимостей) |
+| [audit/archive/README.md](audit/archive/README.md) | что заменено и почему |
+
+Статусы трека на текущий момент: v3.1.3 — `NOT INDEPENDENTLY VERIFIED`,
+денежная калибровка — `BLOCKED`, EA — `FAIL / NOT TRADEABLE`,
+торговля — `NOT AUTHORIZED`. Ни одна цифра из `audit/` не является
+торговой рекомендацией.
 
 ## MT5 (Stage 2, RoboForex ProCent) — статус: BLOCKED до Stage 1
 
