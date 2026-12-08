@@ -138,11 +138,11 @@ docs/
 python3 -m unittest discover -s tests -v
 ```
 
-14 тестов: полный валидный отчёт → PASS; нулевой убыток, нулевая маржа,
-превышение лимита риска, MONEY Stop Out, `Missing fields > 0`,
-`Collected fields = 0`, отсутствующий Broker, отсутствующий `END OF REPORT`,
-пропущенный символ, недопустимый Trade Mode → BLOCKED; `--risk nan` и
-`--sl-points 0` → ошибка аргументов.
+15 тестов: полный валидный отчёт → PASS; пустой файл, шаблон с заглушками,
+нулевой убыток, нулевая маржа, превышение лимита риска, MONEY Stop Out,
+`Missing fields > 0`, `Collected fields = 0`, отсутствующий Broker,
+отсутствующий `END OF REPORT`, пропущенный символ, недопустимый Trade Mode
+→ BLOCKED; `--risk nan` и `--sl-points 0` → ошибка аргументов.
 
 Тесты синтетические: реальный отчёт брокера не нужен, серверные параметры
 не выдумываются — проверяется только логика fail-closed. CI-workflow

@@ -5,9 +5,10 @@
 серверные параметры не выдумываются — проверяется только логика валидатора
 (fail-closed: неизвестные/недостоверные данные не должны давать PASS).
 
-Состав (14 тестов):
+Состав (15 тестов):
   * 1 позитивный  — полный валидный отчёт -> exit 0, "Stage 1: PASS";
-  * 11 негативных — нарушение данных -> exit 2, ожидаемая причина BLOCKED;
+  * 12 негативных — нарушение данных -> exit 2, ожидаемая причина BLOCKED
+    (включая настоящий пустой файл и шаблон с заглушками NOT COLLECTED);
   * 2 на CLI      — некорректные аргументы -> exit 1.
 
 Каждый негативный тест проверяет не только код выхода, но и конкретную
@@ -95,13 +96,8 @@ def build_report(
 
 
 class ValidatorTest(unittest.TestCase):
-    def run_validator(self, report: str | None = None, *args: str) -> subprocess.CompletedProcess:
-        """Запускает валидатор; временный файл всегда удаляется."""
-        if report is None:
-            return subprocess.run(
-                [sys.executable, str(VALIDATOR), str(TEMPLATE), *args],
-                capture_output=True, text=True,
-            )
+    def run_validator(self, report: str, *args: str) -> subprocess.CompletedProcess:
+        """Запускает валидатор на переданном содержимом; temp-каталог удаляется."""
         with tempfile.TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "report.txt"
             path.write_text(report, encoding="utf-8")
@@ -109,6 +105,13 @@ class ValidatorTest(unittest.TestCase):
                 [sys.executable, str(VALIDATOR), str(path), *args],
                 capture_output=True, text=True,
             )
+
+    def run_validator_on_file(self, path: Path, *args: str) -> subprocess.CompletedProcess:
+        """Запускает валидатор на существующем файле (например, на шаблоне)."""
+        return subprocess.run(
+            [sys.executable, str(VALIDATOR), str(path), *args],
+            capture_output=True, text=True,
+        )
 
     def assert_blocked(self, result: subprocess.CompletedProcess, reason: str) -> None:
         """exit 2 + ожидаемая причина BLOCKED + отсутствие ложного PASS."""
@@ -181,9 +184,16 @@ class ValidatorTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("--sl-points", result.stderr)
 
-    # --- пустой шаблон --------------------------------------------------
-    def test_empty_template_is_blocked(self):
-        self.assert_blocked(self.run_validator(None), "BLOCKED")
+    # --- пустой вход и шаблон с заглушками -------------------------------
+    def test_empty_file_is_blocked(self):
+        """Действительно пустой файл (0 байт) не может дать PASS."""
+        self.assert_blocked(self.run_validator(""),
+                            "Маркер END OF REPORT отсутствует")
+
+    def test_template_with_placeholders_is_blocked(self):
+        """Шаблон отчёта с NOT COLLECTED не является заполненным отчётом."""
+        self.assert_blocked(self.run_validator_on_file(TEMPLATE),
+                            "Счётчик Collected fields отсутствует")
 
 
 if __name__ == "__main__":
