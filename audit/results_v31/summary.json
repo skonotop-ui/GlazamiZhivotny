@@ -1,0 +1,926 @@
+{
+ "config": {
+  "px0": 2400.0,
+  "point": 0.01,
+  "point_value_cents": 1.0,
+  "sigma_day": 0.012,
+  "bars_per_day": 96,
+  "half_spread_pts": 15,
+  "commission_cents_lot": 0.0,
+  "slip_pts": 0.0,
+  "gap_prob": 0.0,
+  "gap_sigma_pts": 0.0,
+  "reject_prob": 0.0,
+  "policy": "prev",
+  "intrabar": true,
+  "bal0": 1000.0,
+  "lookback": 20,
+  "target_mult": 3.0,
+  "dd_frac": 0.4,
+  "n_paths": 3000,
+  "bars": 2000,
+  "boot_reps": 4000,
+  "boot_seed": 20261207
+ },
+ "sigma_bar": 2.9393876913398143,
+ "scenarios": {
+  "v1.10 как есть": {
+   "n": 3000,
+   "target": 4,
+   "target_pct": 0.13333333333333333,
+   "target_ci": [
+    0.051861726297971554,
+    0.34235346800521677
+   ],
+   "drawdown": 2980,
+   "drawdown_pct": 99.33333333333333,
+   "drawdown_ci": [
+    98.97246281208699,
+    99.56801948231893
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 16,
+   "ambiguous_pct": 0.5333333333333333,
+   "dd_median_bars": 40.0,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 18221.4,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "+ SL 150 на каждой ноге": {
+   "n": 3000,
+   "target": 9,
+   "target_pct": 0.3,
+   "target_ci": [
+    0.15791144978060884,
+    0.5692107793009781
+   ],
+   "drawdown": 2984,
+   "drawdown_pct": 99.46666666666667,
+   "drawdown_ci": [
+    99.1353626136761,
+    99.67144530855258
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 7,
+   "ambiguous_pct": 0.23333333333333336,
+   "dd_median_bars": 204.0,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 169200.9,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "+ SL 300 на каждой ноге": {
+   "n": 3000,
+   "target": 7,
+   "target_pct": 0.23333333333333336,
+   "target_ci": [
+    0.11307176584015298,
+    0.4808876493300746
+   ],
+   "drawdown": 2984,
+   "drawdown_pct": 99.46666666666667,
+   "drawdown_ci": [
+    99.1353626136761,
+    99.67144530855258
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 9,
+   "ambiguous_pct": 0.3,
+   "dd_median_bars": 92.0,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 81555.3,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "доли равного размера (mult 1.0)": {
+   "n": 3000,
+   "target": 5,
+   "target_pct": 0.16666666666666669,
+   "target_ci": [
+    0.07120934361692269,
+    0.3895872576419453
+   ],
+   "drawdown": 2988,
+   "drawdown_pct": 99.6,
+   "drawdown_ci": [
+    99.3020993416443,
+    99.77103420840709
+   ],
+   "horizon": 7,
+   "horizon_pct": 0.23333333333333336,
+   "horizon_ci": [
+    0.11307176584015298,
+    0.4808876493300746
+   ],
+   "ambiguous": 0,
+   "ambiguous_pct": 0.0,
+   "dd_median_bars": 67.0,
+   "censoring": {
+    "n": 7,
+    "with_open": 7,
+    "with_open_pct": 100.0,
+    "equity_p10": 905.9609921121455,
+    "equity_p50": 1002.2143843293316,
+    "equity_p90": 1449.8677925770926,
+    "in_profit_pct": 57.14285714285714
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 76365.0,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "без пирамидинга (maxpos 1)": {
+   "n": 3000,
+   "target": 0,
+   "target_pct": 0.0,
+   "target_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "drawdown": 2345,
+   "drawdown_pct": 78.16666666666666,
+   "drawdown_ci": [
+    76.65283840370464,
+    79.6084504738447
+   ],
+   "horizon": 655,
+   "horizon_pct": 21.833333333333332,
+   "horizon_ci": [
+    20.391549526155302,
+    23.347161596295365
+   ],
+   "ambiguous": 0,
+   "ambiguous_pct": 0.0,
+   "dd_median_bars": 702,
+   "censoring": {
+    "n": 655,
+    "with_open": 155,
+    "with_open_pct": 23.66412213740458,
+    "equity_p10": 823.6864742526495,
+    "equity_p50": 1093.446365337486,
+    "equity_p90": 1457.1164995926847,
+    "in_profit_pct": 65.95419847328245
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 506382.0,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 1
+   }
+  },
+  "без пирамидинга + SL 150": {
+   "n": 3000,
+   "target": 0,
+   "target_pct": 0.0,
+   "target_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "drawdown": 3000,
+   "drawdown_pct": 100.0,
+   "drawdown_ci": [
+    99.87211043351955,
+    100.0
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 0,
+   "ambiguous_pct": 0.0,
+   "dd_median_bars": 501.5,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 334887.0,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 1
+   }
+  },
+  "трейлинг/шаг 300": {
+   "n": 3000,
+   "target": 13,
+   "target_pct": 0.4333333333333333,
+   "target_ci": [
+    0.2534195275361228,
+    0.7400283293681827
+   ],
+   "drawdown": 2963,
+   "drawdown_pct": 98.76666666666667,
+   "drawdown_ci": [
+    98.3047058631786,
+    99.1038925129808
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 24,
+   "ambiguous_pct": 0.8,
+   "dd_median_bars": 54,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 27729.3,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 7
+   }
+  },
+  "трейлинг/шаг 300 + SL 150": {
+   "n": 3000,
+   "target": 7,
+   "target_pct": 0.23333333333333336,
+   "target_ci": [
+    0.11307176584015298,
+    0.4808876493300746
+   ],
+   "drawdown": 2992,
+   "drawdown_pct": 99.73333333333333,
+   "drawdown_ci": [
+    99.47464402564673,
+    99.86481515222737
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 1,
+   "ambiguous_pct": 0.03333333333333333,
+   "dd_median_bars": 277.0,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 220993.2,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "SL 150 + издержки/гэпы": {
+   "n": 3000,
+   "target": 12,
+   "target_pct": 0.4,
+   "target_ci": [
+    0.22896579159291378,
+    0.6979006583557121
+   ],
+   "drawdown": 2976,
+   "drawdown_pct": 99.2,
+   "drawdown_ci": [
+    98.81234414029639,
+    99.46181252628683
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 12,
+   "ambiguous_pct": 0.4,
+   "dd_median_bars": 197.0,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 10472.94,
+    "spread": 157094.1,
+    "rejected": 1185
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "v1.10 + издержки/гэпы": {
+   "n": 3000,
+   "target": 7,
+   "target_pct": 0.23333333333333336,
+   "target_ci": [
+    0.11307176584015298,
+    0.4808876493300746
+   ],
+   "drawdown": 2978,
+   "drawdown_pct": 99.26666666666667,
+   "drawdown_ci": [
+    98.89210269379534,
+    99.51521678669926
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 15,
+   "ambiguous_pct": 0.5,
+   "dd_median_bars": 41.0,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 1315.72,
+    "spread": 19735.8,
+    "rejected": 364
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "SL 150 + жёсткий гэп": {
+   "n": 3000,
+   "target": 9,
+   "target_pct": 0.3,
+   "target_ci": [
+    0.15791144978060884,
+    0.5692107793009781
+   ],
+   "drawdown": 2983,
+   "drawdown_pct": 99.43333333333332,
+   "drawdown_ci": [
+    99.09432916690223,
+    99.64589734837077
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 8,
+   "ambiguous_pct": 0.26666666666666666,
+   "dd_median_bars": 176,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 9136.24,
+    "spread": 137043.6,
+    "rejected": 1033
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "SL 150, пункт = 0.5 цента": {
+   "n": 3000,
+   "target": 4,
+   "target_pct": 0.13333333333333333,
+   "target_ci": [
+    0.051861726297971554,
+    0.34235346800521677
+   ],
+   "drawdown": 2981,
+   "drawdown_pct": 99.36666666666667,
+   "drawdown_ci": [
+    99.01289504783904,
+    99.5941686535226
+   ],
+   "horizon": 13,
+   "horizon_pct": 0.4333333333333333,
+   "horizon_ci": [
+    0.2534195275361228,
+    0.7400283293681827
+   ],
+   "ambiguous": 2,
+   "ambiguous_pct": 0.06666666666666667,
+   "dd_median_bars": 372,
+   "censoring": {
+    "n": 13,
+    "with_open": 1,
+    "with_open_pct": 7.6923076923076925,
+    "equity_p10": 843.2227177715536,
+    "equity_p50": 1077.3102857957215,
+    "equity_p90": 1498.176727462786,
+    "in_profit_pct": 53.84615384615385
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 217425.0,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 8
+   }
+  },
+  "SL 150, пункт = 2 цента": {
+   "n": 3000,
+   "target": 1,
+   "target_pct": 0.03333333333333333,
+   "target_ci": [
+    0.005884242821930162,
+    0.1885867306142191
+   ],
+   "drawdown": 2982,
+   "drawdown_pct": 99.4,
+   "drawdown_ci": [
+    99.0535122523481,
+    99.62013285596922
+   ],
+   "horizon": 0,
+   "horizon_pct": 0.0,
+   "horizon_ci": [
+    1.0842021724855044e-17,
+    0.12788956648046956
+   ],
+   "ambiguous": 17,
+   "ambiguous_pct": 0.5666666666666667,
+   "dd_median_bars": 113.0,
+   "censoring": {
+    "n": 0,
+    "with_open": 0,
+    "with_open_pct": 0.0,
+    "equity_p10": NaN,
+    "equity_p50": NaN,
+    "equity_p90": NaN,
+    "in_profit_pct": 0.0
+   },
+   "costs": {
+    "commission": 0.0,
+    "spread": 139246.2,
+    "rejected": 0
+   },
+   "exec_diag": {
+    "max_legs_one_bar": 7
+   }
+  }
+ },
+ "paired_vs_base": {
+  "+ SL 150 на каждой ноге": {
+   "target_diff_pp": 0.16666666666666669,
+   "target_ci": [
+    -0.03333333333333333,
+    0.4
+   ],
+   "target_p": 0.2265625,
+   "dd_diff_pp": 0.13333333333333333,
+   "dd_ci": [
+    -0.23333333333333336,
+    0.5
+   ],
+   "dd_p": 0.5966148958541453
+  },
+  "+ SL 300 на каждой ноге": {
+   "target_diff_pp": 0.1,
+   "target_ci": [
+    -0.03333333333333333,
+    0.23333333333333336
+   ],
+   "target_p": 0.375,
+   "dd_diff_pp": 0.13333333333333333,
+   "dd_ci": [
+    -0.16666666666666669,
+    0.46666666666666673
+   ],
+   "dd_p": 0.5412561893463135
+  },
+  "доли равного размера (mult 1.0)": {
+   "target_diff_pp": 0.03333333333333333,
+   "target_ci": [
+    -0.16666666666666669,
+    0.23333333333333336
+   ],
+   "target_p": 1.0,
+   "dd_diff_pp": 0.26666666666666666,
+   "dd_ci": [
+    -0.1,
+    0.6333333333333333
+   ],
+   "dd_p": 0.21532714972272515
+  },
+  "без пирамидинга (maxpos 1)": {
+   "target_diff_pp": -0.13333333333333333,
+   "target_ci": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "target_p": 0.125,
+   "dd_diff_pp": -21.166666666666668,
+   "dd_ci": [
+    -22.7,
+    -19.7
+   ],
+   "dd_p": 1.6917924388270533e-171
+  },
+  "без пирамидинга + SL 150": {
+   "target_diff_pp": -0.13333333333333333,
+   "target_ci": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "target_p": 0.125,
+   "dd_diff_pp": 0.6666666666666667,
+   "dd_ci": [
+    0.4,
+    0.9666666666666667
+   ],
+   "dd_p": 1.9073486328125e-06
+  },
+  "трейлинг/шаг 300": {
+   "target_diff_pp": 0.3,
+   "target_ci": [
+    0.03333333333333333,
+    0.5666666666666667
+   ],
+   "target_p": 0.049041748046875,
+   "dd_diff_pp": -0.5666666666666667,
+   "dd_ci": [
+    -1.0333333333333332,
+    -0.1
+   ],
+   "dd_p": 0.024092907698449295
+  },
+  "трейлинг/шаг 300 + SL 150": {
+   "target_diff_pp": 0.1,
+   "target_ci": [
+    -0.1,
+    0.33333333333333337
+   ],
+   "target_p": 0.548828125,
+   "dd_diff_pp": 0.4,
+   "dd_ci": [
+    0.06666666666666667,
+    0.7333333333333333
+   ],
+   "dd_p": 0.03569813817739487
+  },
+  "SL 150 + издержки/гэпы": {
+   "target_diff_pp": 0.26666666666666666,
+   "target_ci": [
+    0.03333333333333333,
+    0.5333333333333333
+   ],
+   "target_p": 0.057373046875,
+   "dd_diff_pp": -0.13333333333333333,
+   "dd_ci": [
+    -0.5666666666666667,
+    0.3
+   ],
+   "dd_p": 0.6358280026288412
+  },
+  "v1.10 + издержки/гэпы": {
+   "target_diff_pp": 0.1,
+   "target_ci": [
+    0.0,
+    0.23333333333333336
+   ],
+   "target_p": 0.25,
+   "dd_diff_pp": -0.06666666666666667,
+   "dd_ci": [
+    -0.23333333333333336,
+    0.1
+   ],
+   "dd_p": 0.6875
+  },
+  "SL 150 + жёсткий гэп": {
+   "target_diff_pp": 0.16666666666666669,
+   "target_ci": [
+    -0.03333333333333333,
+    0.4
+   ],
+   "target_p": 0.2265625,
+   "dd_diff_pp": 0.1,
+   "dd_ci": [
+    -0.3,
+    0.46666666666666673
+   ],
+   "dd_p": 0.7283324808813632
+  },
+  "SL 150, пункт = 0.5 цента": {
+   "target_diff_pp": 0.0,
+   "target_ci": [
+    -0.16666666666666669,
+    0.2
+   ],
+   "target_p": 1.0,
+   "dd_diff_pp": 0.03333333333333333,
+   "dd_ci": [
+    -0.36666666666666664,
+    0.4333333333333333
+   ],
+   "dd_p": 1.0
+  },
+  "SL 150, пункт = 2 цента": {
+   "target_diff_pp": -0.1,
+   "target_ci": [
+    -0.23333333333333336,
+    0.0
+   ],
+   "target_p": 0.25,
+   "dd_diff_pp": 0.06666666666666667,
+   "dd_ci": [
+    -0.3,
+    0.4333333333333333
+   ],
+   "dd_p": 0.8641662404406816
+  }
+ },
+ "policy_sensitivity": {
+  "v1.10 как есть": {
+   "adv_first": {
+    "target_pct": 0.0,
+    "drawdown_pct": 99.56666666666666,
+    "horizon_pct": 0.0,
+    "ambiguous_pct": 0.4333333333333333
+   },
+   "fav_first": {
+    "target_pct": 1.7666666666666668,
+    "drawdown_pct": 60.699999999999996,
+    "horizon_pct": 37.53333333333334,
+    "ambiguous_pct": 0.0
+   },
+   "intrabar=False": {
+    "target_pct": 4.233333333333333,
+    "drawdown_pct": 95.76666666666667,
+    "horizon_pct": 0.0,
+    "ambiguous_pct": 0.0
+   }
+  },
+  "+ SL 150 на каждой ноге": {
+   "adv_first": {
+    "target_pct": 0.0,
+    "drawdown_pct": 99.76666666666667,
+    "horizon_pct": 0.0,
+    "ambiguous_pct": 0.23333333333333336
+   },
+   "fav_first": {
+    "target_pct": 94.73333333333333,
+    "drawdown_pct": 0.0,
+    "horizon_pct": 5.266666666666667,
+    "ambiguous_pct": 0.0
+   },
+   "intrabar=False": {
+    "target_pct": 4.233333333333333,
+    "drawdown_pct": 95.39999999999999,
+    "horizon_pct": 0.36666666666666664,
+    "ambiguous_pct": 0.0
+   }
+  }
+ },
+ "lot_ladder": [
+  0.1,
+  0.13,
+  0.17,
+  0.22,
+  0.29,
+  0.38,
+  0.49,
+  0.64
+ ],
+ "lot_total": 2.42,
+ "loss_bound": [
+  {
+   "sl": 150,
+   "slip": 0,
+   "commission_per_lot": 0.0,
+   "loss_cents": 363.0,
+   "loss_pct_of_1000": 36.3
+  },
+  {
+   "sl": 150,
+   "slip": 0,
+   "commission_per_lot": 2.0,
+   "loss_cents": 367.84,
+   "loss_pct_of_1000": 36.78
+  },
+  {
+   "sl": 150,
+   "slip": 5,
+   "commission_per_lot": 0.0,
+   "loss_cents": 375.1,
+   "loss_pct_of_1000": 37.51
+  },
+  {
+   "sl": 150,
+   "slip": 5,
+   "commission_per_lot": 2.0,
+   "loss_cents": 379.94,
+   "loss_pct_of_1000": 37.99
+  },
+  {
+   "sl": 150,
+   "slip": 20,
+   "commission_per_lot": 0.0,
+   "loss_cents": 411.4,
+   "loss_pct_of_1000": 41.14
+  },
+  {
+   "sl": 150,
+   "slip": 20,
+   "commission_per_lot": 2.0,
+   "loss_cents": 416.24,
+   "loss_pct_of_1000": 41.62
+  },
+  {
+   "sl": 150,
+   "slip": 50,
+   "commission_per_lot": 0.0,
+   "loss_cents": 484.0,
+   "loss_pct_of_1000": 48.4
+  },
+  {
+   "sl": 150,
+   "slip": 50,
+   "commission_per_lot": 2.0,
+   "loss_cents": 488.84,
+   "loss_pct_of_1000": 48.88
+  },
+  {
+   "sl": 150,
+   "slip": 100,
+   "commission_per_lot": 0.0,
+   "loss_cents": 605.0,
+   "loss_pct_of_1000": 60.5
+  },
+  {
+   "sl": 150,
+   "slip": 100,
+   "commission_per_lot": 2.0,
+   "loss_cents": 609.84,
+   "loss_pct_of_1000": 60.98
+  },
+  {
+   "sl": 300,
+   "slip": 0,
+   "commission_per_lot": 0.0,
+   "loss_cents": 726.0,
+   "loss_pct_of_1000": 72.6
+  },
+  {
+   "sl": 300,
+   "slip": 0,
+   "commission_per_lot": 2.0,
+   "loss_cents": 730.84,
+   "loss_pct_of_1000": 73.08
+  },
+  {
+   "sl": 300,
+   "slip": 5,
+   "commission_per_lot": 0.0,
+   "loss_cents": 738.1,
+   "loss_pct_of_1000": 73.81
+  },
+  {
+   "sl": 300,
+   "slip": 5,
+   "commission_per_lot": 2.0,
+   "loss_cents": 742.94,
+   "loss_pct_of_1000": 74.29
+  },
+  {
+   "sl": 300,
+   "slip": 20,
+   "commission_per_lot": 0.0,
+   "loss_cents": 774.4,
+   "loss_pct_of_1000": 77.44
+  },
+  {
+   "sl": 300,
+   "slip": 20,
+   "commission_per_lot": 2.0,
+   "loss_cents": 779.24,
+   "loss_pct_of_1000": 77.92
+  },
+  {
+   "sl": 300,
+   "slip": 50,
+   "commission_per_lot": 0.0,
+   "loss_cents": 847.0,
+   "loss_pct_of_1000": 84.7
+  },
+  {
+   "sl": 300,
+   "slip": 50,
+   "commission_per_lot": 2.0,
+   "loss_cents": 851.84,
+   "loss_pct_of_1000": 85.18
+  },
+  {
+   "sl": 300,
+   "slip": 100,
+   "commission_per_lot": 0.0,
+   "loss_cents": 968.0,
+   "loss_pct_of_1000": 96.8
+  },
+  {
+   "sl": 300,
+   "slip": 100,
+   "commission_per_lot": 2.0,
+   "loss_cents": 972.84,
+   "loss_pct_of_1000": 97.28
+  }
+ ]
+}
