@@ -1,0 +1,178 @@
+{
+  "cells": {
+    "A_пирамида_без_SL": {
+      "ambig_pct": 1.77,
+      "dd_pct": 95.13,
+      "n": 3000,
+      "name": "A пирамида, без SL",
+      "peak_lots_max": 2.42,
+      "peak_lots_mean": 0.974,
+      "peak_lots_median": 0.91,
+      "target_pct": 3.1
+    },
+    "B_пирамида_SL150": {
+      "ambig_pct": 0.0,
+      "dd_pct": 95.93,
+      "n": 3000,
+      "name": "B пирамида, SL 150",
+      "peak_lots_max": 2.42,
+      "peak_lots_mean": 1.284,
+      "peak_lots_median": 1.29,
+      "target_pct": 3.6
+    },
+    "C_плоско_без_SL": {
+      "ambig_pct": 0.0,
+      "dd_pct": 93.4,
+      "n": 3000,
+      "name": "C плоско 0.91 ln, без SL",
+      "peak_lots_max": 0.91,
+      "peak_lots_mean": 0.91,
+      "peak_lots_median": 0.91,
+      "target_pct": 6.6
+    },
+    "D_плоско_SL150": {
+      "ambig_pct": 0.0,
+      "dd_pct": 99.83,
+      "n": 3000,
+      "name": "D плоско 0.91 ln, SL 150",
+      "peak_lots_max": 0.91,
+      "peak_lots_mean": 0.91,
+      "peak_lots_median": 0.91,
+      "target_pct": 0.17
+    }
+  },
+  "effects": [
+    {
+      "dd_ci_pp": [
+        -0.2,
+        1.8
+      ],
+      "dd_effect_pp": 0.8,
+      "discordant": [
+        108,
+        132
+      ],
+      "effect": "эффект начального SL при пирамиде (A→B)",
+      "mcnemar_p": 0.1374739237438147,
+      "target_effect_pp": 0.5
+    },
+    {
+      "dd_ci_pp": [
+        5.53,
+        7.33
+      ],
+      "dd_effect_pp": 6.43,
+      "discordant": [
+        3,
+        196
+      ],
+      "effect": "эффект начального SL при плоской позиции (C→D)",
+      "mcnemar_p": 3.2698211475995866e-54,
+      "target_effect_pp": -6.43
+    },
+    {
+      "dd_ci_pp": [
+        -2.77,
+        -0.67
+      ],
+      "dd_effect_pp": -1.73,
+      "discordant": [
+        165,
+        113
+      ],
+      "effect": "эффект пирамидинга без SL (A→C)",
+      "mcnemar_p": 0.0021655795594706304,
+      "target_effect_pp": 3.5
+    },
+    {
+      "dd_ci_pp": [
+        3.23,
+        4.63
+      ],
+      "dd_effect_pp": 3.9,
+      "discordant": [
+        0,
+        117
+      ],
+      "effect": "эффект пирамидинга с SL (B→D)",
+      "mcnemar_p": 1.2037062152420336e-35,
+      "target_effect_pp": -3.43
+    }
+  ],
+  "matched_lots": 0.91,
+  "seeds": 3000,
+  "size_sweep": [
+    {
+      "ambig_no_sl": 0.0,
+      "ambig_sl150": 0.0,
+      "dd_no_sl": 77.07,
+      "dd_sl150": 100.0,
+      "lot": 0.1,
+      "target_no_sl": 0.0,
+      "target_sl150": 0.0
+    },
+    {
+      "ambig_no_sl": 0.0,
+      "ambig_sl150": 0.0,
+      "dd_no_sl": 96.1,
+      "dd_sl150": 100.0,
+      "lot": 0.5,
+      "target_no_sl": 3.8,
+      "target_sl150": 0.0
+    },
+    {
+      "ambig_no_sl": 0.0,
+      "ambig_sl150": 0.0,
+      "dd_no_sl": 93.4,
+      "dd_sl150": 99.83,
+      "lot": 0.91,
+      "target_no_sl": 6.6,
+      "target_sl150": 0.17
+    },
+    {
+      "ambig_no_sl": 0.0,
+      "ambig_sl150": 0.0,
+      "dd_no_sl": 93.2,
+      "dd_sl150": 99.7,
+      "lot": 1.0,
+      "target_no_sl": 6.8,
+      "target_sl150": 0.3
+    },
+    {
+      "ambig_no_sl": 1.13,
+      "ambig_sl150": 0.0,
+      "dd_no_sl": 93.23,
+      "dd_sl150": 97.67,
+      "lot": 2.0,
+      "target_no_sl": 5.63,
+      "target_sl150": 2.33
+    },
+    {
+      "ambig_no_sl": 17.4,
+      "ambig_sl150": 1.43,
+      "dd_no_sl": 78.77,
+      "dd_sl150": 94.93,
+      "lot": 4.0,
+      "target_no_sl": 3.83,
+      "target_sl150": 3.63
+    },
+    {
+      "ambig_no_sl": 46.2,
+      "ambig_sl150": 7.5,
+      "dd_no_sl": 52.33,
+      "dd_sl150": 91.07,
+      "lot": 8.0,
+      "target_no_sl": 1.47,
+      "target_sl150": 1.43
+    },
+    {
+      "ambig_no_sl": 69.5,
+      "ambig_sl150": 13.97,
+      "dd_no_sl": 30.5,
+      "dd_sl150": 86.03,
+      "lot": 16.0,
+      "target_no_sl": 0.0,
+      "target_sl150": 0.0
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+name: Validator tests
+
+# Минимальные права: workflow только читает репозиторий и запускает тесты.
+permissions:
+  contents: read
+
+on:
+  # Осознанно на всех ветках: CI-доказательство нужно и для незамерженных
+  # веток (аудит видит фактический прогон, а не только заявление).
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Stage 1 validator (fail-closed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Compile tools
+        run: python -m py_compile tools/*.py
+
+      - name: Run validator tests
+        run: python -m unittest discover -s tests -v

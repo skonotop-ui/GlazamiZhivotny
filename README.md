@@ -12,6 +12,21 @@
 > тестера стратегий с учётом спреда и свопов. Торгуйте только на средства,
 > потеря которых не критична.
 
+## Текущий статус проекта
+
+> Источник истины по статусам — «Реестр проекта» в [docs/STAGE2.md](docs/STAGE2.md).
+> Таблица ниже — сокращённая выжимка; при расхождении верен STAGE2.md.
+
+| Контроль | Статус |
+|---|---|
+| Stage 1 (диагностика брокера) | **CONDITIONAL PASS** — фактический `Stage1_Report.txt` не получен |
+| Stage 2 (MT5-портфель) | **BLOCKED** |
+| Калибровка `.set` | **BLOCKED** |
+| Торговые запуски | **NOT AUTHORIZED** |
+| Компиляция в MetaEditor | **NOT VERIFIED** (в репозитории нет компилятора) |
+
+Вся документация и порядок чтения: [docs/README.md](docs/README.md).
+
 ## Состав пула
 
 | Счёт | Советник | Механика | Инструменты | Magic |
@@ -92,11 +107,46 @@ python3 tools/portfolio_planner.py --pool 8000 --accounts 4 --target 3.0 --survi
 ## Структура репозитория
 
 ```
-MQL4/Experts/    4 советника + PortfolioController
-MQL4/Presets/    .set пресеты под инструменты
-tools/           lot_calculator.py, portfolio_planner.py
-docs/            DEPLOYMENT.md, RISK.md
+MQL4/
+  Experts/   4 советника + PortfolioController (MT4, Account 1–4)
+  Presets/   9 .set пресетов под инструменты
+MQL5/
+  Experts/   MT5-портфель (Stage 2, BLOCKED)
+  Presets/   9 .set пресетов (отличаются от MT4: другие параметры)
+  Scripts/   Stage_1_Broker_Diagnostics.mq5 — сбор фактов, без сделок
+tools/
+  lot_calculator.py     лот и цель для счёта
+  portfolio_planner.py  деление пула на N счетов
+  validate_stage1.py    fail-closed валидатор Stage1_Report.txt
+tests/
+  test_validate_stage1.py  негативные/позитивные тесты валидатора
+docs/
+  README.md                    индекс документации
+  DEPLOYMENT.md                чек-лист установки MT4
+  RISK.md                      риски и протокол теста
+  STAGE2.md                    Stage 1 → Stage 2, реестр статусов
+  GET_REPORT.md                как получить Stage1_Report.txt
+  Stage1_Report_TEMPLATE.txt   шаблон отчёта для вставки
+  DEFECTS_CentAccelerator_Pyramid.md  реестр дефектов MT4-пирамиды
+.github/workflows/tests.yml    CI: тесты валидатора
 ```
+
+## Проверка валидатора (тесты и CI)
+
+```bash
+# локально
+python3 -m unittest discover -s tests -v
+```
+
+15 тестов: полный валидный отчёт → PASS; пустой файл, шаблон с заглушками,
+нулевой убыток, нулевая маржа, превышение лимита риска, MONEY Stop Out,
+`Missing fields > 0`, `Collected fields = 0`, отсутствующий Broker,
+отсутствующий `END OF REPORT`, пропущенный символ, недопустимый Trade Mode
+→ BLOCKED; `--risk nan` и `--sl-points 0` → ошибка аргументов.
+
+Тесты синтетические: реальный отчёт брокера не нужен, серверные параметры
+не выдумываются — проверяется только логика fail-closed. CI-workflow
+`.github/workflows/tests.yml` прогоняет их на каждый push и pull request.
 
 ## MT5 (Stage 2, RoboForex ProCent) — статус: BLOCKED до Stage 1
 
