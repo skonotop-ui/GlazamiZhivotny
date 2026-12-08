@@ -41,6 +41,8 @@
 | validate_stage1.py v1.24 | STATIC REVIEW — FAIL (DEF-22, DEF-23) |
 | validate_stage1.py v1.25 | FIXED (strict fail-closed) — PENDING RE-AUDIT |
 | Шаблоны и инструкции | NOT VERIFIED |
+| Автотесты валидатора (`tests/`) | 14/14 локально — NOT INDEPENDENTLY VERIFIED |
+| CI-прогон (`.github/workflows/tests.yml`) | NOT VERIFIED — первый запуск после push |
 | Реестр дефектов CentAccelerator_Pyramid.mq4 | STATIC REVIEW — NOT COMPILE VERIFIED |
 
 v1.20: диагностика только собирает факты (вердикт убран), добавлены

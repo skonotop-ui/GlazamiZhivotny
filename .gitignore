@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ОС и редакторы
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Артефакты MetaTrader (компиляция и рабочие файлы терминала)
+*.ex4
+*.ex5
+*.mq4.bak
+*.mq5.bak
+*.set.bak
+*.log
+MQL4/Files/
+MQL5/Files/
+
+# Сгенерированные планы пула
+plan*.csv
