@@ -2,13 +2,22 @@
 //|                                   Stage_1_Broker_Diagnostics.mq5 |
 //|                     RoboForex ProCent MT5 Environment & Spec Audit |
 //|                                                                  |
-//|  Stage 1, v1.24: ТОЛЬКО сбор фактов. Не совершает сделок, не     |
+//|  Stage 1, v1.25: ТОЛЬКО сбор фактов. Не совершает сделок, не     |
 //|  выносит PASS/FAIL. Проверку полноты и решение о Stage 1 делает |
 //|  независимый валидатор (tools/validate_stage1.py).               |
 //|                                                                  |
 //|  Отчёт: MQL5/Files/Stage1_Report.txt (UTF-8).                    |
 //|  Каждое неудачное чтение фиксируется как NOT COLLECTED с кодом   |
 //|  ошибки — отсутствие данных никогда не выглядит как успех.       |
+//|                                                                  |
+//|  Изменения v1.25 (DEF-22..DEF-26):                               |
+//|  - DEF-25: каждый обязательный параметр счёта учитывается в      |
+//|    счётчиках Collected/Missing через CountField();               |
+//|  - DEF-26: OrderCalcProfit проверяется на конечность и           |
+//|    отрицательный знак (BUY, SL ниже входа), OrderCalcMargin —    |
+//|    на конечность и > 0;                                          |
+//|  - symSpecsOk учитывает errStops==0 (Stops/Freeze) (P2);         |
+//|  - возраст котировки выводится как Tick Age (s) (P1).            |
 //|                                                                  |
 //|  Изменения v1.24 (DEF-18..DEF-21):                               |
 //|  - DEF-18: Terminal Build через GetTermLong/TerminalInfoInteger; |
@@ -24,7 +33,7 @@
 //|    для ВСЕХ свойств символа и ключевых параметров счёта.          |
 //+------------------------------------------------------------------+
 #property copyright "Portfolio Spec Stage 1"
-#property version   "1.24"
+#property version   "1.25"
 #property script_show_inputs
 
 input string InpSymbols = "EURUSD,GBPJPY,AUDCAD,AUDNZD,NZDCAD,EURCHF,USDCAD,XAUUSD"; // Инструменты портфеля через запятую
@@ -34,6 +43,13 @@ input int    InpTestSLPoints = 200; // Тестовый SL для проверк
 int g_writeErrors = 0;
 int g_collected   = 0;
 int g_missing     = 0;
+
+// DEF-25: единый учёт полноты по каждому обязательному полю
+void CountField(bool ok)
+{
+   if(ok) g_collected++;
+   else   g_missing++;
+}
 
 //+------------------------------------------------------------------+
 void OnStart()
@@ -49,7 +65,7 @@ void OnStart()
    }
 
    WriteLine(handle, "==================================================");
-   WriteLine(handle, "STAGE 1: ROBOFOREX PROCENT MT5 DIAGNOSTICS REPORT v1.24");
+   WriteLine(handle, "STAGE 1: ROBOFOREX PROCENT MT5 DIAGNOSTICS REPORT v1.25");
    WriteLine(handle, "Date: " + TimeToString(TimeCurrent(), TIME_DATE | TIME_MINUTES));
    WriteLine(handle, "Note: FACTS ONLY. No PASS/FAIL verdict in this report.");
    WriteLine(handle, "Validation is performed separately by validate_stage1.py.");
@@ -76,8 +92,7 @@ void OnStart()
    bool okBuild = GetTermLong(TERMINAL_BUILD, termBuild); // DEF-18
 
    bool curOk = okCur && (currency != "");
-   if(!curOk) { currency = "NOT COLLECTED"; g_missing++; }
-   else g_collected++;
+   if(!curOk) currency = "NOT COLLECTED";
 
    // DEF-21: при неизвестном режиме уровни не форматируются
    string soLevelStr = (okSoLevel && okSoMode) ? FormatLevelByMode(soLevel, soMode, currency) : "NOT COLLECTED";
@@ -100,6 +115,23 @@ void OnStart()
    WriteLine(handle, "EA Allowed: " + (okEaAllowed ? (eaAllowed ? "YES" : "NO") : "NOT COLLECTED"));
    WriteLine(handle, "Terminal Build: " + (okBuild ? IntegerToString(termBuild) : "NOT COLLECTED"));
    WriteLine(handle, "Values above are in account currency units (" + currency + ").");
+
+   // DEF-25: полнота по КАЖДОМУ обязательному параметру счёта
+   CountField(curOk);
+   CountField(okBroker && broker != "");
+   CountField(okServer && server != "");
+   CountField(okLogin);
+   CountField(okTradeMode);
+   CountField(okMarginMode);
+   CountField(okLeverage);
+   CountField(okBalance && MathIsValidNumber(balance));
+   CountField(okEquity && MathIsValidNumber(equity));
+   CountField(okSoMode);
+   CountField(okSoLevel && MathIsValidNumber(soLevel));
+   CountField(okMcLevel && MathIsValidNumber(mcLevel));
+   CountField(okTradeAllowed);
+   CountField(okEaAllowed);
+   CountField(okBuild);
    WriteLine(handle, "On ProCent accounts the displayed balance may be in cents;");
    WriteLine(handle, "the validator interprets units explicitly, this script does not assume.");
 
@@ -220,9 +252,15 @@ void OnStart()
       }
       double ask = tick.ask;
 
+      // P1: возраст котировки — информационно, расчёт не блокирует
+      long tickAge = (long)(TimeCurrent() - tick.time);
+      if(tickAge < 0) tickAge = 0;
+      WriteLine(handle, "Tick Age (s): " + IntegerToString(tickAge) + (tickAge > 300 ? " [STALE]" : ""));
+
       // DEF-21: единый строгий гейт (входные параметры + спецификации)
       bool inputsOk = (MathIsValidNumber(InpTestRisk) && InpTestRisk > 0 && InpTestSLPoints > 0);
       bool symSpecsOk = (errVol == 0 && errTick == 0 && errDigits == 0 && errPoint == 0 &&
+                         errStops == 0 &&
                          volMin > 0 && volStep > 0 && volMax >= volMin &&
                          point > 0 && tickSize > 0 && tickValue > 0 && contract > 0 &&
                          stopsLevel >= 0 && freezeLevel >= 0);
@@ -249,7 +287,8 @@ void OnStart()
       double marginRequired = 0.0;
       bool marginOk = OrderCalcMargin(ORDER_TYPE_BUY, sym, volMin, ask, marginRequired);
       int marginErr = GetLastError();
-      if(marginOk)
+      // DEF-26: результат OrderCalcMargin должен быть конечным и > 0
+      if(marginOk && MathIsValidNumber(marginRequired) && marginRequired > 0)
          WriteLine(handle, "Margin for MinLot (" + DoubleToString(volMin, 2) + "): " + DoubleToString(marginRequired, 4) + " " + currency);
       else
       {
@@ -262,7 +301,9 @@ void OnStart()
       ResetLastError();
       bool calcOk = OrderCalcProfit(ORDER_TYPE_BUY, sym, volMin, ask, slPrice, profitCheck);
       int calcErr = GetLastError();
-      if(calcOk)
+      // DEF-26: результат OrderCalcProfit должен быть конечным и < 0
+      // (BUY со SL ниже входа => отрицательный профит)
+      if(calcOk && MathIsValidNumber(profitCheck) && profitCheck < 0)
       {
          WriteLine(handle, "Loss on MinLot at " + IntegerToString(InpTestSLPoints) + " pts SL: " + DoubleToString(MathAbs(profitCheck), 4) + " " + currency + " (test limit: " + DoubleToString(InpTestRisk, 2) + " " + currency + ")");
          g_collected++;
@@ -287,7 +328,7 @@ void OnStart()
    FileFlush(handle); // DEF-10: сброс буфера перед закрытием
    FileClose(handle);
 
-   Print("Диагностика Stage 1 v1.24 завершена. Отчет: MQL5\\Files\\", filename,
+   Print("Диагностика Stage 1 v1.25 завершена. Отчет: MQL5\\Files\\", filename,
          " (ошибок записи: ", g_writeErrors, ")");
 }
 

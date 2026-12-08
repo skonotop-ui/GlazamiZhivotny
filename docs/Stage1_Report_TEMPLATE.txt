@@ -1,6 +1,6 @@
-STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат, v1.24)
+STAGE 1 — BROKER DIAGNOSTICS (шаблон для вставки в чат, v1.25)
 Заполните значениями из MQL5/Files/Stage1_Report.txt (скрипт
-Stage_1_Broker_Diagnostics.mq5 v1.24, запуск на десктопном MT5 / VPS).
+Stage_1_Broker_Diagnostics.mq5 v1.25, запуск на десктопном MT5 / VPS).
 Диагностика только собирает факты; решение выносит валидатор.
 Не оставляйте NOT COLLECTED — без фактических цифр аудит невозможен.
 
@@ -30,7 +30,7 @@ Contract Size: NOT COLLECTED
 Tick Size / Tick Value: NOT COLLECTED
 Stops Level / Freeze Level (pts): NOT COLLECTED
 Swaps (Long / Short): NOT COLLECTED
-Filling Modes Bitmask: NOT COLLECTED (1=FOK, 2=IOC, 4=RETURN, 0=default)
+Filling Modes Bitmask: NOT COLLECTED (1=FOK, 2=IOC, 4=BOC; RETURN не является битом SYMBOL_FILLING_MODE)
 Execution Mode: NOT COLLECTED (MARKET/INSTANT/REQUEST/EXCHANGE)
 Order Modes Bitmask: NOT COLLECTED
 Margin for MinLot: NOT COLLECTED (значение + валюта счёта)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Валидатор отчёта Stage 1 (Stage1_Report.txt), v1.24.
+Валидатор отчёта Stage 1 (Stage1_Report.txt), v1.25.
 
 Принцип: диагностика только собирает факты, валидатор проверяет их,
 решение о разблокировке Stage 2 принимается отдельно.
@@ -45,6 +45,11 @@ def parse_report(text: str) -> dict:
     m = re.search(r"File write errors:\s*(\d+)", text)
     d["integrity"]["write_errors"] = int(m.group(1)) if m else None
     d["integrity"]["completeness"] = "[3. DATA COMPLETENESS]" in text
+    # DEF-23: числовые счётчики полноты
+    m = re.search(r"Collected fields:\s*(\d+)", text)
+    d["integrity"]["collected"] = int(m.group(1)) if m else None
+    m = re.search(r"Missing fields:\s*(\d+)", text)
+    d["integrity"]["missing"] = int(m.group(1)) if m else None
 
     acc = section(text, "[1. ACCOUNT PARAMETERS]", "[2.")
     d["margin_mode"] = (m.group(1).upper() if (m := re.search(
@@ -61,6 +66,12 @@ def parse_report(text: str) -> dict:
         r"Currency:\s*(\S+)", acc)) else None)
     d["trade_mode"] = (m.group(1) if (m := re.search(
         r"Trade Mode:\s*(\S+)", acc)) else None)
+    # DEF-23: обязательные поля идентификации среды
+    d["acc_fields"] = {}
+    for label in ("Broker", "Server", "Account Login", "Trade Mode",
+                  "Terminal Build", "Balance", "Equity"):
+        m = re.search(rf"^{re.escape(label)}:\s*(.+?)\s*$", acc, re.M)
+        d["acc_fields"][label] = m.group(1) if m else None
 
     parts = re.split(r"---\s*(\S+)\s*---", text)
     for i in range(1, len(parts), 2):
@@ -111,7 +122,7 @@ def parse_report(text: str) -> dict:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Валидатор отчёта Stage 1 v1.24 (strict fail-closed)")
+    p = argparse.ArgumentParser(description="Валидатор отчёта Stage 1 v1.25 (strict fail-closed)")
     p.add_argument("report", help="Путь к Stage1_Report.txt")
     p.add_argument("--risk", type=float, default=5.0,
                    help="Лимит риска в единицах валюты счёта (по умолчанию 5)")
@@ -137,7 +148,7 @@ def main() -> int:
     problems: list[str] = []
     notes: list[str] = []
 
-    print("=== STAGE 1 VALIDATION v1.24 (strict fail-closed) ===")
+    print("=== STAGE 1 VALIDATION v1.25 (strict fail-closed) ===")
     print(f"Currency:    {d['currency'] or 'NOT COLLECTED'}")
     print(f"Trade Mode:  {d['trade_mode'] or 'NOT COLLECTED'}")
     print(f"Margin Mode: {d['margin_mode'] or 'NOT COLLECTED'}")
@@ -155,10 +166,30 @@ def main() -> int:
         problems.append(f"Ошибки записи в отчёт: {d['integrity']['write_errors']}")
     if not d["integrity"]["completeness"]:
         problems.append("Секция [3. DATA COMPLETENESS] отсутствует")
+    # DEF-23: числовые счётчики полноты, а не только маркеры
+    if d["integrity"]["collected"] is None:
+        problems.append("Счётчик Collected fields отсутствует (DEF-23)")
+    elif d["integrity"]["collected"] <= 0:
+        problems.append("Collected fields <= 0 (DEF-23)")
+    if d["integrity"]["missing"] is None:
+        problems.append("Счётчик Missing fields отсутствует (DEF-23)")
+    elif d["integrity"]["missing"] != 0:
+        problems.append(f"Missing fields = {d['integrity']['missing']} != 0 (DEF-23)")
+    # DEF-23: обязательные поля идентификации среды
+    for label, val in d["acc_fields"].items():
+        if not val or val.strip().upper().startswith("NOT COLLECTED"):
+            problems.append(f"Поле счёта {label} отсутствует или NOT COLLECTED (DEF-23)")
+    # P2: Trade Mode должен быть одним из известных значений
+    if d["trade_mode"] and d["trade_mode"].upper() not in ("DEMO", "REAL", "CONTEST"):
+        problems.append(f"Trade Mode '{d['trade_mode']}' недопустим (ожидается DEMO/REAL/CONTEST)")
 
     # Валюта (обязательно)
     if not d["currency"] or d["currency"] == "NOT":
         problems.append("Валюта счёта отсутствует (fail-closed)")
+
+    # DEF-22: Stop Out Level должен быть конечным числом
+    if d["stop_out"] is not None and not math.isfinite(d["stop_out"]):
+        problems.append("Stop Out Level не является конечным числом (DEF-22)")
 
     # 1. Margin Mode (обязательно)
     if d["margin_mode"] == "HEDGING":
@@ -242,7 +273,11 @@ def main() -> int:
             # VAL-09: сверка тестового SL с аргументом --sl-points
             if sl != args.sl_points:
                 problems.append(f"{sym}: тестовый SL {sl} п. != --sl-points {args.sl_points} (VAL-09)")
-            per_point = loss / sl if sl else 0
+            # DEF-22: денежный убыток обязан быть конечным и > 0
+            if not math.isfinite(loss) or loss <= 0:
+                problems.append(f"{sym}: убыток мин. лота не положителен/не конечен "
+                                f"({loss}) — расчёт OrderCalcProfit недостоверен (DEF-22)")
+            per_point = (loss / sl) if (sl and math.isfinite(loss) and loss > 0) else 0
             max_sl = args.risk / per_point if per_point > 0 else 0
             print(f"\n{sym}: убыток мин. лота {loss:.4f} {e.get('loss_cur', '?')} "
                   f"при SL {sl} п. ({per_point:.4f}/пункт)")
@@ -255,6 +290,9 @@ def main() -> int:
             problems.append(f"{sym}: валюта маржи {e.get('margin_cur')} != валюте счёта "
                             f"{d['currency']} (VAL-07)")
         if "margin_minlot" in e:
+            if not math.isfinite(e["margin_minlot"]) or e["margin_minlot"] <= 0:
+                problems.append(f"{sym}: маржа мин. лота не положительна/не конечна "
+                                f"({e['margin_minlot']}) (DEF-22)")
             print(f"  Маржа мин. лота: {e['margin_minlot']:.4f} {e.get('margin_cur', '?')}")
         if "vol_min" in e:
             print(f"  vol {e['vol_min']}/{e['vol_step']}/{e['vol_max']}, "

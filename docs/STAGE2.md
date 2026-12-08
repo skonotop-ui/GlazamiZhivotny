@@ -32,12 +32,14 @@
 | Stage_1_Broker_Diagnostics.mq5 v1.21 | STATIC REVIEW — FAIL (DEF-12 + остаточные) |
 | Stage_1_Broker_Diagnostics.mq5 v1.22 | STATIC REVIEW — FAIL (DEF-14, DEF-15) |
 | Stage_1_Broker_Diagnostics.mq5 v1.23 | STATIC REVIEW — FAIL (DEF-18 + остаточные) |
-| Stage_1_Broker_Diagnostics.mq5 v1.24 | FIXED — PENDING RE-AUDIT, NOT COMPILE VERIFIED |
+| Stage_1_Broker_Diagnostics.mq5 v1.24 | STATIC REVIEW — FAIL (DEF-22..DEF-26) |
+| Stage_1_Broker_Diagnostics.mq5 v1.25 | FIXED — PENDING RE-AUDIT, NOT COMPILE VERIFIED |
 | validate_stage1.py v1.20 | STATIC REVIEW — FAIL (VAL-01–VAL-06) |
 | validate_stage1.py v1.21 | STATIC REVIEW — FAIL (VAL-07–VAL-11) |
 | validate_stage1.py v1.22 | STATIC REVIEW — FAIL (DEF-13, DEF-16, DEF-17) |
 | validate_stage1.py v1.23 | STATIC REVIEW — FAIL (DEF-13 FIXED; остаточные DEF-16, DEF-17) |
-| validate_stage1.py v1.24 | FIXED (strict fail-closed) — PENDING RE-AUDIT |
+| validate_stage1.py v1.24 | STATIC REVIEW — FAIL (DEF-22, DEF-23) |
+| validate_stage1.py v1.25 | FIXED (strict fail-closed) — PENDING RE-AUDIT |
 | Шаблоны и инструкции | NOT VERIFIED |
 | Реестр дефектов CentAccelerator_Pyramid.mq4 | STATIC REVIEW — NOT COMPILE VERIFIED |
 
