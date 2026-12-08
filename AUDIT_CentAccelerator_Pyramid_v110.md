@@ -590,10 +590,10 @@ sd(d)/√n — медиана отношения **0.999**, диапазон 0.9
 | `MQL4/Experts/CentAccelerator_Pyramid.mq4` | `8750eb2fb75374ce156d1ad7197b0ac224d62fa6f1b36ed4ec97481ee87170fb` |
 | `docs/DEFECTS_CentAccelerator_Pyramid.md` | `d6661ede8a6a867942a1f837d9627cf57e2fc74d7f1c2a8ea4cadb6dd9c50947` |
 | `audit/pyramid_model_v2.py` (v2, устарела) | `fa93d091217a60d2aa77603a2b3aa120432eed4fa30f6dd35c00993b43e6674e` |
-| `audit/pyramid_model_v3.py` | `52433094c1984c61e65e…` (полный — в `results/MANIFEST.md`) |
-| `audit/verify_v3.py` | `a3b93c7abbe9583f6b96…` |
+| `audit/pyramid_model_v3.py` | `52433094c1984c61e65ef8d26825ec4ebdaa22df393d00f63c2eb748ffbe2572` |
+| `audit/verify_v3.py` | `a3b93c7abbe9583f6b961fe9aff2a1fef3db4b51a2213ec1291b0387cff12c6a` |
 | `audit/results/paths.csv.gz` | `6e84f8c934830ca1b00e0795a5ea30e4b5259b8a65f440cebb455192980001e6` |
-| `audit/results/stats_audit.json` | `72cb1dcf99f54de31d43…` |
+| `audit/results/stats_audit.json` | `72cb1dcf99f54de31d43afe91c6bd25be1e132aaec4f77615f8812a25ec6254e` |
 | `audit/results/summary.json` | `ac90fa88be2f1a2deedd378262349992e358ec4095aeaed7ecbfd11acb6a2ea9` |
 | `audit/results/loss_bound.csv` | `67a4dd662cc80009d0a7137a745b4c5dc940317f1f0d3808c1c5f6155eaee496` |
 | `audit/results/mirror.json` | `3d672713bb75d3a51ecbf0d9b2298e5d0938db1c199f3d78633edb144dc7aefe` |
