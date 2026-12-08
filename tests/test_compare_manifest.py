@@ -36,10 +36,12 @@ class ManifestComparisonTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def line(self, name):
-        path = os.path.join(self.res, name)
-        digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
-        return f"| `results_v31/{name}` | {os.path.getsize(path)} | `{digest}` |\n"
+    def line(self, name, path=None, extra="", size=None, digest=None):
+        full = os.path.join(self.res, name)
+        digest = digest or hashlib.sha256(open(full, "rb").read()).hexdigest()
+        size = os.path.getsize(full) if size is None else size
+        path = path or f"results_v31/{name}"
+        return f"| `{path}` | {size} | `{digest}` |{extra}\n"
 
     def write_ref(self, lines=None):
         body = "| файл | байт | sha256 |\n|---|---|---|\n"
@@ -86,6 +88,26 @@ class ManifestComparisonTest(unittest.TestCase):
         parts = body[0].split("|")
         parts[2] = " много "
         body[0] = "|".join(parts)
+        self.write_ref(body)
+        self.assertEqual(self.run_cmp(), 1)
+
+    def test_extra_column_rejected(self):
+        # лишняя колонка = испорченная строка; раньше условие было len < 5
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], extra=" лишнее |")
+        self.write_ref(body)
+        self.assertEqual(self.run_cmp(), 1)
+
+    def test_wrong_prefix_path_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path=f"results/{NAMES[0]}")
+        self.write_ref(body)
+        self.assertEqual(self.run_cmp(), 1)
+
+    def test_nested_path_rejected(self):
+        # basename совпадает, путь — нет: раньше это прошло бы
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path=f"results_v31/sub/{NAMES[0]}")
         self.write_ref(body)
         self.assertEqual(self.run_cmp(), 1)
 

@@ -50,11 +50,20 @@ def parse_manifest(path):
             if not line.startswith(PREFIX):
                 continue
             parts = [p.strip() for p in line.split("|")]
-            # ... | `results_v31/name` | size | `sha` |  -> 6 элементов с пустыми краями
-            if len(parts) < 5:
-                errors.append(f"строка {lineno}: неверное число колонок")
+            # | `results_v31/name` | size | `sha` |  -> ровно 5 элементов
+            # (пустая строка слева, три колонки, пустая справа). Ровно, а не
+            # «не меньше»: лишняя колонка означает испорченную строку.
+            if len(parts) != 5:
+                errors.append(
+                    f"строка {lineno}: колонок {len(parts)}, ожидалось 5")
                 continue
-            name = parts[1].strip("`").split("/")[-1]
+            path = parts[1].strip("`").strip()
+            if not path.startswith("results_v31/"):
+                errors.append(f"строка {lineno}: неверный путь {path!r}")
+                continue
+            # Берём путь целиком, без сведения к basename: иначе
+            # `results_v31/sub/paths.csv.gz` прошёл бы как `paths.csv.gz`.
+            name = path[len("results_v31/"):]
             try:
                 size = int(parts[2])
             except ValueError:
