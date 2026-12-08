@@ -132,7 +132,10 @@ def mirror_path(path, pivot=None):
 
 # ------------------------------------------------------------------ прогон
 def simulate(path, cfg=CONFIG, *, trail=120, step=150, mult=1.30, maxpos=8,
-             initial_sl=None, force_side=0, seed_for_noise=0) -> dict:
+             initial_sl=None, force_side=0, seed_for_noise=0,
+             lot0=0.10) -> dict:
+    # lot0 — размер первой ноги. Нужен для факторного эксперимента
+    # DEF-MODEL-33: сравнение при сопоставимом размере позиции.
     pt, pv = cfg["point"], cfg["point_value_cents"]
     s = cfg["half_spread_pts"] * pt            # половина спреда, цена
     comm, slip = cfg["commission_cents_lot"], cfg["slip_pts"] * pt
@@ -247,7 +250,7 @@ def simulate(path, cfg=CONFIG, *, trail=120, step=150, mult=1.30, maxpos=8,
                     rejected += 1
                 else:
                     entry = c + side * s             # BUY по Ask, SELL по Bid
-                    pos.append([side, entry, 0.10,
+                    pos.append([side, entry, lot0,
                                 entry - side * initial_sl * pt if initial_sl else 0.0,
                                 bar])
 
