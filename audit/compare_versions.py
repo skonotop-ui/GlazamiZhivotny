@@ -57,7 +57,10 @@ def boot_diff(a, b, reps, rnd):
 
 
 def main():
-    old_src = "/tmp/old_model_v311.py"
+    global OLD_COMMIT
+    if len(sys.argv) > 2:
+        OLD_COMMIT = sys.argv[2]
+    old_src = f"/tmp/old_model_{OLD_COMMIT}.py"
     with open(old_src, "w", encoding="utf-8") as fh:
         fh.write(subprocess.run(
             ["git", "-C", ROOT, "show",
@@ -126,9 +129,11 @@ def main():
         print(f"  цель: {rec['target_old_pct']} % → {rec['target_new_pct']} %, "
               f"AMBIG: {rec['ambig_old_pct']} % → {rec['ambig_new_pct']} %")
 
-    with open(os.path.join(RES, "version_diff.json"), "w", encoding="utf-8") as fh:
+    out_name = ("version_diff.json" if OLD_COMMIT == "b0c962c"
+                else f"version_diff_{OLD_COMMIT}.json")
+    with open(os.path.join(RES, out_name), "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=2, sort_keys=True)
-    print("\nзаписано audit/results_v31/version_diff.json")
+    print(f"\nзаписано audit/results_v31/{out_name}")
 
 
 if __name__ == "__main__":

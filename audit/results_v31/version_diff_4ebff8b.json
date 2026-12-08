@@ -1,0 +1,60 @@
+{
+  "cells": {
+    "+ SL 150 на каждой ноге": {
+      "ambig_new_pct": 0.0,
+      "ambig_old_pct": 0.0,
+      "changed_share_pct": 1.13,
+      "dd_diff_ci_pp": [
+        0.13,
+        0.83
+      ],
+      "dd_diff_pp": 0.47,
+      "dd_new_pct": 95.93,
+      "dd_old_pct": 95.47,
+      "mcnemar_b_old_only": 7,
+      "mcnemar_c_new_only": 21,
+      "mcnemar_p": 0.012540951371192844,
+      "n_changed": 34,
+      "target_new_pct": 3.6,
+      "target_old_pct": 4.27
+    },
+    "база (пирамидинг, без SL)": {
+      "ambig_new_pct": 1.77,
+      "ambig_old_pct": 2.0,
+      "changed_share_pct": 1.73,
+      "dd_diff_ci_pp": [
+        -0.23,
+        0.67
+      ],
+      "dd_diff_pp": 0.2,
+      "dd_new_pct": 95.13,
+      "dd_old_pct": 94.93,
+      "mcnemar_b_old_only": 20,
+      "mcnemar_c_new_only": 26,
+      "mcnemar_p": 0.4613911821367695,
+      "n_changed": 52,
+      "target_new_pct": 3.1,
+      "target_old_pct": 3.07
+    },
+    "без пирамидинга (maxpos 1)": {
+      "ambig_new_pct": 0.0,
+      "ambig_old_pct": 0.0,
+      "changed_share_pct": 0.0,
+      "dd_diff_ci_pp": [
+        0.0,
+        0.0
+      ],
+      "dd_diff_pp": 0.0,
+      "dd_new_pct": 77.07,
+      "dd_old_pct": 77.07,
+      "mcnemar_b_old_only": 0,
+      "mcnemar_c_new_only": 0,
+      "mcnemar_p": 1.0,
+      "n_changed": 0,
+      "target_new_pct": 0.0,
+      "target_old_pct": 0.0
+    }
+  },
+  "old_commit": "4ebff8b",
+  "seeds": 3000
+}

@@ -7,7 +7,7 @@
 
 | файл | байт | sha256 |
 |---|---|---|
-| `results_v31/paths.csv.gz` | 1656988 | `2a32656a24025ea0e3b0645b27e4aca9ec577fba397fc1a6fe8f389891f45440` |
-| `results_v31/mirror.csv` | 69506 | `527c4182f64bba471c51e19fec85c79ce7525c81ec50d8f9693d5b5c11008027` |
-| `results_v31/summary.json` | 22964 | `c8277447ce3b32ffbd2dbe3e90427f28d56aa356554c60b0d67dd0eeadbb1843` |
-| `results_v31/loss_bound.csv` | 523 | `067328fd3c530199460d80f30134f6ccd6abed6af46da6246e614e87dcd9fef6` |
+| `results_v31/paths.csv.gz` | 1811528 | `e9a95c2d5f3f16585049e9e6698214519726d36df7f1b3009f478c8c356e12b8` |
+| `results_v31/mirror.csv` | 70136 | `28c3002e914711b910a008c0692267d5184a97aca56b4b6e86d49072452043d2` |
+| `results_v31/summary.json` | 25426 | `d73fdfc3edf0095ab73f3cba5b2f61c201dc830da2e2d815ec10332e3e1fb87d` |
+| `results_v31/loss_bound.csv` | 521 | `505ca57d365b4ba93f9a30cf0697e540a1273ee339053d0bf75d71c9ef48c818` |

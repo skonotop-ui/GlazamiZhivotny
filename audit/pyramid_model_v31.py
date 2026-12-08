@@ -1,5 +1,17 @@
 #!/usr/bin/env python3
-"""Модель v3.1.2 — v3.1.1 + исправления DEF-MODEL-30/31.
+"""Модель v3.1.3 — v3.1.2 + исправление DEF-MODEL-34 (правило лотов).
+
+DEF-MODEL-34. Объёмы ног формируются как в EA, функцией NormalizeLot:
+умножение объёма ПОСЛЕДНЕЙ (уже нормализованной) ноги на множитель, затем
+MathFloor по шагу лота, затем NormalizeDouble(lot,2), затем ограничения
+MINLOT/MAXLOT. Раньше модель округляла (round) вместо отбрасывания (floor),
+из-за чего пик пирамиды был 2.42 лота вместо 2.14 при шаге 0.01.
+
+DEF-MODEL-34b. Денежные свойства счёта в MQL4 читаются AccountInfoDouble
+(ACCOUNT_MARGIN, ACCOUNT_FREEMARGIN, ACCOUNT_MARGIN_LEVEL); OrderCalcProfit и
+ACCOUNT_MARGIN_MODE — MQL5, в MQL4 их нет.
+
+Модель v3.1.2 — v3.1.1 + исправления DEF-MODEL-30/31.
 
 DEF-MODEL-30 (хронология). Позиции, существующие на момент открытия бара
 (n_pre штук после обработки стопов), оцениваются по экстремумам этого бара.
@@ -84,6 +96,9 @@ CONFIG = dict(
     dd_frac=0.40,
     n_paths=3000,
     bars=2000,
+    lot_step=0.01,          # MODE_LOTSTEP (DEF-MODEL-34)
+    min_lot=0.10,           # MODE_MINLOT
+    max_lot=100.0,          # MODE_MAXLOT
     boot_reps=4000,
     boot_seed=20261207,
 )
@@ -231,7 +246,10 @@ def simulate(path, cfg=CONFIG, *, trail=120, step=150, mult=1.30, maxpos=8,
             if cfg["reject_prob"] > 0.0 and noise.random() < cfg["reject_prob"]:
                 rejected += 1
                 break
-            pos.append([side, fill, round(last_lot * mult, 2),
+            pos.append([side, fill, normalize_lot(last_lot * mult,
+                                                  cfg["lot_step"],
+                                                  cfg["min_lot"],
+                                                  cfg["max_lot"]),
                         fill - side * initial_sl * pt if initial_sl else 0.0,
                         bar])
         max_pos = max(max_pos, len(pos))
@@ -250,7 +268,9 @@ def simulate(path, cfg=CONFIG, *, trail=120, step=150, mult=1.30, maxpos=8,
                     rejected += 1
                 else:
                     entry = c + side * s             # BUY по Ask, SELL по Bid
-                    pos.append([side, entry, lot0,
+                    pos.append([side, entry,
+                                normalize_lot(lot0, cfg["lot_step"],
+                                              cfg["min_lot"], cfg["max_lot"]),
                                 entry - side * initial_sl * pt if initial_sl else 0.0,
                                 bar])
 
@@ -292,6 +312,28 @@ def simulate(path, cfg=CONFIG, *, trail=120, step=150, mult=1.30, maxpos=8,
                        for sd, e, lot, _, _ in pos)
     return _rec("HORIZON", len(path), max_pos, min_eq_ib, eq, balance, pos,
                 rejected, total_comm, spread_paid, max_same_bar, cfg)
+
+
+def normalize_lot(lot, step, minlot, maxlot):
+    """Точное воспроизведение NormalizeLot() из EA (DEF-MODEL-34).
+
+    Порядок операций как в MQL4-коде:
+      lot = MathFloor(lot / step) * step;
+      lot = NormalizeDouble(lot, 2);
+      if (lot < minLot) lot = minLot;
+      if (lot > maxLot) lot = maxLot;
+    Округление вниз, а не к ближайшему. Плавающая точка воспроизводится
+    так же, как в терминале: math.floor от того же double.
+    """
+    if step <= 0:
+        step = 0.01
+    lot = math.floor(lot / step) * step
+    lot = round(lot, 2)
+    if lot < minlot:
+        lot = minlot
+    if lot > maxlot:
+        lot = maxlot
+    return lot
 
 
 def _pnl(side, entry, lot, price, pt, pv):
@@ -396,6 +438,8 @@ SCENARIOS = [
      dict(point_value_cents=10.0)),
     ("SL 150, контракт 100 oz/лот", dict(initial_sl=150),
      dict(point_value_cents=100.0)),
+    ("шаг лота 0.1 (пирамида 0.8)", {}, dict(lot_step=0.1)),
+    ("шаг лота 0.1 + SL 150", dict(initial_sl=150), dict(lot_step=0.1)),
 ]
 
 
@@ -440,6 +484,17 @@ def summarise(recs, n):
     )
 
 
+def peak_lots(mult=1.30, maxpos=8, cfg=CONFIG, lot0=0.10):
+    """Пиковый объём пирамиды по правилу EA (DEF-MODEL-34)."""
+    total, lot = 0.0, normalize_lot(lot0, cfg["lot_step"], cfg["min_lot"],
+                                    cfg["max_lot"])
+    for _ in range(maxpos):
+        total += lot
+        lot = normalize_lot(lot * mult, cfg["lot_step"], cfg["min_lot"],
+                            cfg["max_lot"])
+    return round(total, 4)
+
+
 def dimension_table():
     """DEF-MODEL-24: сколько движения цены съедает 40 % счёта.
 
@@ -447,8 +502,9 @@ def dimension_table():
     порог: PnL = 0.40 * 1000 = 400 центов
     => Δprice = 400 * point / (lots * L_oz)
     """
+    peak = peak_lots()
     rows = []
-    for lots in (0.10, 1.00, 2.42):
+    for lots in (0.10, 1.00, peak):
         for l_oz in (0.5, 1.0, 2.0, 10.0, 100.0):
             d_px = 0.40 * CONFIG["bal0"] * CONFIG["point"] / (lots * l_oz)
             rows.append(dict(lots=lots, lot_oz=l_oz, d_price_usd=round(d_px, 6),
@@ -458,10 +514,12 @@ def dimension_table():
 
 
 def loss_bound():
-    lots, l = [], 0.10
+    lots, l = [], normalize_lot(0.10, CONFIG["lot_step"], CONFIG["min_lot"],
+                                CONFIG["max_lot"])
     for _ in range(8):
         lots.append(l)
-        l = round(l * 1.30, 2)
+        l = normalize_lot(l * 1.30, CONFIG["lot_step"], CONFIG["min_lot"],
+                          CONFIG["max_lot"])
     total = round(sum(lots), 2)
     rows = []
     for sl_pts in (150, 300):

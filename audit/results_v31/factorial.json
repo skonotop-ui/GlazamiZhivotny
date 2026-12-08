@@ -1,24 +1,24 @@
 {
   "cells": {
     "A_пирамида_без_SL": {
-      "ambig_pct": 2.0,
-      "dd_pct": 94.93,
+      "ambig_pct": 1.77,
+      "dd_pct": 95.13,
       "n": 3000,
       "name": "A пирамида, без SL",
       "peak_lots_max": 2.42,
-      "peak_lots_mean": 0.964,
+      "peak_lots_mean": 0.974,
       "peak_lots_median": 0.91,
-      "target_pct": 3.07
+      "target_pct": 3.1
     },
     "B_пирамида_SL150": {
       "ambig_pct": 0.0,
-      "dd_pct": 95.47,
+      "dd_pct": 95.93,
       "n": 3000,
       "name": "B пирамида, SL 150",
       "peak_lots_max": 2.42,
-      "peak_lots_mean": 1.271,
-      "peak_lots_median": 0.91,
-      "target_pct": 4.27
+      "peak_lots_mean": 1.284,
+      "peak_lots_median": 1.29,
+      "target_pct": 3.6
     },
     "C_плоско_без_SL": {
       "ambig_pct": 0.0,
@@ -44,17 +44,17 @@
   "effects": [
     {
       "dd_ci_pp": [
-        -0.47,
-        1.53
+        -0.2,
+        1.8
       ],
-      "dd_effect_pp": 0.53,
+      "dd_effect_pp": 0.8,
       "discordant": [
-        121,
-        137
+        108,
+        132
       ],
       "effect": "эффект начального SL при пирамиде (A→B)",
-      "mcnemar_p": 0.35039724623970986,
-      "target_effect_pp": 1.2
+      "mcnemar_p": 0.1374739237438147,
+      "target_effect_pp": 0.5
     },
     {
       "dd_ci_pp": [
@@ -72,31 +72,31 @@
     },
     {
       "dd_ci_pp": [
-        -2.6,
-        -0.43
+        -2.77,
+        -0.67
       ],
-      "dd_effect_pp": -1.53,
+      "dd_effect_pp": -1.73,
       "discordant": [
-        167,
-        121
+        165,
+        113
       ],
       "effect": "эффект пирамидинга без SL (A→C)",
-      "mcnemar_p": 0.007899921034664888,
-      "target_effect_pp": 3.53
+      "mcnemar_p": 0.0021655795594706304,
+      "target_effect_pp": 3.5
     },
     {
       "dd_ci_pp": [
-        3.63,
-        5.13
+        3.23,
+        4.63
       ],
-      "dd_effect_pp": 4.37,
+      "dd_effect_pp": 3.9,
       "discordant": [
-        1,
-        132
+        0,
+        117
       ],
       "effect": "эффект пирамидинга с SL (B→D)",
-      "mcnemar_p": 2.461191297034088e-38,
-      "target_effect_pp": -4.1
+      "mcnemar_p": 1.2037062152420336e-35,
+      "target_effect_pp": -3.43
     }
   ],
   "matched_lots": 0.91,

@@ -7,7 +7,7 @@ Python 3.10+, только стандартная библиотека. Внеш
 
 ```bash
 sha256sum -c SHA256SUMS          # 1. целостность пакета
-python3 pyramid_model_v31.py     # 2. ~3 мин, пересчёт 21 ячейки -> results_v31/
+python3 pyramid_model_v31.py     # 2. ~3 мин, пересчёт 23 ячеек -> results_v31/
 python3 verify_v31.py            # 3. ~3 мин, exit 0 = все проверки пройдены
 python3 compare_versions.py 3000 # 4. ~1 мин, DEF-MODEL-32 (нужен git-репозиторий)
 python3 factorial_v31.py 3000    # 5. ~2.5 мин, DEF-MODEL-33

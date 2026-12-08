@@ -1,5 +1,5 @@
 #!/bin/sh
-# Собирает audit/v312_bundle.zip — автономный пакет для независимой проверки.
+# Собирает audit/v313_bundle.zip — автономный пакет для независимой проверки.
 # Архив не коммитится: он целиком собирается из отслеживаемых файлов.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -11,7 +11,7 @@ cp "$ROOT"/audit/results_v31/* "$TMP/b/results_v31/"
 cp "$ROOT"/audit/REPRO.md "$TMP/b/REPRO.md"
 ( cd "$TMP/b" && sha256sum pyramid_model_v31.py verify_v31.py \
     compare_versions.py factorial_v31.py results_v31/* > SHA256SUMS )
-python3 - "$TMP/b" "$ROOT/audit/v312_bundle.zip" <<'PY'
+python3 - "$TMP/b" "$ROOT/audit/v313_bundle.zip" <<'PY'
 import os, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
@@ -23,4 +23,4 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr(info, open(p, "rb").read())
 PY
 rm -rf "$TMP"
-sha256sum "$ROOT/audit/v312_bundle.zip"
+sha256sum "$ROOT/audit/v313_bundle.zip"
