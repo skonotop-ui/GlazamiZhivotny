@@ -202,8 +202,12 @@ def count_fields(rep):
 
 
 def check_integrity(text, rep, problems):
-    if "END OF REPORT" not in text:
+    end_markers = re.findall(r"^END OF REPORT[ \t]*$", text, re.M)
+    if not end_markers:
         problems.append(("[S2-S01]", "маркер END OF REPORT отсутствует (файл обрезан)"))
+    elif len(end_markers) > 1:
+        problems.append(("[S2-S01]", "маркер END OF REPORT встречается %d раза, "
+                                    "ожидался ровно один" % len(end_markers)))
     for heading in HEADINGS:
         seen = text.count(heading)
         if seen != 1:
@@ -218,6 +222,8 @@ def check_integrity(text, rep, problems):
         value = num(raw)
         if value is None:
             problems.append(("[S2-S01]", "счётчик %s отсутствует" % label))
+        elif value != int(value):
+            problems.append(("[S2-S01]", "счётчик %s = %r не целое" % (label, value)))
         elif int(value) != measured:
             problems.append(("[S2-S01]", "%s = %d, по телу отчёта %d"
                              % (label, int(value), measured)))
@@ -295,7 +301,8 @@ def check_account(rep, problems):
     mc_raw = acc.get("Margin Call Level", "")
     if mc_raw:
         mode = acc.get("Stop Out Mode", "").upper()
-        m = re.fullmatch(r"(-?\d+(?:\.\d{1,5})?)(%| ?[A-Z]{3})", mc_raw)
+        # процент — вплотную, валюта — через обязательный пробел
+        m = re.fullmatch(r"(-?\d+(?:\.\d{1,5})?)(%| [A-Z]{3})", mc_raw)
         if not m:
             problems.append(("[S2-F06]", "Margin Call Level = %r не разобран: "
                                         "ожидался вид 'N%%' или 'N XXX'" % mc_raw))
@@ -329,6 +336,11 @@ def check_account(rep, problems):
         elif cur and currency and cur != currency:
             problems.append(("[S2-F05]", "%s в %s, а валюта счёта %s"
                              % (label, cur, currency)))
+        # Free Margin отрицательным быть может (Equity < Margin Used);
+        # занятая маржа — нет.
+        if label == "Margin Used" and state != MONEY_BAD and value is not None and value < 0:
+            problems.append((rule, "Margin Used = %.2f < 0: занятая маржа не может "
+                                   "быть отрицательной" % value))
     if mu is not None and fm is not None and eq is not None:
         if abs((eq - mu) - fm) > 0.01:
             problems.append(("[S2-M02]", "Free Margin %.2f не согласуется с "
@@ -382,21 +394,29 @@ def check_symbols(rep, acc, problems, risk, sl_points):
                 missing.add(label)
                 continue
 
+        # vmin инициализируется всегда: отсутствие поля не должно ронять разбор
+        vmin = vstep = vmax = None
         vol = field(block, "Volume Min / Step / Max")
         if vol:
-            m = re.fullmatch(r"([\d.]+)\s*/\s*([\d.]+)\s*/\s*([\d.]+)", vol)
-            vmin, vstep, vmax = (map(float, m.groups()) if m
-                                 else (None, None, None))
-            if vmin is None or vmin <= 0 or vstep <= 0 or vmax < vmin:
-                problems.append(("[S2-F04]", "%s: некорректные Volume Min/Step/Max"
-                                 % sym))
+            m = re.fullmatch(r"(-?\d+(?:\.\d{1,5})?)\s*/\s*(-?\d+(?:\.\d{1,5})?)"
+                             r"\s*/\s*(-?\d+(?:\.\d{1,5})?)", vol)
+            if m is None:
+                problems.append(("[S2-F04]", "%s: Volume Min / Step / Max = %r "
+                                            "не разобраны" % (sym, vol)))
+            else:
+                vmin, vstep, vmax = (float(g) for g in m.groups())
+                if vmin <= 0 or vstep <= 0 or vmax < vmin:
+                    problems.append(("[S2-F04]", "%s: некорректные Volume Min/Step/Max"
+                                     % sym))
 
         for label in ("Contract Size", "Tick Size / Tick Value", "Digits / Point"):
             raw = field(block, label) or ""
-            values = re.findall(r"\d+\.?\d*", raw)
-            if not values or any(float(v) <= 0 for v in values[:-1]) or \
-                    float(values[-1]) <= 0:
-                problems.append(("[S2-F04]", "%s: %s должно быть > 0" % (sym, label)))
+            parts = [part.strip() for part in raw.split("/")]
+            values = [num(part) for part in parts]
+            if (not parts or any(v is None for v in values)
+                    or any(v <= 0 for v in values)):
+                problems.append(("[S2-F04]", "%s: %s = %r некорректно или не > 0"
+                                 % (sym, label, raw)))
 
         for label in ("Stops Level / Freeze Level (pts)", "Current Spread (pts)"):
             raw = field(block, label) or ""
@@ -405,13 +425,13 @@ def check_symbols(rep, acc, problems, risk, sl_points):
                                  % (sym, label, raw)))
 
         filling = field(block, "Filling Modes Bitmask") or ""
-        m = re.match(r"^(\d+)", filling)
+        m = re.fullmatch(r"(\d+)\s*(?:\[[^\[\]]*\])?", filling.strip())
         if not m or not 1 <= int(m.group(1)) <= 7:
             problems.append(("[S2-F04]", "%s: Filling Modes Bitmask %r вне 1..7"
                              % (sym, filling)))
 
         order_mode = field(block, "Order Modes Bitmask") or ""
-        if not re.match(r"^\d+", order_mode):
+        if not re.fullmatch(r"\d+\s*(?:\[[^\[\]]*\])?", order_mode.strip()):
             problems.append(("[S2-F04]", "%s: Order Modes Bitmask %r некорректен"
                              % (sym, order_mode)))
 
@@ -484,8 +504,9 @@ def check_symbols(rep, acc, problems, risk, sl_points):
             problems.append(("[S2-R04]", "%s: убыток посчитан при SL %s п., "
                              "а задано --sl-points %d"
                              % (sym, m_sl.group(1), sl_points)))
-        if lval is not None and lval > risk and m_sl is not None:
-            per_point = lval / int(m_sl.group(1))
+        n_pts = int(m_sl.group(1)) if m_sl is not None else 0
+        if lval is not None and lval > risk and n_pts > 0:
+            per_point = lval / n_pts
             max_sl = risk / per_point if per_point > 0 else 0.0
             problems.append(("[S2-R03]", "%s: убыток мин. лота %.4f превышает лимит %g "
                              "(%.4f/пункт, допустимый SL <= %.0f п.)"
@@ -543,6 +564,9 @@ def main(argv=None) -> int:
         return 1
     if not math.isfinite(args.reserve_k) or args.reserve_k < 1:
         print("Ошибка: --reserve-k должен быть конечным числом >= 1", file=sys.stderr)
+        return 1
+    if args.sl_points <= 0:
+        print("Ошибка: --sl-points должен быть целым > 0", file=sys.stderr)
         return 1
 
     try:

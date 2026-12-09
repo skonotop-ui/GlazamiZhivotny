@@ -72,7 +72,7 @@ STAGE1_SCHEMA: 2
 | Balance | число | конечное |
 | Equity | число | конечное |
 | Margin Used | число + валюта | ≥ 0; код валюты обязателен (`S2-C01`), код = `Currency` (`S2-F05`); `NOT COLLECTED` → `BLOCKED` |
-| Free Margin | число + валюта | валюта = `Currency`; проверка `Free Margin ≈ Equity − Margin Used` в допуске на округление, расхождение → `BLOCKED` |
+| Free Margin | число + валюта | код валюты обязателен; **может быть отрицательной** (`Equity < Margin Used`) — это не дефект; проверка `Free Margin ≈ Equity − Margin Used` в допуске на округление, расхождение → `BLOCKED` |
 | Stop Out Mode | перечисление | `PERCENT`, `MONEY` |
 | Stop Out Level | число + суффикс | ≥ 0; суффикс `%` при `PERCENT`, валюта счёта при `MONEY` |
 | Margin Call Level | число + суффикс | то же правило |
@@ -101,8 +101,9 @@ STAGE1_SCHEMA: 2
 
 | Требование | Проверка |
 |---|---|
-| маркер `END OF REPORT` | присутствует |
+| маркер `END OF REPORT` | отдельная строка, ровно один раз |
 | заголовки `[1. ACCOUNT PARAMETERS]`, `[2. SYMBOLS SPECIFICATIONS]`, `[3. DATA COMPLETENESS]` | каждый встречается **ровно один раз** |
+| счётчики `Collected`/`Missing`/`File write errors` | целые числа |
 | `Collected fields` | равно числу обязательных полей с реально собранным значением — измеряется по телу отчёта, а не сравнивается с выдуманной константой |
 | `Missing fields` | равно числу обязательных полей со значением `NOT COLLECTED` |
 | `File write errors` | `0` |
@@ -268,24 +269,24 @@ ADMISSION:  NOT EVALUATED HERE
 
 ### 7.1 Исполняемые тесты
 
-`tests/test_stage1_schema_v2.py` — 64 теста:
+`tests/test_stage1_schema_v2.py` — 74 теста:
 
 | Группа | Штук |
 |---|---|
-| `ContractTest` — поведение валидатора v1.26 | 58 |
+| `ContractTest` — поведение валидатора v1.26 | 68 |
 | `MoneyParserTest` — тройной результат `money()` | 2 |
 | `SpecNumbersTest` — арифметика `MARGIN_MATH.md` | 4 |
-| **Всего** | **64** |
+| **Всего** | **74** |
 
 Плюс `tests/test_rule_registry.py` — 6 тестов структурной трассировки.
 
 | Режим | Что показывает |
 |---|---|
-| `python3 -m unittest tests.test_stage1_schema_v2` | 64 теста, OK |
-| `python3 tools/check_schema2_red.py` | контроль пяти условий: 64 теста, 0 падений, 0 ошибок, 0 неожиданных успехов, код 0; выполняется в CI job `SCHEMA 2 contract` |
+| `python3 -m unittest tests.test_stage1_schema_v2` | 74 теста, OK |
+| `python3 tools/check_schema2_red.py` | контроль пяти условий: 74 теста, 0 падений, 0 ошибок, 0 неожиданных успехов, код 0; выполняется в CI job `SCHEMA 2 contract` |
 
 Контроллер принимает прогон только при одновременном выполнении пяти условий:
-тестов ровно 64, падений 0, ошибок выполнения 0, неожиданных успехов 0, код
+тестов ровно 74, падений 0, ошибок выполнения 0, неожиданных успехов 0, код
 возврата unittest нулевой. Проверять одно число `FAIL:` недостаточно: при
 падении одного теста и одновременной ошибке выполнения счётчики разошлись бы, и
 ложное подтверждение прошло бы. Сам контроллер покрыт тестами
@@ -376,14 +377,14 @@ SCHEMA 2 означает лишь, что отчёт о счёте соотве
 | S2-V02 | маркер расположен после `Broker:` (в том числе если `Broker:` в первой строке) | BLOCKED | check_version | test_s2_v02_marker_after_account, test_s2_v02_broker_in_first_line |
 | S2-V03 | `STAGE1_SCHEMA` не целое число | BLOCKED | check_version | test_s2_v03_marker_not_integer |
 | S2-V04 | версия схемы меньше или больше поддерживаемой | BLOCKED | check_version | test_s2_v04_old_version, test_s2_v04_unknown_version, test_s2_v04_current_version_passes |
-| S2-F01 | обязательное поле отсутствует или не собрано; денежное поле не разобрано; нет `(N)` в строке `Margin for MinLot` | BLOCKED | check_account, check_symbols | test_s2_f01_margin_call_level_required, test_s2_f01_trade_and_ea_allowed_required, test_s2_f01_swaps_required, test_missing_value_reported_once |
+| S2-F01 | обязательное поле отсутствует или не собрано; денежное поле не разобрано; нет `(N)` в строке `Margin for MinLot` | BLOCKED | check_account, check_symbols | test_s2_f01_margin_call_level_required, test_s2_f01_trade_and_ea_allowed_required, test_s2_f01_swaps_required, test_missing_value_reported_once, test_s2_f01_volume_absent_does_not_crash |
 | S2-F02 | значение перечисления вне допустимого набора (регистр не различается) | BLOCKED | check_account, check_symbols | test_s2_f02_trade_mode_enum |
 | S2-F03 | ошибка разбора числа: `1e3`, `.5`, `5.`, `+5`, `1,000.00`; `Stop Out Level` не вида `N%` при `PERCENT` | BLOCKED | num, check_account | test_s2_f03_leverage_zero, test_s2_f03_account_login_must_be_integer, test_s2_f03_stop_out_malformed_single_id, test_number_grammar_rejects_exponent, test_number_grammar_rejects_leading_dot |
-| S2-F04 | N в `Margin for MinLot (N)` не равен `Volume Min`; маржа или убыток ≤ 0; некорректные объёмы, контракт, тик, спред, битмаски | BLOCKED | check_symbols | test_s2_f04_filling_bitmask_out_of_range, test_s2_f04_lot_suffix_must_match_volume_min |
+| S2-F04 | N в `Margin for MinLot (N)` не равен `Volume Min`; маржа или убыток ≤ 0; нечисловые или с мусором `Volume Min/Step/Max`, `Contract Size`, `Tick Size/Tick Value`, `Digits/Point`, битмаски, спред | BLOCKED | check_symbols | test_s2_f04_filling_bitmask_out_of_range, test_s2_f04_lot_suffix_must_match_volume_min, test_s2_f04_volume_garbage_blocks_instead_of_crashing, test_s2_f04_bitmask_suffix_rejected, test_s2_f04_contract_size_suffix_rejected |
 | S2-F05 | код валюты денежного поля не совпадает с `Currency` счёта | BLOCKED | check_account, check_symbols | test_s2_f05_margin_currency_mismatch |
-| S2-F06 | `Margin Call Level` не вида `N%`/`N XXX` или суффикс не согласован с режимом; `Swaps` — не два числа | BLOCKED | check_account, check_symbols | test_s2_f06_margin_call_level_not_numeric, test_s2_f06_margin_call_level_wrong_suffix, test_s2_f06_swaps_not_numeric |
-| S2-M01 | `Margin Used` отсутствует, не собрано или не разобрано | BLOCKED | check_account | test_s2_m01_margin_used_not_collected |
-| S2-M02 | `Free Margin` отсутствует или не разобрано; `Free Margin` не согласуется с `Equity − Margin Used` | BLOCKED | check_account | test_s2_m02_free_margin_inconsistent |
+| S2-F06 | `Margin Call Level` не вида `N%`/`N XXX` (перед кодом валюты пробел обязателен) или суффикс не согласован с режимом; `Swaps` — не два числа | BLOCKED | check_account, check_symbols | test_s2_f06_margin_call_level_not_numeric, test_s2_f06_margin_call_level_wrong_suffix, test_s2_f06_swaps_not_numeric, test_s2_f06_margin_call_currency_needs_space |
+| S2-M01 | `Margin Used` отсутствует, не собрано, не разобрано или отрицательно | BLOCKED | check_account | test_s2_m01_margin_used_not_collected, test_s2_m01_negative_margin_used_blocks |
+| S2-M02 | `Free Margin` отсутствует или не разобрано; `Free Margin` не согласуется с `Equity − Margin Used` | BLOCKED | check_account | test_s2_m02_free_margin_inconsistent, test_free_margin_may_be_negative |
 | S2-M03 | `Stop Out Mode: MONEY` — автоматический допуск невозможен | BLOCKED | check_account | test_s2_m03_money_stop_out_blocks_automated_admission |
 | S2-M04 | `Stop Out` вне `(0, 100)` при `PERCENT` | BLOCKED | check_account | test_s2_m04_stop_out_zero, test_s2_m04_stop_out_hundred |
 | S2-M05 | `k · StopOut ≥ 100` — запас недостижим по политике | BLOCKED | check_margin | test_s2_m05_reserve_threshold_above_hundred |
@@ -391,10 +392,10 @@ SCHEMA 2 означает лишь, что отчёт о счёте соотве
 | S2-L02 | `M_used + M_new ≥ 100·E/(k·S)` — запаса до Stop Out нет | BLOCKED | check_margin | test_s2_m06_margin_at_exact_ceiling_blocked, test_s2_m06_margin_below_ceiling_passes, test_reserve_k_changes_outcome |
 | S2-C01 | денежное поле без кода валюты | BLOCKED | money | test_s2_c01_account_money_without_currency, test_s2_c01_symbol_money_without_currency |
 | S2-R03 | убыток мин. лота больше лимита `--risk` (строгое `>`) | BLOCKED | check_symbols | test_risk_limit_equality_passes, test_risk_limit_below_loss_blocks, test_risk_limit_changes_outcome |
-| S2-R04 | `--sl-points` не совпадает с `N` в строке убытка | BLOCKED | check_symbols | test_s2_r04_sl_points_argument_is_used, test_s2_r04_matching_sl_points_passes |
+| S2-R04 | `--sl-points` не совпадает с `N` в строке убытка | BLOCKED | check_symbols | test_s2_r04_sl_points_argument_is_used, test_s2_r04_matching_sl_points_passes, test_sl_points_must_be_positive |
 | S2-P01 | `Trade Allowed: NO` | BLOCKED | check_account | test_s2_p01_trade_allowed_no_blocks |
 | S2-P02 | `EA Allowed: NO` | BLOCKED | check_account | test_s2_p02_ea_allowed_no_blocks |
-| S2-S01 | нет `END OF REPORT`; заголовок `[1]`/`[2]`/`[3]` не один; счётчики не совпадают с телом отчёта | BLOCKED | check_integrity | test_s2_s01_missing_account_heading, test_s2_s01_missing_symbols_heading, test_s2_s01_duplicate_heading, test_s2_s01_collected_counter_must_match_body, test_s2_s01_missing_counter_must_match_body |
+| S2-S01 | маркер `END OF REPORT` отсутствует, не отдельной строкой или встречается больше одного раза; заголовок `[1]`/`[2]`/`[3]` не один; счётчик не целое или не совпадает с телом отчёта | BLOCKED | check_integrity | test_s2_s01_missing_account_heading, test_s2_s01_missing_symbols_heading, test_s2_s01_duplicate_heading, test_s2_s01_collected_counter_must_match_body, test_s2_s01_missing_counter_must_match_body, test_s2_s01_counters_must_be_integer, test_s2_s01_end_marker_exactly_once |
 | S2-S02 | поле или блок символа встречается больше одного раза | BLOCKED | check_account, check_symbols, Report.load | test_s2_s02_duplicate_account_field, test_s2_s02_duplicate_identical_values_blocked, test_s2_s02_duplicate_symbol_block, test_s2_s02_duplicate_symbol_field |
 
 ### Инварианты вывода

@@ -462,6 +462,72 @@ class ContractTest(unittest.TestCase):
                                                "Free Margin": "1000.00 USD"})
         self.assert_blocked(self.run_validator(text), "S2-F03", "Equity")
 
+    # ------------------------------- устойчивость разбора (B1, B2)
+    def test_s2_f04_volume_garbage_blocks_instead_of_crashing(self):
+        # раньше: ValueError и код 1; теперь блокировка по правилу
+        text = build_report(symbol_overrides={
+            "Volume Min / Step / Max": "1..2 / 0.01 / 50.00"})
+        proc = self.run_validator(text)
+        self.assert_blocked(proc, "S2-F04", "не разобраны")
+        self.assertNotIn("Traceback", proc.stderr)
+
+    def test_s2_f01_volume_absent_does_not_crash(self):
+        # раньше: UnboundLocalError на vmin
+        text = build_report(symbol_drop=("Volume Min / Step / Max",))
+        proc = self.run_validator(text)
+        self.assert_blocked(proc, "S2-F01", "Volume Min / Step / Max")
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertNotIn("UnboundLocalError", proc.stderr)
+
+    # ------------------------------- отрицательная маржа (B3)
+    def test_s2_m01_negative_margin_used_blocks(self):
+        text = build_report(account_overrides={"Margin Used": "-100.00 USD",
+                                               "Free Margin": "1100.00 USD"})
+        self.assert_blocked(self.run_validator(text), "S2-M01", "не может быть отрицательной")
+
+    def test_free_margin_may_be_negative(self):
+        # Free Margin < 0 — законное состояние (Equity < Margin Used), не дефект
+        text = build_report(account_overrides={"Margin Used": "1100.00 USD",
+                                               "Free Margin": "-100.00 USD"})
+        self.assert_passes(self.run_validator(text))
+
+    # ------------------------------- строгие форматы (B4, B5)
+    def test_s2_f06_margin_call_currency_needs_space(self):
+        text = build_report(account_overrides={"Margin Call Level": "50.00USD"})
+        proc = self.run_validator(text)
+        self.assert_blocked(proc, "S2-F06", "не разобран")
+
+    def test_s2_f04_bitmask_suffix_rejected(self):
+        for label, value in (("Filling Modes Bitmask", "1abc"),
+                             ("Order Modes Bitmask", "3x")):
+            text = build_report(symbol_overrides={label: value})
+            self.assert_blocked(self.run_validator(text), "S2-F04", label)
+
+    def test_s2_f04_contract_size_suffix_rejected(self):
+        text = build_report(symbol_overrides={"Contract Size": "100000.00abc"})
+        self.assert_blocked(self.run_validator(text), "S2-F04", "Contract Size")
+
+    # ------------------------------- счётчики и маркер (B6, B7)
+    def test_s2_s01_counters_must_be_integer(self):
+        text = build_report().replace("Collected fields: 113", "Collected fields: 113.7")
+        self.assert_blocked(self.run_validator(text), "S2-S01", "не целое")
+
+    def test_s2_s01_end_marker_exactly_once(self):
+        twice = build_report() + "END OF REPORT\n"
+        self.assert_blocked(self.run_validator(twice), "S2-S01", "ровно один")
+        inline = build_report().replace("END OF REPORT", "note: END OF REPORT is here")
+        self.assert_blocked(self.run_validator(inline), "S2-S01", "отсутствует")
+
+    # ------------------------------- аргумент --sl-points (B8)
+    def test_sl_points_must_be_positive(self):
+        for bad in ("0", "-5", "-200"):
+            proc = self.run_validator(build_report(), "--sl-points", bad)
+            self.assertEqual(proc.returncode, 1,
+                             "--sl-points %s: ожидался код 1, получен %d"
+                             % (bad, proc.returncode))
+            self.assertIn("--sl-points", proc.stderr)
+            self.assertNotIn("[BLOCKED]", proc.stdout)
+
     # ------------------------------- маржа мин. лота (S2-L01, A2)
     def test_s2_l01_margin_above_equity(self):
         text = build_report(account_overrides={"Equity": "1000.00"},
