@@ -12,6 +12,7 @@
 | 2 | [RISK.md](RISK.md) | Риски, протокол теста, правила пула |
 | 3 | [DEPLOYMENT.md](DEPLOYMENT.md) | Чек-лист развёртывания MT4-портфеля |
 | 4 | [STAGE2.md](STAGE2.md) | Статус Stage 1/Stage 2 и условия разблокировки |
+| 5 | [../AUDIT_CentAccelerator_Pyramid_v110.md](../AUDIT_CentAccelerator_Pyramid_v110.md) | Полный аудит модели пирамиды (отдельный трек, не торговый код) |
 
 ## Stage 1 — диагностика брокера
 
@@ -34,6 +35,21 @@
 
 Реестры дефектов диагностического скрипта и валидатора ведутся в
 истории PR и в [STAGE2.md](STAGE2.md) (таблица статусов инструментария).
+
+## Аудит модели пирамиды
+
+Исследовательский трек: проверка того, соответствует ли модель риска самому
+советнику. Не бэктест, не торговая рекомендация.
+
+| Документ | Назначение |
+|---|---|
+| [../AUDIT_CentAccelerator_Pyramid_v110.md](../AUDIT_CentAccelerator_Pyramid_v110.md) | полный отчёт: дефекты P-01…P-19, история версий v3 → v3.1.3 |
+| [../audit/V313_SUMMARY.md](../audit/V313_SUMMARY.md) | сводка актуальной версии, одна страница |
+| [../audit/REPRO.md](../audit/REPRO.md) | как воспроизвести расчёт |
+| [../audit/archive/README.md](../audit/archive/README.md) | архив заменённых версий и карта путей |
+
+Статусы трека: v3.1.3 — `NOT INDEPENDENTLY VERIFIED`, денежная калибровка —
+`BLOCKED`, EA — `FAIL / NOT TRADEABLE`, торговля — `NOT AUTHORIZED`.
 
 ## Термины статусов
 

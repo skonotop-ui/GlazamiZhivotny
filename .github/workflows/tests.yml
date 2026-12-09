@@ -1,22 +1,53 @@
-name: Validator tests
+name: CI
 
-# Минимальные права: workflow только читает репозиторий и запускает тесты.
+# Минимальные права: workflow читает репозиторий и запускает проверки.
 permissions:
   contents: read
 
 on:
-  # Осознанно на всех ветках: CI-доказательство нужно и для незамерженных
-  # веток (аудит видит фактический прогон, а не только заявление).
+  # Тесты — на всех ветках: аудит видит фактический прогон, а не заявление.
   push:
     branches: ["**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
+# Новый пуш в ту же ветку отменяет предыдущий прогон.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
-    name: Stage 1 validator (fail-closed)
+    name: Validator tests / py${{ matrix.python }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Compile tools and audit scripts
+        run: python -m py_compile tools/*.py audit/*.py
+
+      - name: Run validator tests
+        run: python -m unittest discover -s tests -v
+
+  # Воспроизводимость модели: чистый раннер, без локальной настройки автора.
+  # Прогон ~5 минут, поэтому: PR в main, push в main и ручной запуск.
+  audit-repro:
+    name: Model v3.1.3 reproduction
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -24,8 +55,39 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Compile tools
-        run: python -m py_compile tools/*.py
+      - name: Record python version
+        run: python -VV
 
-      - name: Run validator tests
-        run: python -m unittest discover -s tests -v
+      # DEF-CI-01: эталон снимается из Git ДО запуска модели, иначе сверка
+      # пойдёт с манифестом, который модель только что перезаписала.
+      - name: Save reference manifest from Git
+        run: git show HEAD:audit/results_v31/MANIFEST.md > "$RUNNER_TEMP/reference_MANIFEST.md"
+
+      - name: Recompute 23 cells (69 000 paths)
+        run: python audit/pyramid_model_v31.py
+
+      - name: Verify artefacts (fail-closed)
+        run: python audit/verify_v31.py
+
+      # Сверка с эталоном из Git: падает при любом расхождении.
+      - name: Compare with committed manifest (byte-level reproduction)
+        run: python audit/compare_manifest.py "$RUNNER_TEMP/reference_MANIFEST.md" audit/results_v31
+
+      - name: Publish artefact hashes
+        run: |
+          echo "## sha256 артефактов v3.1.3" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          sha256sum audit/pyramid_model_v31.py audit/verify_v31.py \
+                    audit/compare_manifest.py \
+                    audit/results_v31/paths.csv.gz audit/results_v31/summary.json \
+                    audit/results_v31/mirror.csv audit/results_v31/loss_bound.csv \
+                    >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          sha256sum audit/results_v31/paths.csv.gz audit/results_v31/summary.json
+
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: results_v31-repro
+          path: audit/results_v31/
+          retention-days: 30

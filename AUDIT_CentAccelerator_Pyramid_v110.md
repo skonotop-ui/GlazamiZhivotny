@@ -1,5 +1,11 @@
 # Глубокий аудит: `MQL4/Experts/CentAccelerator_Pyramid.mq4` v1.10
 
+> **Примечание об архивации.** Устаревшие артефакты (модели v1–v3 и их
+> результаты) перенесены в `audit/archive/`. Пути в исторических разделах
+> ниже оставлены такими, какими были на момент написания — карта
+> соответствия: [`audit/archive/README.md`](audit/archive/README.md).
+
+
 | Параметр | Значение |
 |---|---|
 | Объект | `MQL4/Experts/CentAccelerator_Pyramid.mq4`, `#property version "1.10"`, 300 строк |
