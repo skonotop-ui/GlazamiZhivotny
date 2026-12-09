@@ -38,6 +38,22 @@ jobs:
       - name: Run validator tests
         run: python -m unittest discover -s tests -v
 
+  # Контракт SCHEMA 2: 78 тестов обязаны пройти полностью (см.
+  # tools/check_schema2_red.py). Job падает, если контракт разошёлся с
+  # реализацией или набор тестов изменился.
+  schema2-red:
+    name: SCHEMA 2 contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Confirm the SCHEMA 2 contract holds
+        run: python3 tools/check_schema2_red.py
+
   # Воспроизводимость модели: чистый раннер, без локальной настройки автора.
   # Прогон ~5 минут, поэтому: PR в main, push в main и ручной запуск.
   audit-repro:
