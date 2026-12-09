@@ -195,10 +195,40 @@ def check_account(rep, problems):
 
     for label in ("Account Login", "Terminal Build"):
         if label in acc:
-            v = num(acc[label])
-            if v is None or v <= 0:
+            raw = acc[label]
+            if not re.fullmatch(r"\d+", raw.strip()):
                 problems.append(("[S2-F03]", "%s = %r, ожидалось целое > 0"
-                                 % (label, acc[label])))
+                                 % (label, raw)))
+            elif int(raw) <= 0:
+                problems.append(("[S2-F03]", "%s = %r, ожидалось целое > 0"
+                                 % (label, raw)))
+
+    # (6) явная политика: запрет торговли и советников не проходит молча
+    if acc.get("Trade Allowed", "").upper() == "NO":
+        problems.append(("[S2-P01]", "Trade Allowed = NO: торговля на счёте запрещена"))
+    if acc.get("EA Allowed", "").upper() == "NO":
+        problems.append(("[S2-P02]", "EA Allowed = NO: советники на счёте запрещены"))
+
+    # Margin Call Level: число с суффиксом, согласованным с режимом Stop Out
+    mc_raw = acc.get("Margin Call Level", "")
+    if mc_raw:
+        mode = acc.get("Stop Out Mode", "").upper()
+        m = re.fullmatch(r"([\d.]+)\s*(\S+)", mc_raw)
+        if not m:
+            problems.append(("[S2-F06]", "Margin Call Level = %r не разобран"
+                             % mc_raw))
+        else:
+            value, suffix = num(m.group(1)), m.group(2)
+            if value is None or value < 0:
+                problems.append(("[S2-F06]", "Margin Call Level = %r вне >= 0"
+                                 % mc_raw))
+            elif mode == "PERCENT" and suffix != "%":
+                problems.append(("[S2-F06]", "Margin Call Level: при PERCENT "
+                                 "ожидался суффикс %%, получено %r" % suffix))
+            elif mode == "MONEY" and currency and suffix != currency:
+                problems.append(("[S2-F06]", "Margin Call Level: при MONEY "
+                                 "ожидалась валюта %s, получено %r"
+                                 % (currency, suffix)))
 
     # Margin Used / Free Margin: значение + валюта счёта, согласованность
     mu, mu_cur = money(acc.get("Margin Used"))
@@ -222,9 +252,11 @@ def check_account(rep, problems):
     so_raw = acc.get("Stop Out Level", "")
     if so_mode == "PERCENT":
         m = re.fullmatch(r"([\d.]+)\s*%", so_raw)
-        so = num(m.group(1)) if m else num(so_raw)
+        so = num(m.group(1)) if m else None
         if so is None:
-            problems.append(("[S2-F03]", "Stop Out Level = %r не разобран" % so_raw))
+            problems.append(("[S2-F05]" if not so_raw.endswith("%") else "[S2-F03]",
+                             "Stop Out Level = %r: при PERCENT ожидался вид "
+                             "'N%%'" % so_raw))
         else:
             if so <= 0 or so >= 100:
                 problems.append(("[S2-M04]", "Stop Out %.2f%% вне (0, 100): "
@@ -236,7 +268,7 @@ def check_account(rep, problems):
     return acc
 
 
-def check_symbols(rep, acc, problems, risk):
+def check_symbols(rep, acc, problems, risk, sl_points):
     currency = acc.get("Currency")
     eq = num(acc.get("Equity"))
     margin_sum = 0.0
@@ -286,6 +318,16 @@ def check_symbols(rep, acc, problems, risk):
             problems.append(("[S2-F04]", "%s: Order Modes Bitmask %r некорректен"
                              % (sym, order_mode)))
 
+        swaps = field(block, "Swaps (Long / Short)") or ""
+        m_swap = re.fullmatch(r"(-?[\d.]+)\s*/\s*(-?[\d.]+)", swaps.strip())
+        if not m_swap:
+            problems.append(("[S2-F06]", "%s: Swaps (Long / Short) = %r не разобраны"
+                             % (sym, swaps)))
+        else:
+            for raw in m_swap.groups():
+                if num(raw) is None:
+                    problems.append(("[S2-F06]", "%s: своп %r не число" % (sym, raw)))
+
         exmode = field(block, "Execution Mode") or ""
         if exmode.strip().upper() not in EXEC_MODES:
             problems.append(("[S2-F02]", "%s: Execution Mode %r вне %s"
@@ -314,9 +356,20 @@ def check_symbols(rep, acc, problems, risk):
         if lcur and currency and lcur != currency:
             problems.append(("[S2-F05]", "%s: валюта убытка %s != валюте счёта %s"
                              % (sym, lcur, currency)))
-        if lval is not None and lval > risk:
-            problems.append(("[S2-R03]", "%s: убыток мин. лота %.4f превышает лимит %g"
-                             % (sym, lval, risk)))
+        # N из заголовка строки: без сверки --sl-points ни на что не влияет
+        m_sl = re.search(r"^Loss on MinLot at\s*(\d+)\s*pts SL:", block, re.M)
+        if m_sl is None:
+            problems.append(("[S2-R04]", "%s: в строке убытка нет 'at N pts SL'" % sym))
+        elif int(m_sl.group(1)) != sl_points:
+            problems.append(("[S2-R04]", "%s: убыток посчитан при SL %s п., "
+                             "а задано --sl-points %d"
+                             % (sym, m_sl.group(1), sl_points)))
+        if lval is not None and lval > risk and m_sl is not None:
+            per_point = lval / int(m_sl.group(1))
+            max_sl = risk / per_point if per_point > 0 else 0.0
+            problems.append(("[S2-R03]", "%s: убыток мин. лота %.4f превышает лимит %g "
+                             "(%.4f/пункт, допустимый SL <= %.0f п.)"
+                             % (sym, lval, risk, per_point, max_sl)))
 
         if eq is not None and mval is not None and mval > eq:
             problems.append(("[S2-L01]", "%s: маржа мин. лота %.2f больше Equity %.2f"
@@ -347,8 +400,9 @@ def check_margin(acc, margin_sum, k, problems):
     ceiling = 100.0 * eq / reserve
     used = mu + margin_sum
     if used >= ceiling:
-        problems.append(("[S2-L02]", "маржа %.2f USD не оставляет запаса до Stop Out: "
-                         "потолок %.2f при k = %g" % (used, ceiling, k)))
+        problems.append(("[S2-L02]", "маржа %.2f %s не оставляет запаса до Stop Out: "
+                         "потолок %.2f при k = %g"
+                         % (used, acc.get("Currency") or "?", ceiling, k)))
 
 
 def main(argv=None) -> int:
@@ -385,7 +439,7 @@ def main(argv=None) -> int:
         rep.load()
         check_integrity(text, problems)
         acc = check_account(rep, problems)
-        margin_sum = check_symbols(rep, acc, problems, args.risk)
+        margin_sum = check_symbols(rep, acc, problems, args.risk, args.sl_points)
         check_margin(acc, margin_sum, args.reserve_k, problems)
     else:
         acc = {}
