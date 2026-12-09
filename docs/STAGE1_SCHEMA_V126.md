@@ -227,7 +227,14 @@ ADMISSION:  NOT EVALUATED HERE
 |---|---|
 | `python3 -m unittest tests.test_stage1_schema_v2` | `OK (expected failures=23)` — контракт зафиксирован, но не выполнен |
 | `SCHEMA2_STRICT=1 python3 -m unittest tests.test_stage1_schema_v2` | `FAILED (failures=23)` — фактический красный прогон |
-| `python3 tools/check_schema2_red.py` | то же, но с проверкой «падений ровно 23»; выполняется в CI job `schema2-red` |
+| `python3 tools/check_schema2_red.py` | то же плюс строгий контроль результата; выполняется в CI job `schema2-red` |
+
+Контроллер `check_schema2_red.py` принимает прогон только при одновременном
+выполнении пяти условий: тестов ровно 28, падений ровно 23, ошибок выполнения 0,
+неожиданных успехов 0, код возврата unittest ненулевой. Проверять одно число
+`FAIL:` недостаточно: 23 ожидаемых падения плюс ошибка импорта дали бы ту же
+цифру. Сам контроллер покрыт тестами `tests/test_check_schema2_red.py` — 8
+случаев, включая именно этот сценарий ложного успеха.
 
 `expectedFailure` снимается и при появлении реализации: тогда тест станет
 «unexpected success» и уронит обычный прогон — это и есть сигнал убрать пометку.
