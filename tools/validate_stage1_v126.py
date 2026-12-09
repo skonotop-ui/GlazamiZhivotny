@@ -278,11 +278,13 @@ def check_symbols(rep, acc, problems, risk, sl_points):
             problems.append(("[S2-F01]", "обязательный символ %s отсутствует" % sym))
             continue
         block = rep.raw_symbols[sym]
+        missing = set()
         for label in SYMBOL_FIELDS:
             raw = field(block, label,
                         allow_suffix=label in ("Margin for MinLot", "Loss on MinLot"))
             if raw is None or raw.upper().startswith(MISSING):
                 problems.append(("[S2-F01]", "%s: поле %s не собрано" % (sym, label)))
+                missing.add(label)
                 continue
 
         vol = field(block, "Volume Min / Step / Max")
@@ -335,7 +337,9 @@ def check_symbols(rep, acc, problems, risk, sl_points):
 
         margin_raw = field(block, "Margin for MinLot", allow_suffix=True) or ""
         mval, mcur = money(margin_raw)
-        if mval is None:
+        if "Margin for MinLot" in missing:
+            mval, mcur = None, None      # «не собрано» уже сказано выше
+        elif mval is None:
             problems.append(("[S2-F01]", "%s: Margin for MinLot %r не разобран"
                              % (sym, margin_raw)))
         else:
@@ -348,14 +352,17 @@ def check_symbols(rep, acc, problems, risk, sl_points):
 
         loss_raw = field(block, "Loss on MinLot", allow_suffix=True) or ""
         lval, lcur = money(loss_raw)
-        if lval is None:
-            problems.append(("[S2-F01]", "%s: Loss on MinLot %r не разобран"
-                             % (sym, loss_raw)))
-        elif lval <= 0:
-            problems.append(("[S2-F04]", "%s: Loss on MinLot <= 0" % sym))
-        if lcur and currency and lcur != currency:
-            problems.append(("[S2-F05]", "%s: валюта убытка %s != валюте счёта %s"
-                             % (sym, lcur, currency)))
+        if "Loss on MinLot" in missing:
+            lval, lcur = None, None      # «не собрано» уже сказано выше
+        else:
+            if lval is None:
+                problems.append(("[S2-F01]", "%s: Loss on MinLot %r не разобран"
+                                 % (sym, loss_raw)))
+            elif lval <= 0:
+                problems.append(("[S2-F04]", "%s: Loss on MinLot <= 0" % sym))
+            if lcur and currency and lcur != currency:
+                problems.append(("[S2-F05]", "%s: валюта убытка %s != валюте счёта %s"
+                                 % (sym, lcur, currency)))
         # N из заголовка строки: без сверки --sl-points ни на что не влияет
         m_sl = re.search(r"^Loss on MinLot at\s*(\d+)\s*pts SL:", block, re.M)
         if m_sl is None:

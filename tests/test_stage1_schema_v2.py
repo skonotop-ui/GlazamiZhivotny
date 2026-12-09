@@ -1,21 +1,15 @@
 """Исполняемые тесты контракта SCHEMA 2 (см. docs/STAGE1_SCHEMA_V126.md).
 
-Состояние: реализация SCHEMA 2 не начата, валидатор по-прежнему v1.25.
-Поэтому тесты контракта помечены `expectedFailure` — они описывают требуемое
-поведение и сейчас падают. Это не «зелёные тесты», это зафиксированные красные.
-
-Два режима:
+Состояние: SCHEMA 2 реализована в `tools/validate_stage1_v126.py`; v1.25
+(`tools/validate_stage1.py`) не изменяется и остаётся доступной как прежняя версия.
+Пометок `expectedFailure` нет: каждый тест описывает действующее поведение и
+обязан проходить.
 
     python3 -m unittest tests.test_stage1_schema_v2
-        контрактные тесты ожидаемо падают (показано «expected failures»),
-        спецификационные проверки проходят. CI из-за этого остаётся зелёным.
+        контрактные и спецификационные тесты, все зелёные.
 
-    SCHEMA2_STRICT=1 python3 -m unittest tests.test_stage1_schema_v2
-        expectedFailure снимается, и видно фактическое число падений — это и
-        есть «ожидаемо красный прогон» после появления реализации.
-
-Производственный код не меняется: тесты только запускают существующий
-`tools/validate_stage1.py` через subprocess и читают его вывод.
+Тесты запускают валидатор через subprocess и читают его вывод; сами правила
+проверяются по коду валидатора, а не по тексту этого файла.
 """
 import os
 import subprocess
@@ -245,11 +239,22 @@ class ContractTest(unittest.TestCase):
         self.assert_blocked(self.run_validator(text), "S2-M05", "Stop Out")
 
     def test_s2_m06_margin_at_exact_ceiling_blocked(self):
-        # E = 1000, S = 25 %, k = 1 -> потолок ровно 4000; равенство блокируется
+        # E = 1000, S = 25 %, k = 1 -> потолок ровно 4000.
+        # Маржа ног 8 x 1.00 = 8.00, значит M_used = 3992.00 даёт equality 4000.00.
+        # k передаётся явно: по умолчанию 1.5, и тогда это уже превышение, а не равенство.
         text = build_report(account_overrides={
             "Equity": "1000.00", "Stop Out Level": "25.00%",
-            "Margin Used": "4000.00 USD", "Free Margin": "-3000.00 USD"})
-        self.assert_blocked(self.run_validator(text), "S2-L02", "Stop Out")
+            "Margin Used": "3992.00 USD", "Free Margin": "-2992.00 USD"})
+        proc = self.run_validator(text, "--reserve-k", "1")
+        self.assert_blocked(proc, "S2-L02", "потолок 4000.00")
+        self.assertIn("4000.00", proc.stdout)
+
+    def test_s2_m06_margin_below_ceiling_passes(self):
+        # На цент ниже потолка — условие A выполнено строго, блокировки нет.
+        text = build_report(account_overrides={
+            "Equity": "1000.00", "Stop Out Level": "25.00%",
+            "Margin Used": "3991.99 USD", "Free Margin": "-2991.99 USD"})
+        self.assert_passes(self.run_validator(text, "--reserve-k", "1"))
 
 
     # ------------------------------- дефекты, найденные при аудите v1.26
@@ -288,6 +293,67 @@ class ContractTest(unittest.TestCase):
     def test_s2_p02_ea_allowed_no_blocks(self):
         text = build_report(account_overrides={"EA Allowed": "NO"})
         self.assert_blocked(self.run_validator(text), "S2-P02", "EA Allowed")
+
+    # ------------------------------- аргументы --risk и --reserve-k (D1)
+    def test_risk_limit_equality_passes(self):
+        # Убыток мин. лота 2.00 при лимите ровно 2: условие строгое (lval > risk),
+        # поэтому равенство не блокирует.
+        self.assert_passes(self.run_validator(build_report(), "--risk", "2"))
+
+    def test_risk_limit_below_loss_blocks(self):
+        self.assert_blocked(self.run_validator(build_report(), "--risk", "1.99"),
+                            "S2-R03", "лимит 1.99")
+
+    def test_risk_limit_changes_outcome(self):
+        # Один и тот же отчёт: при лимите 5 проходит, при лимите 1 блокируется.
+        report = build_report()
+        self.assert_passes(self.run_validator(report, "--risk", "5"))
+        self.assert_blocked(self.run_validator(report, "--risk", "1"), "S2-R03")
+
+    def test_risk_argument_invalid_rejected(self):
+        for bad in ("0", "-1", "nan", "inf"):
+            proc = self.run_validator(build_report(), "--risk", bad)
+            self.assertTrue(proc.stdout or proc.stderr,
+                            "--risk %s: пустой вывод" % bad)
+            self.assertEqual(proc.returncode, 1,
+                             "--risk %s: ожидался код 1 (аргумент), получен %d:\n%s"
+                             % (bad, proc.returncode, proc.stdout + proc.stderr))
+            self.assertIn("--risk", proc.stderr)
+            self.assertNotIn("[BLOCKED]", proc.stdout,
+                             "--risk %s: аргумент не должен выглядеть как дефект отчёта" % bad)
+
+    def test_reserve_k_argument_invalid_rejected(self):
+        for bad in ("0.99", "0", "-2", "nan"):
+            proc = self.run_validator(build_report(), "--reserve-k", bad)
+            self.assertEqual(proc.returncode, 1,
+                             "--reserve-k %s: ожидался код 1, получен %d:\n%s"
+                             % (bad, proc.returncode, proc.stdout + proc.stderr))
+            self.assertIn("--reserve-k", proc.stderr)
+            self.assertNotIn("[BLOCKED]", proc.stdout)
+
+    def test_reserve_k_changes_outcome(self):
+        # E = 1000, S = 20 %, M_used + M_new = 3008:
+        #   k = 1.5 -> потолок 3333.33 -> проходит;
+        #   k = 2   -> потолок 2000.00 -> блокируется.
+        text = build_report(account_overrides={
+            "Equity": "1000.00", "Stop Out Level": "20.00%",
+            "Margin Used": "3000.00 USD", "Free Margin": "-2000.00 USD"})
+        self.assert_passes(self.run_validator(text, "--reserve-k", "1.5"))
+        proc = self.run_validator(text, "--reserve-k", "2")
+        self.assert_blocked(proc, "S2-L02", "k = 2")
+
+    # ------------------------------- одно сообщение на один дефект (D5)
+    def test_missing_value_reported_once(self):
+        # NOT COLLECTED не должно давать и «не собрано», и «не разобран».
+        text = build_report(symbol_overrides={"Loss on MinLot at 200 pts SL":
+                                              "NOT COLLECTED"})
+        proc = self.run_validator(text)
+        self.assert_blocked(proc, "S2-F01", "не собрано")
+        lines = [l for l in proc.stdout.split("\n")
+                 if "[S2-F01]" in l and "EURUSD" in l and "Loss on MinLot" in l]
+        self.assertEqual(len(lines), 1,
+                         "на один дефект ожидалось одно сообщение, получено:\n"
+                         + "\n".join(lines))
 
     def test_s2_l02_message_uses_account_currency(self):
         text = build_report(currency="EUR", account_overrides={
