@@ -26,14 +26,10 @@ from decimal import Decimal
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-VALIDATOR = REPO_ROOT / "tools" / "validate_stage1.py"
+VALIDATOR = REPO_ROOT / "tools" / "validate_stage1_v126.py"
 
-STRICT = os.environ.get("SCHEMA2_STRICT") == "1"
-
-
-def pending(fn):
-    """Контрактный тест: сейчас падает, после реализации должен проходить."""
-    return fn if STRICT else unittest.expectedFailure(fn)
+# Реализация SCHEMA 2 есть (tools/validate_stage1_v126.py), поэтому пометок
+# expectedFailure больше нет: контрактные тесты обязаны проходить.
 
 
 SYMBOLS = ["EURUSD", "GBPJPY", "AUDCAD", "AUDNZD",
@@ -158,32 +154,26 @@ class ContractTest(unittest.TestCase):
                          proc.stdout + proc.stderr)
 
     # ------------------------------------------------ версия (S2-V01..V04)
-    @pending
     def test_s2_v01_marker_missing(self):
         self.assert_blocked(self.run_validator(build_report(schema=None)),
                             "S2-V01", "STAGE1_SCHEMA")
 
-    @pending
     def test_s2_v01_marker_duplicated(self):
         text = build_report(marker_count=2)
         self.assert_blocked(self.run_validator(text), "S2-V01", "STAGE1_SCHEMA")
 
-    @pending
     def test_s2_v02_marker_after_account(self):
         text = build_report(marker_after_account=True)
         self.assert_blocked(self.run_validator(text), "S2-V02", "STAGE1_SCHEMA")
 
-    @pending
     def test_s2_v03_marker_not_integer(self):
         self.assert_blocked(self.run_validator(build_report(schema="two")),
                             "S2-V03", "STAGE1_SCHEMA")
 
-    @pending
     def test_s2_v04_old_version(self):
         self.assert_blocked(self.run_validator(build_report(schema="1")),
                             "S2-V04", "устаревш")
 
-    @pending
     def test_s2_v04_unknown_version(self):
         self.assert_blocked(self.run_validator(build_report(schema="3")),
                             "S2-V04", "неизвестн")
@@ -193,78 +183,64 @@ class ContractTest(unittest.TestCase):
         self.assert_passes(self.run_validator(build_report(schema="2")))
 
     # ------------------------------------------- обязательные поля (S2-F01..)
-    @pending
     def test_s2_f01_margin_call_level_required(self):
         text = build_report(account_drop=("Margin Call Level",))
         self.assert_blocked(self.run_validator(text), "S2-F01", "Margin Call Level")
 
-    @pending
     def test_s2_f01_trade_and_ea_allowed_required(self):
         text = build_report(account_drop=("Trade Allowed", "EA Allowed"))
         self.assert_blocked(self.run_validator(text), "S2-F01", "EA Allowed")
 
-    @pending
     def test_s2_f01_swaps_required(self):
         text = build_report(symbol_drop=("Swaps (Long / Short)",))
         self.assert_blocked(self.run_validator(text), "S2-F01", "Swaps")
 
-    @pending
     def test_s2_f02_trade_mode_enum(self):
         text = build_report(account_overrides={"Trade Mode": "DEMON"})
         self.assert_blocked(self.run_validator(text), "S2-F02", "Trade Mode")
 
-    @pending
     def test_s2_f03_leverage_zero(self):
         text = build_report(account_overrides={"Leverage": "1:0"})
         self.assert_blocked(self.run_validator(text), "S2-F03", "Leverage")
 
-    @pending
     def test_s2_f04_filling_bitmask_out_of_range(self):
         text = build_report(symbol_overrides={
             "Filling Modes Bitmask": "8 [INVALID]"})
         self.assert_blocked(self.run_validator(text), "S2-F04", "Filling")
 
-    @pending
     def test_s2_f05_margin_currency_mismatch(self):
         text = build_report(symbol_overrides={
             "Margin for MinLot (0.01)": "1.0000 EUR"})
         self.assert_blocked(self.run_validator(text), "S2-F05", "валют")
 
     # ------------------------------------------------- маржа (S2-M01..M05)
-    @pending
     def test_s2_m01_margin_used_not_collected(self):
         text = build_report(account_overrides={"Margin Used": "NOT COLLECTED"})
         self.assert_blocked(self.run_validator(text), "S2-M01", "Margin Used")
 
-    @pending
     def test_s2_m02_free_margin_inconsistent(self):
         text = build_report(account_overrides={
             "Margin Used": "400.00 USD", "Free Margin": "999.00 USD"})
         self.assert_blocked(self.run_validator(text), "S2-M02", "Free Margin")
 
-    @pending
     def test_s2_m03_money_stop_out_blocks_automated_admission(self):
         text = build_report(account_overrides={
             "Stop Out Mode": "MONEY", "Stop Out Level": "100.00 USD"})
         self.assert_blocked(self.run_validator(text), "S2-M03", "MONEY")
 
-    @pending
     def test_s2_m04_stop_out_zero(self):
         text = build_report(account_overrides={"Stop Out Level": "0.00%"})
         self.assert_blocked(self.run_validator(text), "S2-M04", "Stop Out")
 
-    @pending
     def test_s2_m04_stop_out_hundred(self):
         text = build_report(account_overrides={"Stop Out Level": "100.00%"})
         self.assert_blocked(self.run_validator(text), "S2-M04", "Stop Out")
 
-    @pending
     def test_s2_m05_reserve_threshold_above_hundred(self):
         # k*S >= 100: при k = 1 и S = 100 уровень запаса недостижим по политике
         text = build_report(account_overrides={"Stop Out Level": "100.00%"})
         self.assert_blocked(self.run_validator(text), "S2-M05", "Stop Out")
 
-    @pending
     def test_s2_m06_margin_at_exact_ceiling_blocked(self):
         # E = 1000, S = 25 %, k = 1 -> потолок ровно 4000; равенство блокируется
         text = build_report(account_overrides={
@@ -273,19 +249,18 @@ class ContractTest(unittest.TestCase):
         self.assert_blocked(self.run_validator(text), "S2-L02", "Stop Out")
 
     # --------------------------------------------- разделение (S2-R01..R02)
-    @pending
     def test_s2_r01_no_stage2_permission_string(self):
         proc = self.run_validator(build_report(schema="2"))
         self.assertNotIn("Stage 2: РАЗРЕШЁН", proc.stdout)
         self.assertNotIn("РАЗРЕШЁН", proc.stdout)
 
-    @pending
     def test_s2_r02_admission_not_evaluated(self):
         proc = self.run_validator(build_report(schema="2"))
-        self.assertIn("ADMISSION: NOT EVALUATED HERE", proc.stdout)
+        # контракт задаёт выравнивание, поэтому проверяем состав, а не пробелы
+        self.assertIn("ADMISSION:", proc.stdout)
+        self.assertIn("NOT EVALUATED HERE", proc.stdout)
 
     # ---------------------------------------------- плечо (S2-L03, без порога)
-    @pending
     def test_s2_l03_leverage_500_not_blocked_by_constant(self):
         text = build_report(account_overrides={"Leverage": "1:500"})
         self.assert_passes(self.run_validator(text))

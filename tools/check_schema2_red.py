@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
-"""Проверка «ожидаемого красного прогона» контракта SCHEMA 2.
+"""Проверка выполнения контракта SCHEMA 2 в CI.
 
-Зачем: тесты `tests/test_stage1_schema_v2.py` помечены `expectedFailure`, потому
-что SCHEMA 2 не реализована. Обычный прогон из-за этого зелёный, и по нему
-нельзя убедиться, что тесты действительно падают. Этот скрипт запускает их в
-строгом режиме и требует ровно ожидаемую картину:
+История: пока SCHEMA 2 не была реализована, скрипт подтверждал «ожидаемо
+красный» прогон (23 падения из 28). После реализации v1.26 он проверяет
+обратное — что контракт выполнен и тесты проходят по-настоящему:
 
     * выполнено ровно 28 тестов;
-    * падений ровно 23 (`FAIL:`);
+    * падений ноль (`FAIL:`);
     * ошибок выполнения ноль (`ERROR:`);
-    * неожиданных успехов ноль (`UNEXPECTED SUCCESS:`);
-    * код возврата unittest ненулевой.
+    * неожиданных успехов ноль;
+    * код возврата unittest нулевой.
 
-Проверять только количество `FAIL:` мало: 23 ожидаемых падения плюс ошибка
-импорта или фикстуры дали бы ту же цифру, и ложный успех прошёл бы незамеченным.
-
-Успех означает: контракт зафиксирован тестами и не выполнен — ровно то
-состояние, в котором проект сейчас находится.
+Смысл тот же: подтверждение должно быть машинным, а не словесным. Если контракт
+снова начнёт расходиться с реализацией, job упадёт.
 
 Использование:
     python3 tools/check_schema2_red.py
@@ -29,7 +25,7 @@ import sys
 MODULE = "tests.test_stage1_schema_v2"
 
 EXPECTED_RAN = 28
-EXPECTED_FAILURES = 23
+EXPECTED_FAILURES = 0
 
 
 def analyze(output: str, returncode: int):
@@ -48,9 +44,9 @@ def analyze(output: str, returncode: int):
     }
 
     problems = []
-    if returncode == 0:
-        problems.append("unittest завершился с кодом 0: контракт, вероятно, "
-                        "реализован — уберите expectedFailure")
+    if returncode != 0:
+        problems.append("unittest завершился с кодом %d: контракт не выполняется"
+                        % returncode)
     if ran is None:
         problems.append("в выводе нет строки 'Ran N tests' — прогон не состоялся")
     elif counts["ran"] != EXPECTED_RAN:
@@ -67,7 +63,7 @@ def analyze(output: str, returncode: int):
 
 
 def main() -> int:
-    env = dict(os.environ, SCHEMA2_STRICT="1")
+    env = dict(os.environ)
     proc = subprocess.run(
         [sys.executable, "-m", "unittest", MODULE],
         capture_output=True, text=True, env=env)
@@ -75,12 +71,12 @@ def main() -> int:
     print(out)
 
     ok, problems, counts = analyze(out, proc.returncode)
-    print("=== строгий прогон: тестов %s, падений %d, ошибок %d, "
+    print("=== прогон контракта: тестов %s, падений %d, ошибок %d, "
           "неожиданных успехов %d, код %d ==="
           % (counts["ran"], counts["failures"], counts["errors"],
              counts["unexpected"], counts["returncode"]))
     print("=== ожидалось: тестов %d, падений %d, ошибок 0, "
-          "неожиданных успехов 0, код != 0 ==="
+          "неожиданных успехов 0, код 0 ==="
           % (EXPECTED_RAN, EXPECTED_FAILURES))
 
     if not ok:
@@ -88,8 +84,8 @@ def main() -> int:
             print("ОШИБКА: " + p, file=sys.stderr)
         return 1
 
-    print("ожидаемый красный прогон подтверждён: %d падений из %d"
-          % (counts["failures"], counts["ran"]))
+    print("контракт SCHEMA 2 выполнен: %d тестов, падений %d"
+          % (counts["ran"], counts["failures"]))
     return 0
 
 
