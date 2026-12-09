@@ -41,7 +41,9 @@ class ManifestComparisonTest(unittest.TestCase):
 
     def line(self, name, path=None, extra="", size=None, digest=None):
         full = os.path.join(self.res, name)
-        digest = digest or hashlib.sha256(open(full, "rb").read()).hexdigest()
+        if digest is None:
+            with open(full, "rb") as fh:
+                digest = hashlib.sha256(fh.read()).hexdigest()
         size = os.path.getsize(full) if size is None else size
         path = f"results_v31/{name}" if path is None else path
         return f"| `{path}` | {size} | `{digest}` |{extra}\n"
@@ -234,6 +236,54 @@ class ManifestComparisonTest(unittest.TestCase):
         body[0] = self.line(NAMES[0], path="results_v31\\" + NAMES[0])
         self.write_ref(body)
         self.assert_fails("неверный путь")
+
+
+    # ------------------- граничные разделители и строки вне формата (DEF-CI-04)
+    def test_double_leading_pipe_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = "|" + body[0].strip("\n") + "\n"
+        self.write_ref(body)
+        self.assert_fails("лишние граничные разделители")
+
+    def test_double_trailing_pipe_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = body[0].rstrip("\n") + "|\n"
+        self.write_ref(body)
+        self.assert_fails("лишние граничные разделители")
+
+    def test_double_bordered_header_rejected(self):
+        body = "|| файл | байт | sha256 ||\n|---|---|---|\n"
+        body += "".join(self.line(n) for n in NAMES)
+        with open(self.ref, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        self.assert_fails("лишние граничные разделители")
+
+    def test_double_bordered_separator_rejected(self):
+        body = "| файл | байт | sha256 |\n||---|---|---||\n"
+        body += "".join(self.line(n) for n in NAMES)
+        with open(self.ref, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        self.assert_fails("лишние граничные разделители")
+
+    def test_data_row_without_leading_pipe_rejected(self):
+        # внутри таблицы строка без начального "|" — не молчаливый пропуск
+        body = [self.line(n) for n in NAMES]
+        row = body[0].strip("\n")[1:]
+        body.insert(1, " " + NAMES[0] + " | 10 | `" + "a" * 64 + "` |\n")
+        self.write_ref(body)
+        self.assert_fails("без начального |")
+
+    def test_pipe_less_valid_looking_row_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        row = body[0].strip("\n")[1:-1].lstrip()
+        body.insert(1, row + "\n")
+        self.write_ref(body)
+        self.assert_fails("без начального |")
+
+    def test_single_boundary_row_accepted(self):
+        # нормальная строка с одной парой внешних "|" проходит
+        self.write_ref([self.line(n) for n in NAMES])
+        self.assertEqual(self.run_cmp(), 0)
 
     def test_content_drift_rejected(self):
         with open(os.path.join(self.res, "summary.json"), "wb") as fh:
