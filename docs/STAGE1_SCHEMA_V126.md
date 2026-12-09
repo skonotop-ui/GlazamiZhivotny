@@ -69,6 +69,8 @@ STAGE1_SCHEMA: 2
 | Leverage | целое | ≥ 1 |
 | Balance | число | конечное |
 | Equity | число | конечное |
+| Margin Used | число + валюта | ≥ 0, валюта = `Currency`; `NOT COLLECTED` → `BLOCKED` |
+| Free Margin | число + валюта | валюта = `Currency`; проверка `Free Margin ≈ Equity − Margin Used` в допуске на округление, расхождение → `BLOCKED` |
 | Stop Out Mode | перечисление | `PERCENT`, `MONEY` |
 | Stop Out Level | число + суффикс | ≥ 0; суффикс `%` при `PERCENT`, валюта счёта при `MONEY` |
 | Margin Call Level | число + суффикс | то же правило |
@@ -135,6 +137,7 @@ ADMISSION:  NOT EVALUATED HERE
 | Проверка | ID | Смысл |
 |---|---|---|
 | Маржа мин. лота ≤ Equity | S2-L01 | иначе на счёте нельзя открыть даже минимальный объём |
+| Согласованность `Free Margin` и `Equity − Margin Used` | S2-L04 | расхождение означает, что поля собраны из разных моментов |
 | Условие A из [MARGIN_MATH.md](MARGIN_MATH.md) | S2-L02 | `M_used + M_new ≤ 100·E/(k·S)`; **формула первой редакции была неверна и заменена** |
 | Плечо записывается, но не сравнивается с числом | S2-L03 | плечо — факт для расчёта маржи, а не критерий |
 
