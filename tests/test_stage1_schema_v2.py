@@ -82,6 +82,19 @@ def build_report(schema="2", marker_count=1, marker_after_account=False,
                  account_overrides=None, account_drop=(), extra_account=(),
                  symbol_overrides=None, symbol_drop=(), currency="USD"):
     """Собирает отчёт в формате скрипта Stage_1_Broker_Diagnostics.mq5."""
+    account_lines = _lines(ACCOUNT_DEFAULT, account_overrides, account_drop, currency)
+    symbol_lines = _lines(SYMBOL_DEFAULT, symbol_overrides, symbol_drop, currency)
+
+    def _counters(lines, copies=1):
+        collected = sum(1 for line in lines
+                        if not line.split(": ", 1)[1].upper().startswith("NOT COLLECTED"))
+        return collected * copies, (len(lines) - collected) * copies
+
+    collected, missing = _counters(account_lines)
+    sym_collected, sym_missing = _counters(symbol_lines, len(SYMBOLS))
+    collected += sym_collected
+    missing += sym_missing
+
     body = []
     body.append("==================================================")
     body.append("STAGE 1: ROBOROFOREX PROCENT MT5 DIAGNOSTICS REPORT")
@@ -93,7 +106,7 @@ def build_report(schema="2", marker_count=1, marker_after_account=False,
 
     body.append("")
     body.append("[1. ACCOUNT PARAMETERS]")
-    body.extend(_lines(ACCOUNT_DEFAULT, account_overrides, account_drop, currency))
+    body.extend(account_lines)
     if schema is not None and marker_after_account:
         body.insert(body.index("[1. ACCOUNT PARAMETERS]") + 2,
                     "STAGE1_SCHEMA: %s" % schema)
@@ -104,12 +117,12 @@ def build_report(schema="2", marker_count=1, marker_after_account=False,
     for sym in SYMBOLS:
         body.append("")
         body.append("--- %s ---" % sym)
-        body.extend(_lines(SYMBOL_DEFAULT, symbol_overrides, symbol_drop, currency))
+        body.extend(symbol_lines)
 
     body.append("")
     body.append("[3. DATA COMPLETENESS]")
-    body.append("Collected fields: 120")
-    body.append("Missing fields: 0")
+    body.append("Collected fields: %d" % collected)
+    body.append("Missing fields: %d" % missing)
     body.append("File write errors: 0")
     body.append("")
     body.append("==================================================")
@@ -282,9 +295,14 @@ class ContractTest(unittest.TestCase):
         text = build_report(account_overrides={"Account Login": "1234.5"})
         self.assert_blocked(self.run_validator(text), "S2-F03", "Account Login")
 
-    def test_s2_f05_stop_out_percent_requires_sign(self):
-        text = build_report(account_overrides={"Stop Out Level": "20"})
-        self.assert_blocked(self.run_validator(text), "S2-F05", "Stop Out")
+    def test_s2_f03_stop_out_malformed_single_id(self):
+        # A11: ошибка разбора числа — всегда S2-F03, независимо от наличия "%"
+        for raw in ("20", "20 %", "20,00%", "abc%"):
+            text = build_report(account_overrides={"Stop Out Level": raw})
+            proc = self.run_validator(text)
+            self.assert_blocked(proc, "S2-F03", "Stop Out")
+            self.assertNotIn("[S2-F05] Stop Out", proc.stdout,
+                             "Stop Out не должен уходить в S2-F05: %r" % raw)
 
     def test_s2_p01_trade_allowed_no_blocks(self):
         text = build_report(account_overrides={"Trade Allowed": "NO"})
@@ -363,6 +381,93 @@ class ContractTest(unittest.TestCase):
         self.assert_blocked(proc, "S2-L02", "EUR")
         self.assertNotIn("USD", proc.stdout)
 
+    # ------------------------------- целостность (S2-S01, A1/A12/счётчики)
+    def test_s2_s01_missing_account_heading(self):
+        text = build_report().replace("[1. ACCOUNT PARAMETERS]\n", "")
+        self.assert_blocked(self.run_validator(text), "S2-S01", "[1. ACCOUNT")
+
+    def test_s2_s01_missing_symbols_heading(self):
+        text = build_report().replace("[2. SYMBOLS SPECIFICATIONS]\n", "")
+        self.assert_blocked(self.run_validator(text), "S2-S01", "[2. SYMBOLS")
+
+    def test_s2_s01_duplicate_heading(self):
+        text = build_report().replace("[3. DATA COMPLETENESS]",
+                                      "[3. DATA COMPLETENESS]\n[3. DATA COMPLETENESS]")
+        self.assert_blocked(self.run_validator(text), "S2-S01", "ровно один")
+
+    def test_s2_s01_collected_counter_must_match_body(self):
+        text = build_report().replace("Collected fields: 113", "Collected fields: 0")
+        self.assert_blocked(self.run_validator(text), "S2-S01", "по телу отчёта")
+
+    def test_s2_s01_missing_counter_must_match_body(self):
+        text = build_report().replace("Missing fields: 0", "Missing fields: 3")
+        self.assert_blocked(self.run_validator(text), "S2-S01", "по телу отчёта")
+
+    # ------------------------------- дубли (S2-S02, A7/A8)
+    def test_s2_s02_duplicate_account_field(self):
+        text = build_report().replace("Equity: 1000.00",
+                                      "Equity: 1000.00\nEquity: 99999.00")
+        self.assert_blocked(self.run_validator(text), "S2-S02", "Equity")
+
+    def test_s2_s02_duplicate_identical_values_blocked(self):
+        # даже одинаковые значения — BLOCKED: значение не выбирается
+        text = build_report().replace("Equity: 1000.00",
+                                      "Equity: 1000.00\nEquity: 1000.00")
+        self.assert_blocked(self.run_validator(text), "S2-S02", "Equity")
+
+    def test_s2_s02_duplicate_symbol_block(self):
+        base = build_report()
+        tail = base.split("--- EURUSD ---")[1].split("\n--- ")[0]
+        text = base + "\n--- EURUSD ---" + tail
+        self.assert_blocked(self.run_validator(text), "S2-S02", "EURUSD")
+
+    def test_s2_s02_duplicate_symbol_field(self):
+        text = build_report().replace(
+            "Loss on MinLot at 200 pts SL: 2.0000 USD",
+            "Loss on MinLot at 200 pts SL: 2.0000 USD\n"
+            "Loss on MinLot at 200 pts SL: 2.0000 USD")
+        self.assert_blocked(self.run_validator(text), "S2-S02", "Loss on MinLot")
+
+    # ------------------------------- валюта денежных полей (S2-C01, A4)
+    def test_s2_c01_account_money_without_currency(self):
+        text = build_report(account_overrides={"Margin Used": "0.00"})
+        proc = self.run_validator(text)
+        self.assert_blocked(proc, "S2-C01", "без кода валюты")
+        self.assertNotIn("в 0, а валюта", proc.stdout,
+                         "сообщение не должно выглядеть как расхождение валют")
+
+    def test_s2_c01_symbol_money_without_currency(self):
+        text = build_report(symbol_overrides={"Margin for MinLot (0.01)": "1.0000"})
+        self.assert_blocked(self.run_validator(text), "S2-C01", "Margin for MinLot")
+
+    # ------------------------------- минимальный лот (A9)
+    def test_s2_f04_lot_suffix_must_match_volume_min(self):
+        text = build_report().replace("Margin for MinLot (0.01):",
+                                      "Margin for MinLot (0.02):")
+        self.assert_blocked(self.run_validator(text), "S2-F04", "не совпадает")
+
+    # ------------------------------- позиция маркера (A10)
+    def test_s2_v02_broker_in_first_line(self):
+        text = "Broker: RoboForex\n" + build_report()
+        self.assert_blocked(self.run_validator(text), "S2-V02", "STAGE1_SCHEMA")
+
+    # ------------------------------- строгая грамматика чисел
+    def test_number_grammar_rejects_exponent(self):
+        text = build_report(account_overrides={"Equity": "1e3",
+                                               "Free Margin": "1000.00 USD"})
+        self.assert_blocked(self.run_validator(text), "S2-F03", "Equity")
+
+    def test_number_grammar_rejects_leading_dot(self):
+        text = build_report(account_overrides={"Equity": ".5",
+                                               "Free Margin": "1000.00 USD"})
+        self.assert_blocked(self.run_validator(text), "S2-F03", "Equity")
+
+    # ------------------------------- маржа мин. лота (S2-L01, A2)
+    def test_s2_l01_margin_above_equity(self):
+        text = build_report(account_overrides={"Equity": "1000.00"},
+                            symbol_overrides={"Margin for MinLot (0.01)": "1500.00 USD"})
+        self.assert_blocked(self.run_validator(text), "S2-L01", "больше Equity")
+
     # --------------------------------------------- разделение (S2-R01..R02)
     def test_s2_r01_no_stage2_permission_string(self):
         proc = self.run_validator(build_report(schema="2"))
@@ -379,6 +484,35 @@ class ContractTest(unittest.TestCase):
     def test_s2_l03_leverage_500_not_blocked_by_constant(self):
         text = build_report(account_overrides={"Leverage": "1:500"})
         self.assert_passes(self.run_validator(text))
+
+
+class MoneyParserTest(unittest.TestCase):
+    """money() различает три состояния и не усекает числовую часть."""
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "validator_v126", REPO_ROOT / "tools" / "validate_stage1_v126.py")
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+
+    def test_three_states_are_distinct(self):
+        money = self.mod.money
+        self.assertEqual(money("500 USD")[0], self.mod.MONEY_OK)
+        self.assertEqual(money("500")[0], self.mod.MONEY_NO_CODE)
+        self.assertEqual(money(".5")[0], self.mod.MONEY_BAD)
+        self.assertEqual(money("5 usd")[0], self.mod.MONEY_BAD)
+        self.assertEqual(money("5 USDX")[0], self.mod.MONEY_BAD)
+        self.assertEqual(money("")[0], self.mod.MONEY_BAD)
+
+    def test_numeric_part_is_not_truncated(self):
+        money = self.mod.money
+        self.assertEqual(money("500")[1], 500.0)
+        self.assertEqual(money("1000")[1], 1000.0)
+        self.assertEqual(money("0.5")[1], 0.5)
+        self.assertEqual(money("500 USD")[1], 500.0)
+        self.assertEqual(money("500 USD")[2], "USD")
+        self.assertIsNone(money("500")[2], "без кода валюты валюта не выдумывается")
 
 
 class SpecNumbersTest(unittest.TestCase):

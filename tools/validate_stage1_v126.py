@@ -6,10 +6,19 @@
   * обязательный идентификатор версии `STAGE1_SCHEMA: 2` (S2-V01..V04);
   * полный набор обязательных полей с типами и допустимыми значениями
     (S2-F01..F06), включая `Margin Used` и `Free Margin`;
-  * проверка маржи по определению уровня маржи (S2-M01..M06, S2-L01..L02);
+  * строгая грамматика чисел и тройной результат разбора денежных значений:
+    число с валютой, число без валюты (`S2-C01`), ошибка разбора (`S2-F01`);
+  * целостность отчёта (S2-S01): маркер, три заголовка ровно по одному разу,
+    счётчики, измеренные по телу отчёта;
+  * запрет дублей (S2-S02): повтор поля или блока символа блокирует отчёт;
+  * проверка маржи по определению уровня маржи (S2-M01..M05, S2-L01..L02);
   * никакого универсального порога плеча: плечо — факт, а не критерий (S2-L03);
+  * запрет торговли и советников не проходит молча (S2-P01, S2-P02);
   * разделение результатов: `VALIDATION`, `RISK`, `ADMISSION`.
     Допуск к Stage 2 валидатор не выносит никогда (S2-R01, S2-R02).
+
+Реестр правил — `docs/STAGE1_SCHEMA_V126.md`, §12; структурную трассировку
+проверяет `tests/test_rule_registry.py`.
 
 Каждая блокировка печатается с идентификатором правила: без него тест не может
 отличить нужный отказ от постороннего.
@@ -70,20 +79,47 @@ def field(text, label, scope=None, allow_suffix=False):
     return m.group(1).strip() if m else None
 
 
+# Грамматика чисел закреплена в контракте: экспонента, ведущая точка,
+# хвостовая точка, знак "+" и разделители тысяч — не число, а ошибка разбора.
+NUMBER_RE = re.compile(r"-?\d+(\.\d{1,5})?")
+
+
 def num(text):
-    try:
-        v = float(text)
-    except (TypeError, ValueError):
+    if not isinstance(text, str):
         return None
-    return v if math.isfinite(v) else None
+    raw = text.strip()
+    if not NUMBER_RE.fullmatch(raw):
+        return None
+    return float(raw)
+
+
+MONEY_OK = "OK"                # число с кодом валюты
+MONEY_NO_CODE = "NO CURRENCY"  # корректное число без кода валюты
+MONEY_BAD = "BAD"              # не число
+
+MONEY_RE = re.compile(r"(-?\d+(?:\.\d{1,5})?)(?: ([A-Z]{3}))?")
 
 
 def money(text):
-    """Возвращает (значение, валюта) или (None, None)."""
-    m = re.match(r"^([-\d.]+)\s*([A-Za-z0-9.]+)$", (text or "").strip())
+    """Тройной результат: (состояние, значение, код валюты).
+
+    Разделение состояния и значения не даёт «нет валюты» превратиться в
+    выдуманный токен, а числовая часть никогда не усекается: строка либо
+    разобрана целиком, либо признана некорректной.
+    """
+    raw = (text or "").strip()
+    m = MONEY_RE.fullmatch(raw)
     if not m:
-        return None, None
-    return num(m.group(1)), m.group(2)
+        return MONEY_BAD, None, None
+    if m.group(2) is None:
+        return MONEY_NO_CODE, float(m.group(1)), None
+    return MONEY_OK, float(m.group(1)), m.group(2)
+
+
+def count_field(text, label, allow_suffix=False):
+    """Сколько раз метка встречается как поле: для обнаружения дублей."""
+    pattern = (r"^%s[^:\n]*:" if allow_suffix else r"^%s:") % re.escape(label)
+    return len(re.findall(pattern, text, re.M))
 
 
 class Report:
@@ -92,6 +128,7 @@ class Report:
         self.account = text
         self.symbols = {}
         self.raw_symbols = {}
+        self.duplicate_symbols = []
 
     def load(self):
         cut = self.text.find("[2. SYMBOLS SPECIFICATIONS]")
@@ -99,7 +136,13 @@ class Report:
             self.account = self.text[:cut]
         parts = re.split(r"^---\s*(\S+)\s*---\s*$", self.text, flags=re.M)
         for i in range(1, len(parts), 2):
-            self.raw_symbols[parts[i].upper()] = parts[i + 1]
+            key = parts[i].upper()
+            if key in self.raw_symbols:
+                # второй блок не перезаписывает первый и не выбирается вместо него
+                if key not in self.duplicate_symbols:
+                    self.duplicate_symbols.append(key)
+                continue
+            self.raw_symbols[key] = parts[i + 1]
 
 
 def check_version(text, problems):
@@ -111,9 +154,9 @@ def check_version(text, problems):
         problems.append(("[S2-V01]", "идентификатор STAGE1_SCHEMA встречается %d раза"
                          % len(markers)))
         return False
-    broker_pos = text.find("\nBroker:")
+    broker = re.search(r"^Broker:", text, re.M)
     marker_pos = text.find("STAGE1_SCHEMA:")
-    if broker_pos > 0 and marker_pos > broker_pos:
+    if broker is not None and marker_pos > broker.start():
         problems.append(("[S2-V02]", "STAGE1_SCHEMA расположен после блока Broker"))
         return False
     raw = markers[0].strip()
@@ -131,26 +174,65 @@ def check_version(text, problems):
     return True
 
 
-def check_integrity(text, problems):
+HEADINGS = ("[1. ACCOUNT PARAMETERS]", "[2. SYMBOLS SPECIFICATIONS]",
+            "[3. DATA COMPLETENESS]")
+
+
+def count_fields(rep):
+    """Сколько обязательных полей реально собрано и сколько не собрано.
+
+    Считаются только обязательные метки контракта: счётчик не выдумывает
+    формулу, а измеряется по телу отчёта.
+    """
+    collected = missing = 0
+    blocks = [rep.account] + [rep.raw_symbols[sym] for sym in REQUIRED_SYMBOLS
+                              if sym in rep.raw_symbols]
+    for index, block in enumerate(blocks):
+        labels = ACCOUNT_FIELDS if index == 0 else SYMBOL_FIELDS
+        for label in labels:
+            raw = field(block, label,
+                        allow_suffix=label in ("Margin for MinLot", "Loss on MinLot"))
+            if raw is None:
+                continue
+            if raw.upper().startswith(MISSING):
+                missing += 1
+            else:
+                collected += 1
+    return collected, missing
+
+
+def check_integrity(text, rep, problems):
     if "END OF REPORT" not in text:
         problems.append(("[S2-S01]", "маркер END OF REPORT отсутствует (файл обрезан)"))
-    if "[3. DATA COMPLETENESS]" not in text:
-        problems.append(("[S2-S01]", "секция [3. DATA COMPLETENESS] отсутствует"))
-    for label, need in (("Collected fields", None), ("Missing fields", 0),
-                        ("File write errors", 0)):
+    for heading in HEADINGS:
+        seen = text.count(heading)
+        if seen != 1:
+            problems.append(("[S2-S01]", "заголовок %s встречается %d раза, ожидался "
+                                        "ровно один" % (heading, seen)))
+
+    collected, missing = count_fields(rep)
+    for label, measured in (("Collected fields", collected),
+                            ("Missing fields", missing),
+                            ("File write errors", 0)):
         raw = field(text, label)
         value = num(raw)
         if value is None:
             problems.append(("[S2-S01]", "счётчик %s отсутствует" % label))
-        elif need is not None and int(value) != need:
-            problems.append(("[S2-S01]", "%s = %d, ожидалось %d"
-                             % (label, int(value), need)))
+        elif int(value) != measured:
+            problems.append(("[S2-S01]", "%s = %d, по телу отчёта %d"
+                             % (label, int(value), measured)))
 
 
 def check_account(rep, problems):
     """Возвращает разобранные поля счёта."""
     acc = {}
     for label in ACCOUNT_FIELDS:
+        seen = count_field(rep.account, label)
+        if seen > 1:
+            problems.append(("[S2-S02]", "поле %s встречается %d раза: значение не "
+                                        "выбирается ни первое, ни последнее"
+                             % (label, seen)))
+            continue
         raw = field(rep.account, label)
         if raw is None:
             if label in ("Margin Used", "Free Margin"):
@@ -213,12 +295,12 @@ def check_account(rep, problems):
     mc_raw = acc.get("Margin Call Level", "")
     if mc_raw:
         mode = acc.get("Stop Out Mode", "").upper()
-        m = re.fullmatch(r"([\d.]+)\s*(\S+)", mc_raw)
+        m = re.fullmatch(r"(-?\d+(?:\.\d{1,5})?)(%| ?[A-Z]{3})", mc_raw)
         if not m:
-            problems.append(("[S2-F06]", "Margin Call Level = %r не разобран"
-                             % mc_raw))
+            problems.append(("[S2-F06]", "Margin Call Level = %r не разобран: "
+                                        "ожидался вид 'N%%' или 'N XXX'" % mc_raw))
         else:
-            value, suffix = num(m.group(1)), m.group(2)
+            value, suffix = float(m.group(1)), m.group(2).strip()
             if value is None or value < 0:
                 problems.append(("[S2-F06]", "Margin Call Level = %r вне >= 0"
                                  % mc_raw))
@@ -231,15 +313,20 @@ def check_account(rep, problems):
                                  % (currency, suffix)))
 
     # Margin Used / Free Margin: значение + валюта счёта, согласованность
-    mu, mu_cur = money(acc.get("Margin Used"))
-    fm, fm_cur = money(acc.get("Free Margin"))
+    mu_st, mu, mu_cur = money(acc.get("Margin Used"))
+    fm_st, fm, fm_cur = money(acc.get("Free Margin"))
     eq = num(acc.get("Equity"))
-    if acc.get("Margin Used") is not None and mu is None:
-        problems.append(("[S2-M01]", "Margin Used = %r не разобран" % acc["Margin Used"]))
-    if acc.get("Free Margin") is not None and fm is None:
-        problems.append(("[S2-M02]", "Free Margin = %r не разобран" % acc["Free Margin"]))
-    for value, cur, label in ((mu, mu_cur, "Margin Used"), (fm, fm_cur, "Free Margin")):
-        if value is not None and cur and currency and cur != currency:
+    for state, value, cur, label, rule in (
+            (mu_st, mu, mu_cur, "Margin Used", "[S2-M01]"),
+            (fm_st, fm, fm_cur, "Free Margin", "[S2-M02]")):
+        if acc.get(label) is None:
+            continue                      # отсутствие уже сообщено выше
+        if state == MONEY_BAD:
+            problems.append((rule, "%s = %r не разобран" % (label, acc[label])))
+        elif state == MONEY_NO_CODE:
+            problems.append(("[S2-C01]", "%s = %r без кода валюты (ожидался вида "
+                                        "'1000.00 USD')" % (label, acc[label])))
+        elif cur and currency and cur != currency:
             problems.append(("[S2-F05]", "%s в %s, а валюта счёта %s"
                              % (label, cur, currency)))
     if mu is not None and fm is not None and eq is not None:
@@ -251,12 +338,12 @@ def check_account(rep, problems):
     so_mode = acc.get("Stop Out Mode", "").upper()
     so_raw = acc.get("Stop Out Level", "")
     if so_mode == "PERCENT":
-        m = re.fullmatch(r"([\d.]+)\s*%", so_raw)
-        so = num(m.group(1)) if m else None
+        m = re.fullmatch(r"(-?\d+(?:\.\d{1,5})?)%", so_raw)
+        so = float(m.group(1)) if m else None
         if so is None:
-            problems.append(("[S2-F05]" if not so_raw.endswith("%") else "[S2-F03]",
-                             "Stop Out Level = %r: при PERCENT ожидался вид "
-                             "'N%%'" % so_raw))
+            # ошибка разбора числа — один идентификатор независимо от суффикса
+            problems.append(("[S2-F03]", "Stop Out Level = %r: при PERCENT ожидался "
+                                        "вид 'N%%'" % so_raw))
         else:
             if so <= 0 or so >= 100:
                 problems.append(("[S2-M04]", "Stop Out %.2f%% вне (0, 100): "
@@ -280,6 +367,14 @@ def check_symbols(rep, acc, problems, risk, sl_points):
         block = rep.raw_symbols[sym]
         missing = set()
         for label in SYMBOL_FIELDS:
+            seen = count_field(block, label,
+                               allow_suffix=label in ("Margin for MinLot",
+                                                      "Loss on MinLot"))
+            if seen > 1:
+                problems.append(("[S2-S02]", "%s: поле %s встречается %d раза: "
+                                            "значение не выбирается" % (sym, label, seen)))
+                missing.add(label)
+                continue
             raw = field(block, label,
                         allow_suffix=label in ("Margin for MinLot", "Loss on MinLot"))
             if raw is None or raw.upper().startswith(MISSING):
@@ -336,33 +431,51 @@ def check_symbols(rep, acc, problems, risk, sl_points):
                              % (sym, exmode, "/".join(sorted(EXEC_MODES)))))
 
         margin_raw = field(block, "Margin for MinLot", allow_suffix=True) or ""
-        mval, mcur = money(margin_raw)
+        m_st, mval, mcur = money(margin_raw)
         if "Margin for MinLot" in missing:
             mval, mcur = None, None      # «не собрано» уже сказано выше
-        elif mval is None:
+        elif m_st == MONEY_BAD:
             problems.append(("[S2-F01]", "%s: Margin for MinLot %r не разобран"
                              % (sym, margin_raw)))
+            mval = None
         else:
-            if mval <= 0:
-                problems.append(("[S2-F04]", "%s: Margin for MinLot <= 0" % sym))
-            if mcur and currency and mcur != currency:
+            if m_st == MONEY_NO_CODE:
+                problems.append(("[S2-C01]", "%s: Margin for MinLot %r без кода "
+                                            "валюты" % (sym, margin_raw)))
+            elif mcur and currency and mcur != currency:
                 problems.append(("[S2-F05]", "%s: валюта маржи %s != валюте счёта %s"
                                  % (sym, mcur, currency)))
-            margin_sum += mval
+            if mval <= 0:
+                problems.append(("[S2-F04]", "%s: Margin for MinLot <= 0" % sym))
+            else:
+                margin_sum += mval
+
+        # N в заголовке строки — это объём лота; он обязан совпасть с Volume Min
+        m_n = re.search(r"^Margin for MinLot \((\d+(?:\.\d{1,5})?)\):", block, re.M)
+        if m_n is None:
+            problems.append(("[S2-F01]", "%s: в строке Margin for MinLot нет '(N)'"
+                             % sym))
+        elif vmin is not None and abs(float(m_n.group(1)) - vmin) > 1e-9:
+            problems.append(("[S2-F04]", "%s: Margin for MinLot (%.2f) не совпадает "
+                                        "с Volume Min %.2f" % (sym, float(m_n.group(1)), vmin)))
 
         loss_raw = field(block, "Loss on MinLot", allow_suffix=True) or ""
-        lval, lcur = money(loss_raw)
+        l_st, lval, lcur = money(loss_raw)
         if "Loss on MinLot" in missing:
             lval, lcur = None, None      # «не собрано» уже сказано выше
+        elif l_st == MONEY_BAD:
+            problems.append(("[S2-F01]", "%s: Loss on MinLot %r не разобран"
+                             % (sym, loss_raw)))
+            lval = None
         else:
-            if lval is None:
-                problems.append(("[S2-F01]", "%s: Loss on MinLot %r не разобран"
+            if l_st == MONEY_NO_CODE:
+                problems.append(("[S2-C01]", "%s: Loss on MinLot %r без кода валюты"
                                  % (sym, loss_raw)))
-            elif lval <= 0:
-                problems.append(("[S2-F04]", "%s: Loss on MinLot <= 0" % sym))
-            if lcur and currency and lcur != currency:
+            elif lcur and currency and lcur != currency:
                 problems.append(("[S2-F05]", "%s: валюта убытка %s != валюте счёта %s"
                                  % (sym, lcur, currency)))
+            if lval <= 0:
+                problems.append(("[S2-F04]", "%s: Loss on MinLot <= 0" % sym))
         # N из заголовка строки: без сверки --sl-points ни на что не влияет
         m_sl = re.search(r"^Loss on MinLot at\s*(\d+)\s*pts SL:", block, re.M)
         if m_sl is None:
@@ -394,7 +507,7 @@ def is_risk_rule(rule):
 def check_margin(acc, margin_sum, k, problems):
     eq = num(acc.get("Equity"))
     so = acc.get("_stop_out")
-    mu, _ = money(acc.get("Margin Used"))
+    _mu_state, mu, _mu_cur = money(acc.get("Margin Used"))
     if eq is None or so is None or mu is None:
         return
     if so <= 0:
@@ -444,7 +557,11 @@ def main(argv=None) -> int:
     if version_ok:
         rep = Report(text)
         rep.load()
-        check_integrity(text, problems)
+        for sym in rep.duplicate_symbols:
+            problems.append(("[S2-S02]", "блок символа %s встречается больше одного "
+                                        "раза: блоки не сливаются и не перезаписываются"
+                             % sym))
+        check_integrity(text, rep, problems)
         acc = check_account(rep, problems)
         margin_sum = check_symbols(rep, acc, problems, args.risk, args.sl_points)
         check_margin(acc, margin_sum, args.reserve_k, problems)
