@@ -214,12 +214,20 @@ ADMISSION:  NOT EVALUATED HERE
 
 ### 7.1 Исполняемые тесты
 
-`tests/test_stage1_schema_v2.py` — 28 тестов: 23 контрактных и 5 спецификационных.
+`tests/test_stage1_schema_v2.py` — 28 тестов:
+
+| Группа | Штук |
+|---|---|
+| `ContractTest`, помечены `expectedFailure` | 23 |
+| `ContractTest`, обычный тест — отчёт по контракту не отвергается | 1 |
+| `SpecNumbersTest` — арифметика `MARGIN_MATH.md` | 4 |
+| **Всего** | **28** |
 
 | Режим | Что показывает |
 |---|---|
 | `python3 -m unittest tests.test_stage1_schema_v2` | `OK (expected failures=23)` — контракт зафиксирован, но не выполнен |
 | `SCHEMA2_STRICT=1 python3 -m unittest tests.test_stage1_schema_v2` | `FAILED (failures=23)` — фактический красный прогон |
+| `python3 tools/check_schema2_red.py` | то же, но с проверкой «падений ровно 23»; выполняется в CI job `schema2-red` |
 
 `expectedFailure` снимается и при появлении реализации: тогда тест станет
 «unexpected success» и уронит обычный прогон — это и есть сигнал убрать пометку.
