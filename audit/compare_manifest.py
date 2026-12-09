@@ -40,39 +40,44 @@ def sha256(path):
 
 
 def parse_manifest(path):
-    """Разбирает markdown-таблицу. Возвращает (rows, errors).
+    """Разбирает markdown-таблицу манифеста. Возвращает (rows, errors).
 
-    rows: {имя: (размер, sha256)}; errors: список проблем самого манифеста.
+    Строгий разбор: любая табличная строка обязана иметь ровно три колонки, а
+    её первая колонка — путь вида `results_v31/<имя>`. Строки, не похожие на
+    запись (заголовок, разделитель), пропускаются; всё остальное, включая
+    абсолютные пути вида `/results_v31/...` и вложенные `a/b`, — ошибка.
+    Молчаливого пропуска нет: раньше строка с чужим префиксом просто
+    игнорировалась, и файл «исчезал» из сверки без диагностики.
     """
     rows, errors = {}, []
     with open(path, encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, 1):
-            if not line.startswith(PREFIX):
+            line = line.rstrip("\n")
+            if not line.startswith("|"):
                 continue
-            parts = [p.strip() for p in line.split("|")]
-            # | `results_v31/name` | size | `sha` |  -> ровно 5 элементов
-            # (пустая строка слева, три колонки, пустая справа). Ровно, а не
-            # «не меньше»: лишняя колонка означает испорченную строку.
-            if len(parts) != 5:
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if cells[0] == "файл":                       # заголовок таблицы
+                continue
+            if all(set(c) <= set("-: ") for c in cells):  # |---|---|
+                continue
+            if len(cells) != 3:
                 errors.append(
-                    f"строка {lineno}: колонок {len(parts)}, ожидалось 5")
+                    f"строка {lineno}: колонок {len(cells)}, ожидалось 3")
                 continue
-            path = parts[1].strip("`").strip()
-            if not path.startswith("results_v31/"):
-                errors.append(f"строка {lineno}: неверный путь {path!r}")
+            full = cells[0].strip("`").strip()
+            if not full.startswith("results_v31/"):
+                errors.append(f"строка {lineno}: неверный путь {full!r}")
                 continue
-            # Берём путь целиком, без сведения к basename: иначе
-            # `results_v31/sub/paths.csv.gz` прошёл бы как `paths.csv.gz`.
-            name = path[len("results_v31/"):]
             try:
-                size = int(parts[2])
+                size = int(cells[1])
             except ValueError:
-                errors.append(f"строка {lineno}: размер не число: {parts[2]!r}")
+                errors.append(f"строка {lineno}: размер не число: {cells[1]!r}")
                 continue
-            digest = parts[3].strip("`")
+            digest = cells[2].strip("`")
             if not SHA_RE.match(digest):
                 errors.append(f"строка {lineno}: sha256 не 64 hex-символа")
                 continue
+            name = full[len("results_v31/"):]
             if name in rows:
                 errors.append(f"строка {lineno}: дубликат файла {name}")
                 continue

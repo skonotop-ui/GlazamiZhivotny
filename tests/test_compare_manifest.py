@@ -4,8 +4,10 @@
 пропавшая строка, лишняя строка, дубликат, битый sha256, нечисловой размер,
 разошедшееся содержимое артефакта.
 """
+import contextlib
 import hashlib
 import importlib.util
+import io
 import os
 import sys
 import tempfile
@@ -40,7 +42,7 @@ class ManifestComparisonTest(unittest.TestCase):
         full = os.path.join(self.res, name)
         digest = digest or hashlib.sha256(open(full, "rb").read()).hexdigest()
         size = os.path.getsize(full) if size is None else size
-        path = path or f"results_v31/{name}"
+        path = f"results_v31/{name}" if path is None else path
         return f"| `{path}` | {size} | `{digest}` |{extra}\n"
 
     def write_ref(self, lines=None):
@@ -51,6 +53,22 @@ class ManifestComparisonTest(unittest.TestCase):
 
     def run_cmp(self):
         return cm.main(["compare_manifest.py", self.ref, self.res])
+
+    def run_cmp_capture(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cm.main(["compare_manifest.py", self.ref, self.res])
+        return rc, buf.getvalue()
+
+    def assert_fails(self, needle=None):
+        """Отказ обязателен: код 1 И отсутствие ложного PASS в выводе."""
+        rc, out = self.run_cmp_capture()
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn("ИТОГ: все", out)
+        self.assertIn("НЕ подтверждена", out)
+        if needle:
+            self.assertIn(needle, out)
+        return out
 
     # ---------------------------------------------------------------- PASS
     def test_all_four_match(self):
@@ -110,6 +128,62 @@ class ManifestComparisonTest(unittest.TestCase):
         body[0] = self.line(NAMES[0], path=f"results_v31/sub/{NAMES[0]}")
         self.write_ref(body)
         self.assertEqual(self.run_cmp(), 1)
+
+    # ------------------------------------------- экзотические пути (аудит)
+    def test_empty_path_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path="")
+        self.write_ref(body)
+        self.assert_fails("неверный путь")
+
+    def test_absolute_path_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path=f"/results_v31/{NAMES[0]}")
+        self.write_ref(body)
+        self.assert_fails("неверный путь")
+
+    def test_parent_dir_path_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path=f"results_v31/../results_v31/{NAMES[0]}")
+        self.write_ref(body)
+        self.assert_fails("лишние файлы")
+
+    def test_double_separator_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path=f"results_v31//{NAMES[0]}")
+        self.write_ref(body)
+        self.assert_fails("лишние файлы")
+
+    def test_inner_space_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path=f"results_v31/ {NAMES[0]}")
+        self.write_ref(body)
+        self.assert_fails("лишние файлы")
+
+    def test_order_does_not_matter(self):
+        # порядок строк не должен влиять на результат
+        lines = [self.line(n) for n in NAMES]
+        self.write_ref(list(reversed(lines)))
+        self.assertEqual(self.run_cmp(), 0)
+
+    def test_duplicate_message_mentions_line(self):
+        self.write_ref([self.line(n) for n in NAMES] + [self.line(NAMES[0])])
+        self.assert_fails("дубликат")
+
+    def test_column_count_message_is_exact(self):
+        body = [self.line(n) for n in NAMES]
+        parts = body[0].split("|")
+        body[0] = "|".join(parts + [" лишнее "])
+        self.write_ref(body)
+        self.assert_fails("колонок")
+
+    def test_sha_message_names_the_file(self):
+        body = [self.line(n) for n in NAMES]
+        bad = hashlib.sha256(b"other").hexdigest()
+        body[0] = self.line(NAMES[0], digest=bad)
+        self.write_ref(body)
+        out = self.assert_fails("sha256")
+        self.assertIn(NAMES[0], out)
 
     def test_content_drift_rejected(self):
         with open(os.path.join(self.res, "summary.json"), "wb") as fh:
