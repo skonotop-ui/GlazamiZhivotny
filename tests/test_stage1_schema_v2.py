@@ -71,19 +71,22 @@ SYMBOL_DEFAULT = [
 ]
 
 
-def _lines(pairs, overrides=None, drop=()):
+def _lines(pairs, overrides=None, drop=(), currency="USD"):
     overrides = overrides or {}
     out = []
     for label, value in pairs:
         if label in drop:
             continue
-        out.append("%s: %s" % (label, overrides.get(label, value)))
+        value = overrides.get(label, value)
+        if currency != "USD":
+            value = value.replace("USD", currency)
+        out.append("%s: %s" % (label, value))
     return out
 
 
 def build_report(schema="2", marker_count=1, marker_after_account=False,
                  account_overrides=None, account_drop=(), extra_account=(),
-                 symbol_overrides=None, symbol_drop=()):
+                 symbol_overrides=None, symbol_drop=(), currency="USD"):
     """Собирает отчёт в формате скрипта Stage_1_Broker_Diagnostics.mq5."""
     body = []
     body.append("==================================================")
@@ -96,7 +99,7 @@ def build_report(schema="2", marker_count=1, marker_after_account=False,
 
     body.append("")
     body.append("[1. ACCOUNT PARAMETERS]")
-    body.extend(_lines(ACCOUNT_DEFAULT, account_overrides, account_drop))
+    body.extend(_lines(ACCOUNT_DEFAULT, account_overrides, account_drop, currency))
     if schema is not None and marker_after_account:
         body.insert(body.index("[1. ACCOUNT PARAMETERS]") + 2,
                     "STAGE1_SCHEMA: %s" % schema)
@@ -107,7 +110,7 @@ def build_report(schema="2", marker_count=1, marker_after_account=False,
     for sym in SYMBOLS:
         body.append("")
         body.append("--- %s ---" % sym)
-        body.extend(_lines(SYMBOL_DEFAULT, symbol_overrides, symbol_drop))
+        body.extend(_lines(SYMBOL_DEFAULT, symbol_overrides, symbol_drop, currency))
 
     body.append("")
     body.append("[3. DATA COMPLETENESS]")
@@ -247,6 +250,52 @@ class ContractTest(unittest.TestCase):
             "Equity": "1000.00", "Stop Out Level": "25.00%",
             "Margin Used": "4000.00 USD", "Free Margin": "-3000.00 USD"})
         self.assert_blocked(self.run_validator(text), "S2-L02", "Stop Out")
+
+
+    # ------------------------------- дефекты, найденные при аудите v1.26
+    def test_s2_r04_sl_points_argument_is_used(self):
+        # отчёт посчитан при SL 200, аргумент требует 150 -> расхождение
+        proc = self.run_validator(build_report(), "--sl-points", "150")
+        self.assert_blocked(proc, "S2-R04", "--sl-points")
+
+    def test_s2_r04_matching_sl_points_passes(self):
+        self.assert_passes(self.run_validator(build_report(), "--sl-points", "200"))
+
+    def test_s2_f06_margin_call_level_not_numeric(self):
+        text = build_report(account_overrides={"Margin Call Level": "abc"})
+        self.assert_blocked(self.run_validator(text), "S2-F06", "Margin Call Level")
+
+    def test_s2_f06_margin_call_level_wrong_suffix(self):
+        text = build_report(account_overrides={"Margin Call Level": "50.00 USD"})
+        self.assert_blocked(self.run_validator(text), "S2-F06", "Margin Call Level")
+
+    def test_s2_f06_swaps_not_numeric(self):
+        text = build_report(symbol_overrides={"Swaps (Long / Short)": "abc / def"})
+        self.assert_blocked(self.run_validator(text), "S2-F06", "Swaps")
+
+    def test_s2_f03_account_login_must_be_integer(self):
+        text = build_report(account_overrides={"Account Login": "1234.5"})
+        self.assert_blocked(self.run_validator(text), "S2-F03", "Account Login")
+
+    def test_s2_f05_stop_out_percent_requires_sign(self):
+        text = build_report(account_overrides={"Stop Out Level": "20"})
+        self.assert_blocked(self.run_validator(text), "S2-F05", "Stop Out")
+
+    def test_s2_p01_trade_allowed_no_blocks(self):
+        text = build_report(account_overrides={"Trade Allowed": "NO"})
+        self.assert_blocked(self.run_validator(text), "S2-P01", "Trade Allowed")
+
+    def test_s2_p02_ea_allowed_no_blocks(self):
+        text = build_report(account_overrides={"EA Allowed": "NO"})
+        self.assert_blocked(self.run_validator(text), "S2-P02", "EA Allowed")
+
+    def test_s2_l02_message_uses_account_currency(self):
+        text = build_report(currency="EUR", account_overrides={
+            "Stop Out Level": "25.00%", "Margin Used": "4000.00 EUR",
+            "Free Margin": "-3000.00 EUR"})
+        proc = self.run_validator(text)
+        self.assert_blocked(proc, "S2-L02", "EUR")
+        self.assertNotIn("USD", proc.stdout)
 
     # --------------------------------------------- разделение (S2-R01..R02)
     def test_s2_r01_no_stage2_permission_string(self):
