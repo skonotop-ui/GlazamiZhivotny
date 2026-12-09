@@ -38,7 +38,7 @@ jobs:
       - name: Run validator tests
         run: python -m unittest discover -s tests -v
 
-  # Контракт SCHEMA 2: 74 теста обязаны пройти полностью (см.
+  # Контракт SCHEMA 2: 78 тестов обязаны пройти полностью (см.
   # tools/check_schema2_red.py). Job падает, если контракт разошёлся с
   # реализацией или набор тестов изменился.
   schema2-red:

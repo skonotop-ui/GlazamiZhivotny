@@ -103,7 +103,7 @@ STAGE1_SCHEMA: 2
 |---|---|
 | маркер `END OF REPORT` | отдельная строка, ровно один раз |
 | заголовки `[1. ACCOUNT PARAMETERS]`, `[2. SYMBOLS SPECIFICATIONS]`, `[3. DATA COMPLETENESS]` | каждый встречается **ровно один раз** |
-| счётчики `Collected`/`Missing`/`File write errors` | целые числа |
+| счётчики `Collected`/`Missing`/`File write errors` | каждый присутствует ровно один раз (`S2-S02` при дубле, `S2-S01` при отсутствии); целые числа |
 | `Collected fields` | равно числу обязательных полей с реально собранным значением — измеряется по телу отчёта, а не сравнивается с выдуманной константой |
 | `Missing fields` | равно числу обязательных полей со значением `NOT COLLECTED` |
 | `File write errors` | `0` |
@@ -116,7 +116,7 @@ STAGE1_SCHEMA: 2
 
 | ID | Условие срабатывания | Результат |
 |---|---|---|
-| S2-S02 | метка поля встречается в блоке больше одного раза; блок `--- SYMBOL ---` встречается больше одного раза (регистр символа не различается) | `BLOCKED`: значение не выбирается ни первое, ни последнее, даже если дубли совпадают |
+| S2-S02 | метка поля встречается в блоке больше одного раза; блок `--- SYMBOL ---` встречается больше одного раза (регистр символа не различается); счётчик `Collected`/`Missing`/`File write errors` встречается больше одного раза | `BLOCKED`: значение не выбирается ни первое, ни последнее, даже если дубли совпадают |
 | S2-C01 | денежное поле без кода валюты (`4000.00`, `5`) | `BLOCKED`: единицы неизвестны |
 | S2-F03 | ошибка разбора числа в любом поле: `1e3`, `.5`, `5.`, `+5`, `1,000.00`; `Stop Out Level` не вида `N%` при `PERCENT` (в том числе `20`, `20 %`, `20,00%`) | `BLOCKED`: один идентификатор на все ошибки разбора, независимо от суффикса |
 | S2-F04 | несовпадение N в `Margin for MinLot (N)` с `Volume Min`; маржа или убыток ≤ 0; некорректные объёмы, размер контракта, тик, спред, битмаски | `BLOCKED`: расчёт маржи на неверном объёме не выполняется |
@@ -269,24 +269,24 @@ ADMISSION:  NOT EVALUATED HERE
 
 ### 7.1 Исполняемые тесты
 
-`tests/test_stage1_schema_v2.py` — 74 теста:
+`tests/test_stage1_schema_v2.py` — 78 тестов:
 
 | Группа | Штук |
 |---|---|
-| `ContractTest` — поведение валидатора v1.26 | 68 |
+| `ContractTest` — поведение валидатора v1.26 | 72 |
 | `MoneyParserTest` — тройной результат `money()` | 2 |
 | `SpecNumbersTest` — арифметика `MARGIN_MATH.md` | 4 |
-| **Всего** | **74** |
+| **Всего** | **78** |
 
 Плюс `tests/test_rule_registry.py` — 6 тестов структурной трассировки.
 
 | Режим | Что показывает |
 |---|---|
-| `python3 -m unittest tests.test_stage1_schema_v2` | 74 теста, OK |
-| `python3 tools/check_schema2_red.py` | контроль пяти условий: 74 теста, 0 падений, 0 ошибок, 0 неожиданных успехов, код 0; выполняется в CI job `SCHEMA 2 contract` |
+| `python3 -m unittest tests.test_stage1_schema_v2` | 78 тестов, OK |
+| `python3 tools/check_schema2_red.py` | контроль пяти условий: 78 тестов, 0 падений, 0 ошибок, 0 неожиданных успехов, код 0; выполняется в CI job `SCHEMA 2 contract` |
 
 Контроллер принимает прогон только при одновременном выполнении пяти условий:
-тестов ровно 74, падений 0, ошибок выполнения 0, неожиданных успехов 0, код
+тестов ровно 78, падений 0, ошибок выполнения 0, неожиданных успехов 0, код
 возврата unittest нулевой. Проверять одно число `FAIL:` недостаточно: при
 падении одного теста и одновременной ошибке выполнения счётчики разошлись бы, и
 ложное подтверждение прошло бы. Сам контроллер покрыт тестами
@@ -395,8 +395,8 @@ SCHEMA 2 означает лишь, что отчёт о счёте соотве
 | S2-R04 | `--sl-points` не совпадает с `N` в строке убытка | BLOCKED | check_symbols | test_s2_r04_sl_points_argument_is_used, test_s2_r04_matching_sl_points_passes, test_sl_points_must_be_positive |
 | S2-P01 | `Trade Allowed: NO` | BLOCKED | check_account | test_s2_p01_trade_allowed_no_blocks |
 | S2-P02 | `EA Allowed: NO` | BLOCKED | check_account | test_s2_p02_ea_allowed_no_blocks |
-| S2-S01 | маркер `END OF REPORT` отсутствует, не отдельной строкой или встречается больше одного раза; заголовок `[1]`/`[2]`/`[3]` не один; счётчик не целое или не совпадает с телом отчёта | BLOCKED | check_integrity | test_s2_s01_missing_account_heading, test_s2_s01_missing_symbols_heading, test_s2_s01_duplicate_heading, test_s2_s01_collected_counter_must_match_body, test_s2_s01_missing_counter_must_match_body, test_s2_s01_counters_must_be_integer, test_s2_s01_end_marker_exactly_once |
-| S2-S02 | поле или блок символа встречается больше одного раза | BLOCKED | check_account, check_symbols, Report.load | test_s2_s02_duplicate_account_field, test_s2_s02_duplicate_identical_values_blocked, test_s2_s02_duplicate_symbol_block, test_s2_s02_duplicate_symbol_field |
+| S2-S01 | маркер `END OF REPORT` отсутствует, не отдельной строкой или встречается больше одного раза; заголовок `[1]`/`[2]`/`[3]` не один; счётчик не целое или не совпадает с телом отчёта | BLOCKED | check_integrity | test_s2_s01_missing_account_heading, test_s2_s01_missing_symbols_heading, test_s2_s01_duplicate_heading, test_s2_s01_collected_counter_must_match_body, test_s2_s01_missing_counter_must_match_body, test_s2_s01_counters_must_be_integer, test_s2_s01_end_marker_exactly_once, test_s2_s01_counter_absent_blocks |
+| S2-S02 | поле или блок символа встречается больше одного раза | BLOCKED | check_account, check_symbols, Report.load | test_s2_s02_duplicate_account_field, test_s2_s02_duplicate_identical_values_blocked, test_s2_s02_duplicate_symbol_block, test_s2_s02_duplicate_symbol_field, test_s2_s02_duplicate_collected_counter, test_s2_s02_duplicate_missing_counter, test_s2_s02_duplicate_file_write_errors_counter |
 
 ### Инварианты вывода
 

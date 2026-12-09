@@ -518,6 +518,26 @@ class ContractTest(unittest.TestCase):
         inline = build_report().replace("END OF REPORT", "note: END OF REPORT is here")
         self.assert_blocked(self.run_validator(inline), "S2-S01", "отсутствует")
 
+    # ------------------------------- уникальность счётчиков (B10)
+    def test_s2_s02_duplicate_collected_counter(self):
+        text = build_report().replace("Collected fields: 113",
+                                      "Collected fields: 113\nCollected fields: 0")
+        self.assert_blocked(self.run_validator(text), "S2-S02", "Collected fields")
+
+    def test_s2_s02_duplicate_missing_counter(self):
+        text = build_report().replace("Missing fields: 0",
+                                      "Missing fields: 0\nMissing fields: 5")
+        self.assert_blocked(self.run_validator(text), "S2-S02", "Missing fields")
+
+    def test_s2_s02_duplicate_file_write_errors_counter(self):
+        text = build_report().replace("File write errors: 0",
+                                      "File write errors: 0\nFile write errors: 9")
+        self.assert_blocked(self.run_validator(text), "S2-S02", "File write errors")
+
+    def test_s2_s01_counter_absent_blocks(self):
+        text = build_report().replace("Collected fields: 113\n", "")
+        self.assert_blocked(self.run_validator(text), "S2-S01", "отсутствует")
+
     # ------------------------------- аргумент --sl-points (B8)
     def test_sl_points_must_be_positive(self):
         for bad in ("0", "-5", "-200"):

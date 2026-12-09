@@ -218,8 +218,16 @@ def check_integrity(text, rep, problems):
     for label, measured in (("Collected fields", collected),
                             ("Missing fields", missing),
                             ("File write errors", 0)):
-        raw = field(text, label)
-        value = num(raw)
+        # ровно одно вхождение: 0 и >1 — разные дефекты с разными id
+        seen = count_field(text, label)
+        if seen == 0:
+            problems.append(("[S2-S01]", "счётчик %s отсутствует" % label))
+            continue
+        if seen > 1:
+            problems.append(("[S2-S02]", "счётчик %s встречается %d раза, "
+                                        "ожидался ровно один" % (label, seen)))
+            continue
+        value = num(field(text, label))
         if value is None:
             problems.append(("[S2-S01]", "счётчик %s отсутствует" % label))
         elif value != int(value):
