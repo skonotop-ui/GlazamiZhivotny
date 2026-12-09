@@ -22,6 +22,7 @@
 | [Stage1_Report_TEMPLATE.txt](Stage1_Report_TEMPLATE.txt) | Шаблон отчёта для вставки в чат |
 | [../tools/validate_stage1.py](../tools/validate_stage1.py) | Fail-closed валидатор отчёта |
 | [../MQL5/Scripts/Stage_1_Broker_Diagnostics.mq5](../MQL5/Scripts/Stage_1_Broker_Diagnostics.mq5) | Скрипт сбора фактов (сделок не совершает) |
+| [TOOLS_INVENTORY.md](TOOLS_INVENTORY.md) | Инвентаризация инструментов: карта зависимостей, приоритеты, что удалять нельзя |
 
 Правило: диагностика только собирает факты, валидатор проверяет их,
 решение о Stage 1 принимается отдельно. Неизвестные или отсутствующие
