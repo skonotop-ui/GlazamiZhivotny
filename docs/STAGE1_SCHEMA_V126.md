@@ -368,6 +368,8 @@ SCHEMA 2 означает лишь, что отчёт о счёте соотве
 что каждое правило из кода есть в реестре, у каждого правила назван существующий тест,
 и что в реестре нет правил, которых нет в коде (кроме помеченных «инвариант» или «внешнее»).
 
+Условия сверены с кодом на коммите `0841708`. При следующей правке валидатора эту отметку нужно обновить: она говорит, от какой ревизии отсчитывается сверка.
+
 Страж проверяет **структуру**, а не смысл тестов: тест может существовать и проверять не то.
 Содержательный аудит каждого правила выполняется человеком отдельно.
 
@@ -395,8 +397,8 @@ SCHEMA 2 означает лишь, что отчёт о счёте соотве
 | S2-R04 | `--sl-points` не совпадает с `N` в строке убытка | BLOCKED | check_symbols | test_s2_r04_sl_points_argument_is_used, test_s2_r04_matching_sl_points_passes, test_sl_points_must_be_positive |
 | S2-P01 | `Trade Allowed: NO` | BLOCKED | check_account | test_s2_p01_trade_allowed_no_blocks |
 | S2-P02 | `EA Allowed: NO` | BLOCKED | check_account | test_s2_p02_ea_allowed_no_blocks |
-| S2-S01 | маркер `END OF REPORT` отсутствует, не отдельной строкой или встречается больше одного раза; заголовок `[1]`/`[2]`/`[3]` не один; счётчик не целое или не совпадает с телом отчёта | BLOCKED | check_integrity | test_s2_s01_missing_account_heading, test_s2_s01_missing_symbols_heading, test_s2_s01_duplicate_heading, test_s2_s01_collected_counter_must_match_body, test_s2_s01_missing_counter_must_match_body, test_s2_s01_counters_must_be_integer, test_s2_s01_end_marker_exactly_once, test_s2_s01_counter_absent_blocks |
-| S2-S02 | поле или блок символа встречается больше одного раза | BLOCKED | check_account, check_symbols, Report.load | test_s2_s02_duplicate_account_field, test_s2_s02_duplicate_identical_values_blocked, test_s2_s02_duplicate_symbol_block, test_s2_s02_duplicate_symbol_field, test_s2_s02_duplicate_collected_counter, test_s2_s02_duplicate_missing_counter, test_s2_s02_duplicate_file_write_errors_counter |
+| S2-S01 | маркер `END OF REPORT` отсутствует, не отдельной строкой или встречается больше одного раза; заголовок `[1]`/`[2]`/`[3]` не один; счётчик отсутствует, не целое или не совпадает с телом отчёта | BLOCKED | check_integrity | test_s2_s01_missing_account_heading, test_s2_s01_missing_symbols_heading, test_s2_s01_duplicate_heading, test_s2_s01_collected_counter_must_match_body, test_s2_s01_missing_counter_must_match_body, test_s2_s01_counters_must_be_integer, test_s2_s01_end_marker_exactly_once, test_s2_s01_counter_absent_blocks |
+| S2-S02 | поле счёта, поле символа, блок `--- SYMBOL ---` или счётчик `Collected`/`Missing`/`File write errors` встречается больше одного раза | BLOCKED | check_account, check_symbols, Report.load | test_s2_s02_duplicate_account_field, test_s2_s02_duplicate_identical_values_blocked, test_s2_s02_duplicate_symbol_block, test_s2_s02_duplicate_symbol_field, test_s2_s02_duplicate_collected_counter, test_s2_s02_duplicate_missing_counter, test_s2_s02_duplicate_file_write_errors_counter |
 
 ### Инварианты вывода
 
