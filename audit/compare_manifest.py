@@ -25,7 +25,10 @@ import os
 import re
 import sys
 
-PREFIX = "| `results_v31/"
+# Строка таблицы обязана иметь вид: | `results_v31/<имя>` | <байт> | `sha256` |
+PATH_RE = re.compile(r"^`results_v31/([^`]+)`$")
+HEADER_CELLS = ["файл", "байт", "sha256"]
+SEP_RE = re.compile(r"^:?-{3,}:?$")
 
 # Жёсткий список: без него манифест, потерявший строку, «проходил» бы.
 EXPECTED = frozenset({"paths.csv.gz", "mirror.csv", "summary.json",
@@ -42,31 +45,43 @@ def sha256(path):
 def parse_manifest(path):
     """Разбирает markdown-таблицу манифеста. Возвращает (rows, errors).
 
-    Строгий разбор: любая табличная строка обязана иметь ровно три колонки, а
-    её первая колонка — путь вида `results_v31/<имя>`. Строки, не похожие на
-    запись (заголовок, разделитель), пропускаются; всё остальное, включая
-    абсолютные пути вида `/results_v31/...` и вложенные `a/b`, — ошибка.
-    Молчаливого пропуска нет: раньше строка с чужим префиксом просто
-    игнорировалась, и файл «исчезал» из сверки без диагностики.
+    Fail-closed без исключений: каждая табличная строка либо распознана как
+    запись об ожидаемом файле, либо даёт ошибку. Пропускаются ровно две вещи —
+    заголовок `| файл | байт | sha256 |` и разделитель `|---|---|---|`, оба
+    только при точном посимвольном совпадении формата. Любая другая строка
+    таблицы проверяется и, если не является записью, регистрируется как ошибка.
+
+    Путь берётся из ячейки целиком по регулярному выражению, без нормализации:
+    `results_v31/sub/x`, `results_v31//x`, `/results_v31/x`, `./results_v31/x`
+    и путь с обратным слэшем не могут превратиться в разрешённый путь. Имя после
+    префикса обязано совпасть с одним из EXPECTED точно.
     """
     rows, errors = {}, []
     with open(path, encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, 1):
-            line = line.rstrip("\n")
-            if not line.startswith("|"):
+            s = line.strip()
+            if not s.startswith("|"):
                 continue
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if cells[0] == "файл":                       # заголовок таблицы
+            if not s.endswith("|"):
+                errors.append(f"строка {lineno}: табличная строка без закрывающего |")
                 continue
-            if all(set(c) <= set("-: ") for c in cells):  # |---|---|
+            cells = [c.strip() for c in s.strip("|").split("|")]
+            if cells == HEADER_CELLS:                      # заголовок, точный вид
                 continue
+            if len(cells) == 3 and all(SEP_RE.match(c) for c in cells):
+                continue                                   # |---|---|
             if len(cells) != 3:
                 errors.append(
                     f"строка {lineno}: колонок {len(cells)}, ожидалось 3")
                 continue
-            full = cells[0].strip("`").strip()
-            if not full.startswith("results_v31/"):
-                errors.append(f"строка {lineno}: неверный путь {full!r}")
+            m = PATH_RE.match(cells[0])
+            if not m:
+                errors.append(f"строка {lineno}: неверный путь {cells[0]!r}")
+                continue
+            name = m.group(1)
+            if name not in EXPECTED:
+                errors.append(
+                    f"строка {lineno}: недопустимое имя файла {name!r}")
                 continue
             try:
                 size = int(cells[1])
@@ -77,7 +92,6 @@ def parse_manifest(path):
             if not SHA_RE.match(digest):
                 errors.append(f"строка {lineno}: sha256 не 64 hex-символа")
                 continue
-            name = full[len("results_v31/"):]
             if name in rows:
                 errors.append(f"строка {lineno}: дубликат файла {name}")
                 continue

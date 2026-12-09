@@ -9,6 +9,7 @@ import hashlib
 import importlib.util
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -146,19 +147,19 @@ class ManifestComparisonTest(unittest.TestCase):
         body = [self.line(n) for n in NAMES]
         body[0] = self.line(NAMES[0], path=f"results_v31/../results_v31/{NAMES[0]}")
         self.write_ref(body)
-        self.assert_fails("лишние файлы")
+        self.assert_fails("недопустимое имя")
 
     def test_double_separator_rejected(self):
         body = [self.line(n) for n in NAMES]
         body[0] = self.line(NAMES[0], path=f"results_v31//{NAMES[0]}")
         self.write_ref(body)
-        self.assert_fails("лишние файлы")
+        self.assert_fails("недопустимое имя")
 
     def test_inner_space_rejected(self):
         body = [self.line(n) for n in NAMES]
         body[0] = self.line(NAMES[0], path=f"results_v31/ {NAMES[0]}")
         self.write_ref(body)
-        self.assert_fails("лишние файлы")
+        self.assert_fails("недопустимое имя")
 
     def test_order_does_not_matter(self):
         # порядок строк не должен влиять на результат
@@ -185,6 +186,55 @@ class ManifestComparisonTest(unittest.TestCase):
         out = self.assert_fails("sha256")
         self.assertIn(NAMES[0], out)
 
+
+    # ------------------------------- точность формата служебных строк (аудит)
+    def test_malformed_header_is_error(self):
+        body = "| файл | байт |\n|---|---|---|\n"
+        body += "".join(self.line(n) for n in NAMES)
+        with open(self.ref, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        self.assert_fails("колонок 2")
+
+    def test_blank_table_row_is_error(self):
+        self.write_ref([self.line(n) for n in NAMES] + ["|  |  |  |\n"])
+        self.assert_fails("неверный путь")
+
+    def test_separator_lookalike_with_data_is_error(self):
+        self.write_ref([self.line(n) for n in NAMES] + [f"| --- | 10 | `{'a'*64}` |\n"])
+        self.assert_fails("неверный путь")
+
+    def test_unclosed_table_row_is_error(self):
+        # последняя строка таблицы без закрывающего "|"
+        body = [self.line(n) for n in NAMES]
+        body[-1] = body[-1].rstrip("\n")[:-1]
+        self.write_ref(body)
+        self.assert_fails("без закрывающего |")
+
+    # ---------------------------------- путь не нормализуется в разрешённый
+    def test_duplicated_prefix_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path=f"results_v31/results_v31/{NAMES[0]}")
+        self.write_ref(body)
+        self.assert_fails("недопустимое имя")
+
+    def test_trailing_slash_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path=f"results_v31/{NAMES[0]}/")
+        self.write_ref(body)
+        self.assert_fails("недопустимое имя")
+
+    def test_dot_slash_prefix_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path=f"./results_v31/{NAMES[0]}")
+        self.write_ref(body)
+        self.assert_fails("неверный путь")
+
+    def test_backslash_path_rejected(self):
+        body = [self.line(n) for n in NAMES]
+        body[0] = self.line(NAMES[0], path="results_v31\\" + NAMES[0])
+        self.write_ref(body)
+        self.assert_fails("неверный путь")
+
     def test_content_drift_rejected(self):
         with open(os.path.join(self.res, "summary.json"), "wb") as fh:
             fh.write(b"changed")
@@ -200,3 +250,59 @@ class ManifestComparisonTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RealProcessExitCodeTest(unittest.TestCase):
+    """Проверка фактического кода возврата процесса, а не возврата функции."""
+
+    SCRIPT = os.path.join(ROOT, "audit", "compare_manifest.py")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        self.res = os.path.join(d, "results_v31")
+        os.makedirs(self.res)
+        rows = []
+        for i, name in enumerate(NAMES):
+            data = f"content-{i}\n".encode()
+            with open(os.path.join(self.res, name), "wb") as fh:
+                fh.write(data)
+            rows.append("| `results_v31/%s` | %d | `%s` |" % (
+                name, len(data), hashlib.sha256(data).hexdigest()))
+        self.ref = os.path.join(d, "MANIFEST.md")
+        with open(self.ref, "w", encoding="utf-8") as fh:
+            fh.write("| файл | байт | sha256 |\n|---|---|---|\n"
+                     + "\n".join(rows) + "\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_proc(self, *args):
+        return subprocess.run([sys.executable, self.SCRIPT, *args],
+                              capture_output=True, text=True)
+
+    def test_process_returns_0_on_match(self):
+        r = self.run_proc(self.ref, self.res)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("ИТОГ: все 4", r.stdout)
+
+    def test_process_returns_1_on_broken_manifest(self):
+        with open(self.ref, "a", encoding="utf-8") as fh:
+            fh.write("| `results_v31/sub/%s` | 1 | `%s` |\n" % (NAMES[0], "a"*64))
+        r = self.run_proc(self.ref, self.res)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn("ИТОГ: все", r.stdout)
+
+    def test_process_returns_1_on_drift(self):
+        with open(os.path.join(self.res, NAMES[0]), "ab") as fh:
+            fh.write(b"x")
+        r = self.run_proc(self.ref, self.res)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_process_returns_1_on_missing_reference(self):
+        r = self.run_proc(os.path.join(self.tmp.name, "nope.md"), self.res)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_process_returns_2_on_bad_usage(self):
+        r = self.run_proc(self.ref)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
