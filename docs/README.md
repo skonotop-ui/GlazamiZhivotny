@@ -23,6 +23,7 @@
 | [../tools/validate_stage1.py](../tools/validate_stage1.py) | Fail-closed валидатор отчёта |
 | [../MQL5/Scripts/Stage_1_Broker_Diagnostics.mq5](../MQL5/Scripts/Stage_1_Broker_Diagnostics.mq5) | Скрипт сбора фактов (сделок не совершает) |
 | [TOOLS_INVENTORY.md](TOOLS_INVENTORY.md) | Инвентаризация инструментов: карта зависимостей, приоритеты, что удалять нельзя |
+| [STAGE1_SCHEMA_V126.md](STAGE1_SCHEMA_V126.md) | Проект контракта SCHEMA 2: версия, поля, разделение проверки и допуска (не реализован) |
 
 Правило: диагностика только собирает факты, валидатор проверяет их,
 решение о Stage 1 принимается отдельно. Неизвестные или отсутствующие
