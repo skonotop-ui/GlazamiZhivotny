@@ -38,6 +38,22 @@ jobs:
       - name: Run validator tests
         run: python -m unittest discover -s tests -v
 
+  # Красный прогон контракта SCHEMA 2: доказательство того, что тесты
+  # действительно падают до реализации. Job зелёный только если падений РОВНО
+  # столько, сколько ожидается (см. tools/check_schema2_red.py).
+  schema2-red:
+    name: SCHEMA 2 contract (expected red)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Confirm the contract tests fail as expected
+        run: python3 tools/check_schema2_red.py
+
   # Воспроизводимость модели: чистый раннер, без локальной настройки автора.
   # Прогон ~5 минут, поэтому: PR в main, push в main и ручной запуск.
   audit-repro:
