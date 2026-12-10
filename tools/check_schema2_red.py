@@ -27,7 +27,7 @@ import sys
 
 MODULE = "tests.test_stage1_schema_v2"
 
-EXPECTED_RAN = 78
+EXPECTED_RAN = 79
 EXPECTED_FAILURES = 0
 
 
