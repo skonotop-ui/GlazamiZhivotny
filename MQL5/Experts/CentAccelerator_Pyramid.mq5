@@ -21,6 +21,7 @@ input double   StartLot            = 0.10;   // Начальный лот (на 
 input double   LotMultiplier       = 1.30;   // Множитель доливки по тренду
 input int      StepPoints          = 150;    // Шаг доливки в пунктах
 input int      TrailingStop        = 120;    // Трейлинг-стоп в пунктах
+input int      InitialStopLossPoints= 150;   // Начальный SL в пунктах (P-01)
 input int      BreakoutPeriod      = 20;     // Период канала пробоя (Дончиан)
 input double   TargetMultiplier    = 3.0;    // Цель разгона (3.0 = x3)
 input double   MaxDrawdownPercent  = 40.0;   // Аварийный выход при просадке, %
@@ -35,8 +36,45 @@ bool   TargetReached  = false;
 bool   StoppedByDrawdown = false;
 
 //+------------------------------------------------------------------+
+//| M-13: валидация входов до любой торговой активности.            |
+//| Неверное значение не должно давать «запустился и молчит»:      |
+//| такой запуск отвергается с указанием конкретного параметра.     |
+//+------------------------------------------------------------------+
+bool InputsValid()
+{
+   if(StartLot <= 0.0)
+      { Print("INIT FAILED: StartLot <= 0");                return false; }
+   if(LotMultiplier < 1.0)
+      { Print("INIT FAILED: LotMultiplier < 1.0");          return false; }
+   if(StepPoints <= 0)
+      { Print("INIT FAILED: StepPoints <= 0");              return false; }
+   if(TrailingStop <= 0)
+      { Print("INIT FAILED: TrailingStop <= 0");            return false; }
+   if(InitialStopLossPoints <= 0)
+      { Print("INIT FAILED: InitialStopLossPoints <= 0");   return false; }
+   if(BreakoutPeriod < 2)
+      { Print("INIT FAILED: BreakoutPeriod < 2");           return false; }
+   if(TargetMultiplier <= 1.0)
+      { Print("INIT FAILED: TargetMultiplier <= 1.0");      return false; }
+   if(MaxDrawdownPercent < 0.0 || MaxDrawdownPercent >= 100.0)
+      { Print("INIT FAILED: MaxDrawdownPercent вне 0..100"); return false; }
+   if(MaxOrders < 1)
+      { Print("INIT FAILED: MaxOrders < 1");                return false; }
+   if(MaxSpreadPoints < 0)
+      { Print("INIT FAILED: MaxSpreadPoints < 0");          return false; }
+   if(SlippagePoints < 0)
+      { Print("INIT FAILED: SlippagePoints < 0");           return false; }
+   if(MagicNumber < 0)
+      { Print("INIT FAILED: MagicNumber < 0");              return false; }
+   return true;
+}
+
+//+------------------------------------------------------------------+
 int OnInit()
 {
+   if(!InputsValid())
+      return(INIT_PARAMETERS_INCORRECT);
+
    // Hedging обязателен: на NETTING доливки сливались бы в одну позицию
    long mode = AccountInfoInteger(ACCOUNT_MARGIN_MODE);
    if(mode != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
@@ -54,6 +92,11 @@ int OnInit()
    if(InitialBalance <= 0)
    {
       InitialBalance = AccountInfoDouble(ACCOUNT_BALANCE);
+      if(InitialBalance <= 0)
+      {
+         Print("INIT FAILED: баланс счёта не положительный (", InitialBalance, ")");
+         return(INIT_FAILED);
+      }
       SaveInitialBalance(InitialBalance);
    }
    Print("CentAccelerator_Pyramid (MT5) запущен. Symbol=", _Symbol,
@@ -78,10 +121,16 @@ void OnTick()
    // 1. Цель разгона
    if(UseEquityTarget && AccountInfoDouble(ACCOUNT_EQUITY) >= InitialBalance * TargetMultiplier)
    {
+      // P-02: флаг ставится только после фактического закрытия всех позиций.
       CloseAllPositions();
-      TargetReached = true;
-      Print("ЦЕЛЬ РАЗГОНА ДОСТИГНУТА! Эквити=", DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2));
-      Alert("CentAccelerator: цель разгона достигнута на ", _Symbol);
+      if(CountPositions() == 0)
+      {
+         TargetReached = true;
+         Print("ЦЕЛЬ РАЗГОНА ДОСТИГНУТА! Эквити=", DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2));
+         Alert("CentAccelerator: цель разгона достигнута на ", _Symbol);
+      }
+      else
+         Print("Закрытие не завершено, осталось позиций: ", CountPositions());
       return;
    }
 
@@ -89,24 +138,59 @@ void OnTick()
    if(MaxDrawdownPercent > 0 &&
       AccountInfoDouble(ACCOUNT_EQUITY) <= InitialBalance * (1.0 - MaxDrawdownPercent / 100.0))
    {
+      // P-02: флаг ставится только после фактического закрытия всех позиций.
       CloseAllPositions();
-      StoppedByDrawdown = true;
-      Print("АВАРИЙНЫЙ ВЫХОД по просадке. Эквити=", DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2));
-      Alert("CentAccelerator: аварийный выход по просадке на ", _Symbol);
+      if(CountPositions() == 0)
+      {
+         StoppedByDrawdown = true;
+         Print("АВАРИЙНЫЙ ВЫХОД по просадке. Эквити=", DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2));
+         Alert("CentAccelerator: аварийный выход по просадке на ", _Symbol);
+      }
+      else
+         Print("Аварийное закрытие не завершено, осталось позиций: ", CountPositions());
       return;
    }
 
-   // 3. Фильтр спреда
+   // 3. Трейлинг ведётся всегда и не зависит от спреда (P-04).
+   ManageTrailing(tick);
+
+   // 4. Фильтр спреда блокирует только новые входы.
    double point = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
    if(point <= 0) return;
    if((tick.ask - tick.bid) / point > MaxSpreadPoints) return;
 
-   ManageTrailing(tick);
    int orders = CountPositions();
    if(orders == 0)
       TryEntry(tick);
    else if(orders < MaxOrders)
       CheckPyramiding(tick);
+}
+
+//+------------------------------------------------------------------+
+//| P-01: начальный SL. 0.0 = вход запрещён                        |
+//| Уровень брокера проверяется до расчёта: SL ближе stop/freeze    |
+//| уровня будет отвергнут сервером (10016), поэтому вход не шлётся.|
+//+------------------------------------------------------------------+
+double InitialStopPrice(const bool isBuy, const double price)
+{
+   long stopLevel = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+   long freeze    = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL);
+   int  minDistance = (int)MathMax(stopLevel, freeze);
+
+   if(InitialStopLossPoints <= minDistance)
+   {
+      Print("ВХОД ЗАБЛОКИРОВАН: SL=", InitialStopLossPoints,
+            " <= уровня брокера ", minDistance);
+      return 0.0;
+   }
+
+   double point  = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
+   int    digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
+   double sl = isBuy ? price - InitialStopLossPoints * point
+                     : price + InitialStopLossPoints * point;
+
+   sl = NormalizeDouble(sl, digits);
+   return (sl > 0.0) ? sl : 0.0;
 }
 
 //+------------------------------------------------------------------+
@@ -124,12 +208,16 @@ void TryEntry(const MqlTick &tick)
 
    if(tick.ask > highLevel)
    {
-      if(!trade.Buy(lot, _Symbol, tick.ask, 0, 0, "Accel_Buy"))
+      double sl = InitialStopPrice(true, tick.ask);
+      if(sl <= 0.0) return;
+      if(!trade.Buy(lot, _Symbol, tick.ask, sl, 0, "Accel_Buy"))
          Print("Buy ошибка: ", trade.ResultRetcodeDescription());
    }
    else if(tick.bid < lowLevel)
    {
-      if(!trade.Sell(lot, _Symbol, tick.bid, 0, 0, "Accel_Sell"))
+      double sl = InitialStopPrice(false, tick.bid);
+      if(sl <= 0.0) return;
+      if(!trade.Sell(lot, _Symbol, tick.bid, sl, 0, "Accel_Sell"))
          Print("Sell ошибка: ", trade.ResultRetcodeDescription());
    }
 }
@@ -166,12 +254,16 @@ void CheckPyramiding(const MqlTick &tick)
 
    if(lastType == POSITION_TYPE_BUY && tick.ask >= lastOpenPrice + StepPoints * point)
    {
-      if(!trade.Buy(nextLot, _Symbol, tick.ask, 0, 0, "Pyramid_Buy"))
+      double sl = InitialStopPrice(true, tick.ask);
+      if(sl <= 0.0) return;
+      if(!trade.Buy(nextLot, _Symbol, tick.ask, sl, 0, "Pyramid_Buy"))
          Print("Pyramid Buy ошибка: ", trade.ResultRetcodeDescription());
    }
    else if(lastType == POSITION_TYPE_SELL && tick.bid <= lastOpenPrice - StepPoints * point)
    {
-      if(!trade.Sell(nextLot, _Symbol, tick.bid, 0, 0, "Pyramid_Sell"))
+      double sl = InitialStopPrice(false, tick.bid);
+      if(sl <= 0.0) return;
+      if(!trade.Sell(nextLot, _Symbol, tick.bid, sl, 0, "Pyramid_Sell"))
          Print("Pyramid Sell ошибка: ", trade.ResultRetcodeDescription());
    }
 }
@@ -181,6 +273,9 @@ void ManageTrailing(const MqlTick &tick)
 {
    double point = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
    int    digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
+   // M-03: SL ближе уровня брокера отвергается сервером (10016).
+   int    minDistance = (int)MathMax(SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL),
+                                     SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL));
 
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
@@ -195,14 +290,16 @@ void ManageTrailing(const MqlTick &tick)
 
       if(type == POSITION_TYPE_BUY && tick.bid - open > TrailingStop * point)
       {
-         double newSL = NormalizeDouble(tick.bid - TrailingStop * point, digits);
+         double newSL = MathMin(tick.bid - TrailingStop * point, tick.bid - minDistance * point);
+         newSL = NormalizeDouble(newSL, digits);
          if(curSL < newSL || curSL == 0)
             if(!trade.PositionModify(posTicket, newSL, 0))
                Print("Modify Buy ошибка: ", trade.ResultRetcodeDescription());
       }
       else if(type == POSITION_TYPE_SELL && open - tick.ask > TrailingStop * point)
       {
-         double newSL = NormalizeDouble(tick.ask + TrailingStop * point, digits);
+         double newSL = MathMax(tick.ask + TrailingStop * point, tick.ask + minDistance * point);
+         newSL = NormalizeDouble(newSL, digits);
          if(curSL > newSL || curSL == 0)
             if(!trade.PositionModify(posTicket, newSL, 0))
                Print("Modify Sell ошибка: ", trade.ResultRetcodeDescription());
