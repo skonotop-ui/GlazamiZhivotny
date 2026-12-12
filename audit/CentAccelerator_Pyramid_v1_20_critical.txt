@@ -1,0 +1,524 @@
+//+------------------------------------------------------------------+
+//| CentAccelerator_Pyramid.mq4                                      |
+//| Critical safety revision based on v1.10                          |
+//| P-01: initial SL; P-02: retryable close state;                   |
+//| P-03: symbol-scoped persistent state; P-04: trailing before      |
+//| spread filter.                                                    |
+//|                                                                  |
+//| IMPORTANT: This is a source-level safety revision. It has NOT     |
+//| been compiled in MetaEditor or tested on broker/demo quotes.     |
+//+------------------------------------------------------------------+
+#property strict
+#property version   "1.20"
+#property description "Cent account trend pyramiding EA - critical safety revision"
+
+//--- Trading inputs
+input double   StartLot             = 0.10;
+input double   LotMultiplier        = 1.30;
+input int      StepPoints           = 150;
+input int      InitialStopLossPoints= 150;   // Provisional safety default; not optimized
+input int      TrailingStop         = 120;
+input int      BreakoutPeriod       = 20;
+input double   TargetMultiplier     = 3.0;
+input double   MaxDrawdownPercent   = 40.0;
+input int      MaxOrders            = 8;
+input int      MaxSpreadPoints      = 30;
+input int      SlippagePoints       = 30;
+input bool     UseEquityTarget      = true;
+input int      MagicNumber          = 77701;
+
+//--- Persistent stop states
+#define STATE_RUNNING 0
+#define STATE_CLOSING_TARGET 1
+#define STATE_CLOSING_DD 2
+#define STATE_LOCKED_TARGET 3
+#define STATE_LOCKED_DD 4
+
+double   InitialBalance = 0.0;
+int      StopState = STATE_RUNNING;
+datetime LastEntryBarTime = 0;
+
+//+------------------------------------------------------------------+
+//| Initialization                                                    |
+//+------------------------------------------------------------------+
+int OnInit()
+{
+   if(StartLot <= 0 || LotMultiplier < 1.0 || StepPoints <= 0 ||
+      InitialStopLossPoints <= 0 || TrailingStop <= 0 ||
+      BreakoutPeriod < 2 || TargetMultiplier <= 1.0 ||
+      MaxOrders < 1 || MaxSpreadPoints < 0 || SlippagePoints < 0 ||
+      MagicNumber < 0)
+   {
+      Print("INIT FAILED: invalid input parameter.");
+      return(INIT_PARAMETERS_INCORRECT);
+   }
+
+   InitialBalance = LoadInitialBalance();
+   if(InitialBalance <= 0.0)
+   {
+      InitialBalance = AccountBalance();
+      if(InitialBalance <= 0.0)
+      {
+         Print("INIT FAILED: account balance is not positive.");
+         return(INIT_FAILED);
+      }
+      SaveInitialBalance(InitialBalance);
+   }
+
+   StopState = LoadStopState();
+
+   Print("CentAccelerator_Pyramid v1.20 initialized. Symbol=", Symbol(),
+         " Magic=", MagicNumber,
+         " InitialBalance=", DoubleToString(InitialBalance, 2),
+         " State=", StopState,
+         " SL(points)=", InitialStopLossPoints);
+
+   return(INIT_SUCCEEDED);
+}
+
+//+------------------------------------------------------------------+
+//| Deinitialization                                                  |
+//+------------------------------------------------------------------+
+void OnDeinit(const int reason)
+{
+   Print("CentAccelerator_Pyramid stopped. Reason=", reason);
+}
+
+//+------------------------------------------------------------------+
+//| Main tick                                                         |
+//+------------------------------------------------------------------+
+void OnTick()
+{
+   RefreshRates();
+
+   // Always manage existing positions, regardless of current spread.
+   ManageTrailing();
+
+   // A close request remains active until every matching position is gone.
+   if(StopState == STATE_CLOSING_TARGET || StopState == STATE_CLOSING_DD)
+   {
+      CloseAllOrders();
+      if(CountOrders() == 0)
+      {
+         StopState = (StopState == STATE_CLOSING_TARGET)
+                     ? STATE_LOCKED_TARGET : STATE_LOCKED_DD;
+         SaveStopState(StopState);
+         Print("All EA positions closed. Trading permanently locked. State=", StopState);
+      }
+      return;
+   }
+
+   if(StopState == STATE_LOCKED_TARGET || StopState == STATE_LOCKED_DD)
+      return;
+
+   // Account-equity guards. Each instance has its own symbol-scoped baseline,
+   // but AccountEquity() itself is account-wide.
+   if(UseEquityTarget && AccountEquity() >= InitialBalance * TargetMultiplier)
+   {
+      BeginClose(STATE_CLOSING_TARGET);
+      CloseAllOrders();
+      if(CountOrders() == 0)
+      {
+         StopState = STATE_LOCKED_TARGET;
+         SaveStopState(StopState);
+      }
+      return;
+   }
+
+   if(MaxDrawdownPercent > 0.0 &&
+      AccountEquity() <= InitialBalance * (1.0 - MaxDrawdownPercent / 100.0))
+   {
+      BeginClose(STATE_CLOSING_DD);
+      CloseAllOrders();
+      if(CountOrders() == 0)
+      {
+         StopState = STATE_LOCKED_DD;
+         SaveStopState(StopState);
+      }
+      return;
+   }
+
+   // Spread blocks new risk only. It must not block trailing/position care.
+   if((Ask - Bid) / Point > MaxSpreadPoints)
+      return;
+
+   int orders = CountOrders();
+   if(orders == 0)
+      TryEntry();
+   else if(orders < MaxOrders)
+      CheckPyramiding();
+}
+
+//+------------------------------------------------------------------+
+//| Start a persistent close procedure                                |
+//+------------------------------------------------------------------+
+void BeginClose(const int requestedState)
+{
+   StopState = requestedState;
+   SaveStopState(StopState);
+   Print("Close procedure started. State=", StopState);
+}
+
+//+------------------------------------------------------------------+
+//| Calculate initial SL; reject entry if broker distance is invalid  |
+//+------------------------------------------------------------------+
+bool CalculateInitialStop(const int orderType, const double openPrice, double &sl)
+{
+   int stopLevel = (int)MarketInfo(Symbol(), MODE_STOPLEVEL);
+   int freezeLevel = (int)MarketInfo(Symbol(), MODE_FREEZELEVEL);
+   int minimumDistance = MathMax(stopLevel, freezeLevel);
+
+   // Do not silently widen or otherwise alter the configured risk distance.
+   if(InitialStopLossPoints <= minimumDistance)
+   {
+      Print("ENTRY BLOCKED: InitialStopLossPoints=", InitialStopLossPoints,
+            " must exceed broker stop/freeze distance=", minimumDistance);
+      return(false);
+   }
+
+   if(orderType == OP_BUY)
+      sl = NormalizeDouble(openPrice - InitialStopLossPoints * Point, Digits);
+   else if(orderType == OP_SELL)
+      sl = NormalizeDouble(openPrice + InitialStopLossPoints * Point, Digits);
+   else
+      return(false);
+
+   return(sl > 0.0);
+}
+
+//+------------------------------------------------------------------+
+//| Send an order with an initial SL                                  |
+//+------------------------------------------------------------------+
+bool SendProtectedOrder(const int orderType, const double lots, const string comment)
+{
+   RefreshRates();
+
+   double price = (orderType == OP_BUY) ? Ask : Bid;
+   double sl = 0.0;
+   if(!CalculateInitialStop(orderType, price, sl))
+      return(false);
+
+   ResetLastError();
+   double marginAfter = AccountFreeMarginCheck(Symbol(), orderType, lots);
+   int marginError = GetLastError();
+   if(marginAfter <= 0.0 || marginError == 134)
+   {
+      Print("ENTRY BLOCKED: insufficient free margin. lots=", lots,
+            " error=", marginError);
+      return(false);
+   }
+
+   ResetLastError();
+   int ticket = OrderSend(Symbol(), orderType, lots, price, SlippagePoints,
+                          sl, 0, comment, MagicNumber, 0,
+                          (orderType == OP_BUY) ? clrGreen : clrRed);
+
+   if(ticket < 0)
+   {
+      int err = GetLastError();
+      Print("OrderSend failed; no unprotected fallback is attempted. Type=",
+            orderType, " lots=", DoubleToString(lots, 2), " error=", err);
+      return(false);
+   }
+
+   Print("Protected order opened. Ticket=", ticket,
+         " lots=", DoubleToString(lots, 2),
+         " SL=", DoubleToString(sl, Digits));
+   return(true);
+}
+
+//+------------------------------------------------------------------+
+//| Donchian breakout entry                                           |
+//+------------------------------------------------------------------+
+void TryEntry()
+{
+   int hiIdx = iHighest(Symbol(), Period(), MODE_HIGH, BreakoutPeriod, 1);
+   int loIdx = iLowest(Symbol(), Period(), MODE_LOW, BreakoutPeriod, 1);
+   if(hiIdx < 0 || loIdx < 0)
+      return;
+
+   double highLevel = iHigh(Symbol(), Period(), hiIdx);
+   double lowLevel  = iLow(Symbol(), Period(), loIdx);
+   double lot = NormalizeLot(StartLot);
+
+   if(lot <= 0.0)
+      return;
+
+   if(Ask > highLevel)
+      SendProtectedOrder(OP_BUY, lot, "Accel_Buy");
+   else if(Bid < lowLevel)
+      SendProtectedOrder(OP_SELL, lot, "Accel_Sell");
+}
+
+//+------------------------------------------------------------------+
+//| Add only in the direction of the latest position's profit         |
+//+------------------------------------------------------------------+
+void CheckPyramiding()
+{
+   int lastType = -1;
+   double lastOpenPrice = 0.0;
+   double lastLot = 0.0;
+   datetime lastOpenTime = 0;
+   int total = 0;
+   int lastTicket = -1;
+
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES))
+         continue;
+      if(!IsOurSelectedOrder())
+         continue;
+      if(OrderType() != OP_BUY && OrderType() != OP_SELL)
+         continue;
+
+      total++;
+      if(lastTicket < 0 || OrderOpenTime() > lastOpenTime ||
+         (OrderOpenTime() == lastOpenTime && OrderTicket() > lastTicket))
+      {
+         lastType = OrderType();
+         lastOpenPrice = OrderOpenPrice();
+         lastLot = OrderLots();
+         lastOpenTime = OrderOpenTime();
+         lastTicket = OrderTicket();
+      }
+   }
+
+   if(total == 0 || lastType < 0)
+      return;
+
+   double nextLot = NormalizeLot(lastLot * LotMultiplier);
+   if(nextLot <= 0.0)
+      return;
+
+   if(lastType == OP_BUY && Ask >= lastOpenPrice + StepPoints * Point)
+      SendProtectedOrder(OP_BUY, nextLot, "Pyramid_Buy");
+   else if(lastType == OP_SELL && Bid <= lastOpenPrice - StepPoints * Point)
+      SendProtectedOrder(OP_SELL, nextLot, "Pyramid_Sell");
+}
+
+//+------------------------------------------------------------------+
+//| Trailing stop                                                     |
+//+------------------------------------------------------------------+
+void ManageTrailing()
+{
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES))
+         continue;
+      if(!IsOurSelectedOrder())
+         continue;
+
+      int type = OrderType();
+      if(type != OP_BUY && type != OP_SELL)
+         continue;
+
+      int stopLevel = (int)MarketInfo(Symbol(), MODE_STOPLEVEL);
+      int freezeLevel = (int)MarketInfo(Symbol(), MODE_FREEZELEVEL);
+      int minDistance = MathMax(stopLevel, freezeLevel);
+      double candidate = 0.0;
+
+      RefreshRates();
+
+      if(type == OP_BUY)
+      {
+         if(Bid - OrderOpenPrice() <= TrailingStop * Point)
+            continue;
+
+         candidate = Bid - TrailingStop * Point;
+         double maximumAllowed = Bid - minDistance * Point;
+         if(candidate > maximumAllowed)
+            candidate = maximumAllowed;
+
+         candidate = NormalizeDouble(candidate, Digits);
+         if(candidate <= 0.0)
+            continue;
+
+         if(OrderStopLoss() == 0.0 || candidate > OrderStopLoss() + Point * 0.5)
+         {
+            ResetLastError();
+            if(!OrderModify(OrderTicket(), OrderOpenPrice(), candidate,
+                            OrderTakeProfit(), 0, clrNONE))
+               Print("BUY trailing modify failed. Ticket=", OrderTicket(),
+                     " error=", GetLastError());
+         }
+      }
+      else if(type == OP_SELL)
+      {
+         if(OrderOpenPrice() - Ask <= TrailingStop * Point)
+            continue;
+
+         candidate = Ask + TrailingStop * Point;
+         double minimumAllowed = Ask + minDistance * Point;
+         if(candidate < minimumAllowed)
+            candidate = minimumAllowed;
+
+         candidate = NormalizeDouble(candidate, Digits);
+         if(candidate <= 0.0)
+            continue;
+
+         if(OrderStopLoss() == 0.0 || candidate < OrderStopLoss() - Point * 0.5)
+         {
+            ResetLastError();
+            if(!OrderModify(OrderTicket(), OrderOpenPrice(), candidate,
+                            OrderTakeProfit(), 0, clrNONE))
+               Print("SELL trailing modify failed. Ticket=", OrderTicket(),
+                     " error=", GetLastError());
+         }
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Identify only this chart symbol + this EA magic                   |
+//+------------------------------------------------------------------+
+bool IsOurSelectedOrder()
+{
+   return(OrderSymbol() == Symbol() && OrderMagicNumber() == MagicNumber);
+}
+
+//+------------------------------------------------------------------+
+//| Count this EA's market positions                                  |
+//+------------------------------------------------------------------+
+int CountOrders()
+{
+   int count = 0;
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES))
+         continue;
+      if(IsOurSelectedOrder() &&
+         (OrderType() == OP_BUY || OrderType() == OP_SELL))
+         count++;
+   }
+   return(count);
+}
+
+//+------------------------------------------------------------------+
+//| Retry closing all matching positions on every tick                |
+//+------------------------------------------------------------------+
+void CloseAllOrders()
+{
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES))
+         continue;
+      if(!IsOurSelectedOrder())
+         continue;
+
+      int type = OrderType();
+      if(type != OP_BUY && type != OP_SELL)
+         continue;
+
+      RefreshRates();
+      double closePrice = (type == OP_BUY) ? Bid : Ask;
+
+      ResetLastError();
+      if(!OrderClose(OrderTicket(), OrderLots(), closePrice,
+                     SlippagePoints, clrNONE))
+      {
+         Print("Close failed; retry will occur on a later tick. Ticket=",
+               OrderTicket(), " error=", GetLastError());
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Lot normalization: floor to broker step, never round upward       |
+//+------------------------------------------------------------------+
+double NormalizeLot(double lot)
+{
+   double minLot = MarketInfo(Symbol(), MODE_MINLOT);
+   double maxLot = MarketInfo(Symbol(), MODE_MAXLOT);
+   double step = MarketInfo(Symbol(), MODE_LOTSTEP);
+
+   if(step <= 0.0 || minLot <= 0.0 || maxLot < minLot)
+   {
+      Print("LOT BLOCKED: invalid broker lot specification.");
+      return(0.0);
+   }
+
+   double normalized = MathFloor((lot + 1e-10) / step) * step;
+   normalized = NormalizeDouble(normalized, LotDigits(step));
+
+   if(normalized < minLot)
+   {
+      Print("LOT BLOCKED: calculated lot below broker minimum. Requested=",
+            DoubleToString(lot, 4), " normalized=", DoubleToString(normalized, 4),
+            " minimum=", DoubleToString(minLot, 4));
+      return(0.0);
+   }
+
+   if(normalized > maxLot)
+      normalized = MathFloor(maxLot / step) * step;
+
+   normalized = NormalizeDouble(normalized, LotDigits(step));
+   if(normalized < minLot || normalized > maxLot)
+      return(0.0);
+
+   return(normalized);
+}
+
+//+------------------------------------------------------------------+
+//| Decimal places required by lot step                               |
+//+------------------------------------------------------------------+
+int LotDigits(const double step)
+{
+   for(int d = 0; d <= 8; d++)
+   {
+      if(MathAbs(NormalizeDouble(step, d) - step) < 1e-8)
+         return(d);
+   }
+   return(8);
+}
+
+//+------------------------------------------------------------------+
+//| Symbol-scoped keys prevent different chart instances sharing     |
+//| the same initial balance/lock state.                              |
+//+------------------------------------------------------------------+
+string StateKeyPrefix()
+{
+   return("CentAccel_" + IntegerToString(AccountNumber()) + "_" +
+          IntegerToString(MagicNumber) + "_" + Symbol());
+}
+
+string BalanceKey()
+{
+   return(StateKeyPrefix() + "_InitialBalance");
+}
+
+string StopStateKey()
+{
+   return(StateKeyPrefix() + "_StopState");
+}
+
+double LoadInitialBalance()
+{
+   string key = BalanceKey();
+   if(GlobalVariableCheck(key))
+      return(GlobalVariableGet(key));
+   return(0.0);
+}
+
+void SaveInitialBalance(const double balance)
+{
+   GlobalVariableSet(BalanceKey(), balance);
+}
+
+int LoadStopState()
+{
+   string key = StopStateKey();
+   if(!GlobalVariableCheck(key))
+      return(STATE_RUNNING);
+
+   int state = (int)GlobalVariableGet(key);
+   if(state < STATE_RUNNING || state > STATE_LOCKED_DD)
+      return(STATE_RUNNING);
+
+   return(state);
+}
+
+void SaveStopState(const int state)
+{
+   GlobalVariableSet(StopStateKey(), state);
+}
+//+------------------------------------------------------------------+
