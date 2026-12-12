@@ -21,6 +21,7 @@ input double   StartLot            = 0.10;   // Начальный лот (на 
 input double   LotMultiplier       = 1.30;   // Множитель доливки по тренду
 input int      StepPoints          = 150;    // Шаг доливки в пунктах
 input int      TrailingStop        = 120;    // Трейлинг-стоп в пунктах
+input int      TrailingStepPoints  = 20;     // M-17: мин. шаг улучшения SL, pts (0 = без гистерезиса)
 input int      InitialStopLossPoints= 150;   // Начальный SL в пунктах (P-01)
 input int      BreakoutPeriod      = 20;     // Период канала пробоя (Дончиан)
 input double   TargetMultiplier    = 3.0;    // Цель разгона (3.0 = x3)
@@ -50,6 +51,8 @@ bool InputsValid()
       { Print("INIT FAILED: StepPoints <= 0");              return false; }
    if(TrailingStop <= 0)
       { Print("INIT FAILED: TrailingStop <= 0");            return false; }
+   if(TrailingStepPoints < 0)
+      { Print("INIT FAILED: TrailingStepPoints < 0");       return false; }
    if(InitialStopLossPoints <= 0)
       { Print("INIT FAILED: InitialStopLossPoints <= 0");   return false; }
    if(BreakoutPeriod < 2)
@@ -292,7 +295,10 @@ void ManageTrailing(const MqlTick &tick)
       {
          double newSL = MathMin(tick.bid - TrailingStop * point, tick.bid - minDistance * point);
          newSL = NormalizeDouble(newSL, digits);
-         if(curSL < newSL || curSL == 0)
+         // M-17: гистерезис. SL двигается только при улучшении более чем на
+         // TrailingStepPoints пунктов. TrailingStepPoints=0 = прежнее поведение.
+         int gainPts = (int)MathRound((newSL - curSL) / point);
+         if(curSL == 0 || gainPts > TrailingStepPoints)
             if(!trade.PositionModify(posTicket, newSL, 0))
                Print("Modify Buy ошибка: ", trade.ResultRetcodeDescription());
       }
@@ -300,7 +306,9 @@ void ManageTrailing(const MqlTick &tick)
       {
          double newSL = MathMax(tick.ask + TrailingStop * point, tick.ask + minDistance * point);
          newSL = NormalizeDouble(newSL, digits);
-         if(curSL > newSL || curSL == 0)
+         // M-17: гистерезис (зеркально для SELL), шаг в пунктах.
+         int gainPts = (int)MathRound((curSL - newSL) / point);
+         if(curSL == 0 || gainPts > TrailingStepPoints)
             if(!trade.PositionModify(posTicket, newSL, 0))
                Print("Modify Sell ошибка: ", trade.ResultRetcodeDescription());
       }
