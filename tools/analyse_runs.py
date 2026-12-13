@@ -45,11 +45,18 @@ POINT_FALLBACK = {"EURUSD": 0.00001, "GBPJPY": 0.001, "XAUUSD": 0.01}
 CONTRACT_FALLBACK = {"EURUSD": 100000, "GBPJPY": 100000, "XAUUSD": 100}
 QUOTE = {"EURUSD": "USD", "GBPJPY": "JPY", "XAUUSD": "USD"}
 
-# приёмка прогона: значения, которые протокол требует до запуска
+# приёмка прогона: все замороженные параметры, а не только три флага.
+# MaxOrders различается у 1a (8) и 1b (5), поэтому передаётся аргументом.
 EXPECT = {
     "MaxDrawdownPercent": 0.0,
     "UseEquityTarget": 0,
     "LotMultiplier": 1.0,
+    "StartLot": 0.10,
+    "StepPoints": 150,
+    "TrailingStop": 120,
+    "TrailingStepPoints": 20,
+    "InitialStopLossPoints": 150,
+    "BreakoutPeriod": 20,
 }
 
 
@@ -88,19 +95,23 @@ def acceptance(meta: dict, check: dict, a) -> list[str]:
         bad.append(f"самопроверка 0005 не пройдена (money_ok={check.get('money_ok')})")
     flags = kv(meta.get("run_flags", ""))
     inputs = kv(meta.get("inputs", ""))
-    for src, name in ((flags, "MaxDrawdownPercent"), (flags, "UseEquityTarget"),
-                      (inputs, "LotMultiplier")):
-        if name not in src:
+    for name, want in EXPECT.items():
+        src = inputs if name in inputs else flags if name in flags else None
+        if src is None:
             bad.append(f"в шапке нет {name} — приёмку не проверить")
             continue
-        want = EXPECT[name]
         try:
             got = float(src[name])
         except ValueError:
             bad.append(f"{name} не число: {src[name]}")
             continue
-        if abs(got - want) > 1e-9:
-            bad.append(f"{name}={got} , требуется {want}")
+        if abs(got - float(want)) > 1e-9:
+            bad.append(f"{name}={got}, требуется {want}")
+    # MaxOrders различается у 1a и 1b
+    if "MaxOrders" not in inputs:
+        bad.append("в шапке нет MaxOrders — приёмку не проверить")
+    elif a.max_orders is not None and float(inputs["MaxOrders"]) != float(a.max_orders):
+        bad.append(f"MaxOrders={inputs['MaxOrders']}, для этого прогона требуется {a.max_orders}")
     cur = meta.get("account_currency", "")
     if cur != "EUR":
         bad.append(f"валюта счёта {cur}, требуется EUR")
@@ -110,11 +121,35 @@ def acceptance(meta: dict, check: dict, a) -> list[str]:
             bad.append(f"депозит {dep}, требуется {a.deposit:.2f}")
     except ValueError:
         bad.append("в шапке нет stat_initial_deposit")
-    if a.window_end:
-        end = meta.get("model_time_end", "")[:10].replace(".", "-")
-        if end < a.window_end:
-            bad.append(f"прогон окончился {end}, окно до {a.window_end} — не дошёл до конца")
+    if not a.window_end:
+        bad.append("не задан --window-end: критерий 'дошёл до конца окна' не проверить")
+    else:
+        # окно может кончаться в выходные, тогда последний тик на 1-3 дня раньше
+        end_raw = meta.get("model_time_end", "")[:10].replace(".", "-")
+        try:
+            end = dt.date.fromisoformat(end_raw)
+            limit = dt.date.fromisoformat(a.window_end) - dt.timedelta(days=3)
+        except ValueError:
+            bad.append(f"не разобрать даты: model_time_end={end_raw}, window_end={a.window_end}")
+            end = limit = None
+        if end and limit and end < limit:
+            bad.append(f"прогон окончился {end}, окно до {a.window_end} "
+                       f"(допуск 3 дня) — не дошёл до конца")
     return bad
+
+
+def resolve_sl(meta: dict, a) -> tuple[float | None, str | None]:
+    """SL берётся из шапки прогона: --sl не должен подменять его молча."""
+    inputs = kv(meta.get("inputs", ""))
+    if "InitialStopLossPoints" not in inputs:
+        return None, "в шапке нет InitialStopLossPoints — риск в знаменателе не посчитать"
+    try:
+        v = float(inputs["InitialStopLossPoints"])
+    except ValueError:
+        return None, f"InitialStopLossPoints не число: {inputs['InitialStopLossPoints']}"
+    if a.sl is not None and abs(a.sl - v) > 1e-9:
+        return None, f"--sl={a.sl} не совпадает с InitialStopLossPoints={v} из прогона"
+    return v, None
 
 
 def series_of(rows: list[dict]) -> list[list[dict]]:
@@ -228,9 +263,13 @@ def verdict(lo: float, hi: float) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("csv")
-    ap.add_argument("--sl", type=float, default=150.0)
+    ap.add_argument("--sl", type=float, default=None,
+                    help="если задан, должен совпасть с InitialStopLossPoints прогона")
     ap.add_argument("--eurjpy", type=float, default=0.0)
-    ap.add_argument("--window-end", default="", help="YYYY-MM-DD, конец окна прогона")
+    ap.add_argument("--window-end", default="",
+                    help="YYYY-MM-DD, конец окна прогона; обязателен без --skip-acceptance")
+    ap.add_argument("--max-orders", type=int, default=None,
+                    help="ожидаемое MaxOrders: 8 для 1a, 5 для 1b")
     ap.add_argument("--deposit", type=float, default=5000.0)
     ap.add_argument("--exclude-eot", action="store_true")
     ap.add_argument("--resamples", type=int, default=RESAMPLES)
@@ -241,6 +280,9 @@ def main() -> int:
 
     meta, check, _ = parse(a.csv)
     bad = acceptance(meta, check, a)
+    sl, sl_err = resolve_sl(meta, a)
+    if sl_err:
+        bad.append(sl_err)
     if bad:
         print("ПРИЁМКА ПРОГОНА НЕ ПРОЙДЕНА:", file=sys.stderr)
         for b in bad:
@@ -249,7 +291,10 @@ def main() -> int:
             return 2
         print("  (запуск с --skip-acceptance: только проверка формата)", file=sys.stderr)
 
-    res = analyse(a.csv, a.sl, a.eurjpy, a.exclude_eot, a.resamples, a.seed, a)
+    if sl is None:
+        sl = a.sl if a.sl is not None else 150.0   # только в режиме --skip-acceptance
+
+    res = analyse(a.csv, sl, a.eurjpy, a.exclude_eot, a.resamples, a.seed, a)
     print(f"символ            : {res['symbol']}")
     print(f"пункт / контракт  : {res['point']} / {res['contract']}  ({res['point_src']})")
     print(f"позиций           : {res['rows']}  (end of test: {res['eot']})")
