@@ -37,6 +37,7 @@ REQUIRED_INPUTS = [
     "LotMultiplier",
     "StepPoints",
     "TrailingStop",
+    "TrailingStepPoints",   # M-17 (43b9080): гистерезис трейлинга
     "InitialStopLossPoints",
     "BreakoutPeriod",
     "TargetMultiplier",

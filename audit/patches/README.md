@@ -234,3 +234,44 @@ XAUUSD −40.00 % — это про стратегию и издержки (2.0 
 флаги `eot`/`at_end` для позиций, закрытых концом теста, и самопроверка против
 `TesterStatistics` (`STAT_PROFIT`, `STAT_TRADES`, `STAT_DEALS`). Внутренние
 разделители в строке `inputs` — `|`, а не `;`, иначе колонка распадается.
+
+### 0005, ревизия 3 — формат CSV и разбор
+
+Файл: `CentAccel_deals_<символ>_<magic>_LM<LotMultiplier>_MO<MaxOrders>.csv`,
+в `FILE_COMMON`, разделитель `;`, кодировка ANSI (cp1251 на русской Windows).
+
+Строки идут в порядке: `meta` (ключ-значение), `pos_id` (заголовок), данные, `check`.
+Парсер обязан отбрасывать всё, где первое поле не число:
+
+```python
+import csv
+meta, check, rows, header = {}, {}, [], None
+with open(path, encoding="cp1251", newline="") as f:
+    for r in csv.reader(f, delimiter=";"):
+        if not r:
+            continue
+        if r[0] == "meta":
+            meta[r[1]] = r[2]
+        elif r[0] == "check":
+            check = dict(zip(r[1::2], r[2::2]))
+        elif r[0] == "pos_id":
+            header = [h.strip() for h in r]
+        else:
+            rows.append(dict(zip(header, r)))
+assert check["money_ok"] == "1", "выгрузка не сходится с отчётом — прогон не принимается"
+```
+
+Колонки: `pos_id, dir, volume, in_deals, out_deals, t_open, ms_open, p_open,
+t_close, ms_close, p_close, profit, commission, swap, fee, eot, at_end,
+comment_in, comment_out`.
+
+**Риск: magic принудительного закрытия.** Если тестер закрывает позиции на конце
+окна сделкой с другим (нулевым) magic, такие позиции не попадут в `pids[]` и
+исчезнут из CSV. Поймает самопроверка: `money_ok=0`. Правило: при `money_ok=0`
+прогон **не принимается**, пока расхождение не объяснено. Второй индикатор —
+`rows` против `stat_trades`; если строк меньше, это и есть признак потерянных
+позиций.
+
+**Проверка допуска.** `|Σ(profit+commission+swap+fee) − STAT_PROFIT| < 0.05`.
+`STAT_PROFIT` — чистая прибыль, то есть уже с комиссией и свопом: подтверждено
+отчётом GBPJPY, где −1383.72 + (−607.25) + (−11.25) = −2002.22 ровно.
