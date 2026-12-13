@@ -23,7 +23,7 @@ diff --git a/MQL5/Experts/CentAccelerator_Pyramid.mq5 b/MQL5/Experts/CentAcceler
 index 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..0000000000000000000000000000000000000000 100644
 --- a/MQL5/Experts/CentAccelerator_Pyramid.mq5
 +++ b/MQL5/Experts/CentAccelerator_Pyramid.mq5
-@@ -373,3 +373,215 @@ void SaveInitialBalance(double bal)
+@@ -373,3 +373,217 @@ void SaveInitialBalance(double bal)
     GlobalVariableSet(BalanceKey(), bal);
  }
  //+------------------------------------------------------------------+
@@ -218,6 +218,8 @@ index 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..00000000
 +                "stat_trades", IntegerToString(statTrades),
 +                "rows_ok", IntegerToString(rowsOk ? 1 : 0),
 +                "sum_pnl", DoubleToString(sumAll, 2),
++                "sum_commission", DoubleToString(sumComm, 2),
++                "sum_swap", DoubleToString(sumSwap, 2),
 +                "stat_profit", DoubleToString(statProfit, 2),
 +                "diff", DoubleToString(diff, 2),
 +                "money_ok", IntegerToString(moneyOk ? 1 : 0));
