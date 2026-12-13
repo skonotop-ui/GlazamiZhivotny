@@ -2,6 +2,9 @@
 # Файл: MQL5/Experts/CentAccelerator_Pyramid.mq5 (375 строк)
 # sha256 базы: 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f
 #
+# РЕВИЗИЯ 6: TrailingStepPoints убран из run_flags (он есть в inputs);
+#   в run_flags остаются только параметры, которых нет среди входов.
+#
 # РЕВИЗИЯ 5: в meta добавлены symbol_point, symbol_digits, contract_size —
 #   анализатор читает их из файла, а не из зашитой таблицы.
 #
@@ -33,7 +36,7 @@ diff --git a/MQL5/Experts/CentAccelerator_Pyramid.mq5 b/MQL5/Experts/CentAcceler
 index 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..0000000000000000000000000000000000000000 100644
 --- a/MQL5/Experts/CentAccelerator_Pyramid.mq5
 +++ b/MQL5/Experts/CentAccelerator_Pyramid.mq5
-@@ -373,3 +373,242 @@ void SaveInitialBalance(double bal)
+@@ -373,3 +373,243 @@ void SaveInitialBalance(double bal)
     GlobalVariableSet(BalanceKey(), bal);
  }
  //+------------------------------------------------------------------+
@@ -132,10 +135,11 @@ index 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..00000000
 +              "|TargetMultiplier=" + DoubleToString(TargetMultiplier, 2));
 +   // флаги, которые протокол требует выключить: без них по CSV не проверить,
 +   // что прогон шёл с MaxDrawdownPercent=0 и UseEquityTarget=false
++   // только те параметры, которых нет в inputs: иначе в файле две копии
++   // одного значения, и расхождение между ними пройдёт незамеченным
 +   FileWrite(h, "meta", "run_flags",
 +              "MaxDrawdownPercent=" + DoubleToString(MaxDrawdownPercent, 1) +
 +              "|UseEquityTarget=" + IntegerToString((int)UseEquityTarget) +
-+              "|TrailingStepPoints=" + IntegerToString(TrailingStepPoints) +
 +              "|MaxSpreadPoints=" + IntegerToString(MaxSpreadPoints) +
 +              "|SlippagePoints=" + IntegerToString(SlippagePoints));
 +   FileWrite(h, "meta", "account_currency", AccountInfoString(ACCOUNT_CURRENCY));
