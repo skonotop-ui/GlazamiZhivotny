@@ -1,0 +1,164 @@
+# 0005 — ДИАГНОСТИКА: выгрузка сделок в CSV (только тестер)
+# Файл: MQL5/Experts/CentAccelerator_Pyramid.mq5 (375 строк)
+# sha256 базы: 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f
+#
+# ЧТО ДЕЛАЕТ: добавляет в конец файла OnTester() и две вспомогательные
+#   функции. Пишет CSV в FILE_COMMON: одна строка на позицию, с
+#   DEAL_POSITION_ID, направлением, объёмом, временем и ценой входа и
+#   закрытия, суммой profit/commission/swap и обоими комментариями.
+#   Это снимает неоднозначность сопоставления вход-выход по лоту.
+#
+# ЧЕГО НЕ ДЕЛАЕТ: торговую логику не трогает; StateKey, файлы состояния,
+#   GlobalVariable, OnInit, OnTick не изменены; в релизную сборку не входит.
+#
+# ПОРЯДОК: применять ОТДЕЛЬНО от цепочки 0001->0004 (диагностическая сборка
+#   базовой стратегии для прогонов 1a/1b). Вместе с 0004 не применять:
+#   оба добавляют код в конец файла, будет конфликт контекста.
+#
+# НЕ КОМПИЛИРОВАЛСЯ и НЕ ЗАПУСКАЛСЯ. Проверка на базе:
+#   git apply --check -p1 audit/patches/0005-DIAG-deals-export.patch
+diff --git a/MQL5/Experts/CentAccelerator_Pyramid.mq5 b/MQL5/Experts/CentAccelerator_Pyramid.mq5
+index 492d109e7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..0000000000000000000000000000000000000000 100644
+--- a/MQL5/Experts/CentAccelerator_Pyramid.mq5
++++ b/MQL5/Experts/CentAccelerator_Pyramid.mq5
+@@ -373,3 +373,140 @@ void SaveInitialBalance(double bal)
+    GlobalVariableSet(BalanceKey(), bal);
+ }
+ //+------------------------------------------------------------------+
++
++//+------------------------------------------------------------------+
++//| 0005 — ДИАГНОСТИКА: выгрузка сделок в CSV (только тестер).        |
++//| Торговой логики не касается: ничего не читает и не меняет в       |
++//| торговле, не пишет в файлы состояния, не трогает GlobalVariable.  |
++//| Назначение: точные пары вход-выход по DEAL_POSITION_ID, чтобы R   |
++//| по каждой позиции считался без догадок о сопоставлении по лоту.   |
++//| В торговую сборку НЕ включать.                                    |
++//+------------------------------------------------------------------+
++// Имя символа как часть имени файла. Намеренно отдельная функция, а не
++// SafeSymbol() из 0002: 0005 должен применяться к базовому файлу один,
++// без цепочки 0001-0004, иначе диагностический прогон меняет торговлю.
++string DiagFileNameToken()
++{
++   string res = _Symbol;
++   string bad[] = {"/", "\\", ":", "*", "?", "\"", "<", ">", "|"};
++   for(int i = 0; i < ArraySize(bad); i++) StringReplace(res, bad[i], "_");
++   return res;
++}
++
++// Выходом считаем полное закрытие, закрытие встречной сделкой и разворот.
++// Только DEAL_ENTRY_OUT пропустил бы close-by и не дал бы строки вовсе.
++bool DiagIsClose(const long entry)
++{
++   return (entry == DEAL_ENTRY_OUT ||
++           entry == DEAL_ENTRY_OUT_BY ||
++           entry == DEAL_ENTRY_INOUT);
++}
++
++double OnTester()
++{
++   if(!MQLInfoInteger(MQL_TESTER))      return 0.0;
++   if(MQLInfoInteger(MQL_OPTIMIZATION)) return 0.0;   // в оптимизации не пишем
++   if(!HistorySelect(0, INT_MAX))       return 0.0;
++
++   // 1-й проход: уникальные идентификаторы позиций, у которых есть закрытие.
++   // Дедупликация обязательна: частичное закрытие даёт несколько OUT на одну
++   // позицию, и без неё позиция попала бы в файл несколько раз.
++   ulong pids[];
++   int np = 0;
++   for(int i = 0; i < HistoryDealsTotal(); i++)
++   {
++      ulong ticket = HistoryDealGetTicket(i);
++      if(ticket == 0) continue;
++      if(HistoryDealGetString(ticket, DEAL_SYMBOL) != _Symbol) continue;
++      if(HistoryDealGetInteger(ticket, DEAL_MAGIC) != (long)MagicNumber) continue;
++      if(!DiagIsClose(HistoryDealGetInteger(ticket, DEAL_ENTRY))) continue;
++
++      ulong pid = (ulong)HistoryDealGetInteger(ticket, DEAL_POSITION_ID);
++      bool seen = false;
++      for(int k = 0; k < np; k++) if(pids[k] == pid) { seen = true; break; }
++      if(seen) continue;
++      ArrayResize(pids, np + 1);
++      pids[np++] = pid;
++   }
++   if(np == 0) { Print("0005: закрытых позиций по ", _Symbol, " нет — файл не создан"); return 0.0; }
++
++   string fname = "CentAccel_deals_" + DiagFileNameToken() + "_" +
++                  IntegerToString((long)MagicNumber) + "_" +
++                  IntegerToString((long)TimeLocal()) + ".csv";
++   int h = FileOpen(fname, FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON, ';');
++   if(h == INVALID_HANDLE)
++   {
++      Print("0005: FileOpen failed, err=", GetLastError());
++      return 0.0;
++   }
++
++   FileWrite(h, "meta", "symbol", _Symbol);
++   FileWrite(h, "meta", "magic", IntegerToString((long)MagicNumber));
++   FileWrite(h, "meta", "account_currency", AccountInfoString(ACCOUNT_CURRENCY));
++   FileWrite(h, "meta", "leverage", IntegerToString(AccountInfoInteger(ACCOUNT_LEVERAGE)));
++   FileWrite(h, "meta", "stopout_level", IntegerToString(AccountInfoInteger(ACCOUNT_MARGIN_SO_SO)));
++   FileWrite(h, "meta", "positions", IntegerToString(np));
++   FileWrite(h, "pos_id", "dir", "volume", "in_deals", "out_deals",
++                "t_open", "p_open", "t_close", "p_close",
++                "profit", "commission", "swap", "comment_in", "comment_out");
++
++   int multiIn = 0, multiOut = 0, noIn = 0;
++   for(int k = 0; k < np; k++)
++   {
++      if(!HistorySelectByPosition(pids[k])) continue;
++
++      long   dir  = -1;
++      double vol  = 0.0, po = 0.0, pc = 0.0;
++      datetime to = 0, tc = 0;
++      double profit = 0.0, comm = 0.0, swap = 0.0;
++      string cIn = "", cOut = "";
++      int nIn = 0, nOut = 0;
++
++      for(int i = 0; i < HistoryDealsTotal(); i++)
++      {
++         ulong t = HistoryDealGetTicket(i);
++         if(t == 0) continue;
++         long e = HistoryDealGetInteger(t, DEAL_ENTRY);
++
++         profit += HistoryDealGetDouble(t, DEAL_PROFIT);
++         comm   += HistoryDealGetDouble(t, DEAL_COMMISSION);
++         swap   += HistoryDealGetDouble(t, DEAL_SWAP);
++
++         if(e == DEAL_ENTRY_IN)
++         {
++            if(nIn == 0)   // первая сделка входа задаёт направление, время и цену
++            {
++               dir = HistoryDealGetInteger(t, DEAL_TYPE);
++               po  = HistoryDealGetDouble(t, DEAL_PRICE);
++               to  = (datetime)HistoryDealGetInteger(t, DEAL_TIME);
++               cIn = HistoryDealGetString(t, DEAL_COMMENT);
++            }
++            vol += HistoryDealGetDouble(t, DEAL_VOLUME);
++            nIn++;
++         }
++         else if(DiagIsClose(e))
++         {
++            pc   = HistoryDealGetDouble(t, DEAL_PRICE);   // последнее закрытие
++            tc   = (datetime)HistoryDealGetInteger(t, DEAL_TIME);
++            cOut = HistoryDealGetString(t, DEAL_COMMENT);
++            nOut++;
++         }
++      }
++
++      if(nIn == 0) noIn++;          // позиция открыта вне выбранного диапазона
++      if(nIn > 1)  multiIn++;       // доливка: несколько входов на позицию
++      if(nOut > 1) multiOut++;      // частичное закрытие
++
++      FileWrite(h, IntegerToString((long)pids[k]), IntegerToString(dir),
++                DoubleToString(vol, 2), IntegerToString(nIn), IntegerToString(nOut),
++                TimeToString(to, TIME_DATE|TIME_SECONDS), DoubleToString(po, _Digits),
++                TimeToString(tc, TIME_DATE|TIME_SECONDS), DoubleToString(pc, _Digits),
++                DoubleToString(profit, 2), DoubleToString(comm, 2), DoubleToString(swap, 2),
++                cIn, cOut);
++   }
++
++   FileClose(h);
++   Print("0005: ", fname, " | позиций ", np, " | без входа ", noIn,
++         " | с доливкой ", multiIn, " | с частичным закрытием ", multiOut);
++   return 0.0;
++}
