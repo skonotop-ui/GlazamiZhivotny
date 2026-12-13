@@ -1,0 +1,157 @@
+# M-20 / M-21 / M-23 — торговая готовность, маржа, антиспам остальных сообщений
+# Файл: MQL5/Experts/CentAccelerator_Pyramid.mq5 (375 строк)
+# sha256 базы: 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f
+# Порядок: применять СТРОГО по номерам 0001 -> 0004
+# Проверка: git apply --check -p1 audit/patches/<файл>  (из корня репозитория)
+# Критерии приёмки:
+#   - нет входа при запрете торговли (терминал/советник/счёт/символ), включая LONGONLY/SHORTONLY
+#   - нет входа при нехватке свободной маржи (запас 20%) и при отказе OrderCalcMargin
+#   - остальные сообщения (SL, ошибки входа, modify, close) — через LogThrottled
+#
+--- a/MQL5/Experts/CentAccelerator_Pyramid.mq5
++++ b/MQL5/Experts/CentAccelerator_Pyramid.mq5
+@@ -294,8 +294,8 @@
+ 
+    if(InitialStopLossPoints <= minDistance)
+    {
+-      Print("ВХОД ЗАБЛОКИРОВАН: SL=", InitialStopLossPoints,
+-            " <= уровня брокера ", minDistance);
++      LogThrottled("sl_block", "ВХОД ЗАБЛОКИРОВАН: SL=" + IntegerToString(InitialStopLossPoints) +
++                   " <= уровня брокера " + IntegerToString(minDistance));
+       return 0.0;
+    }
+ 
+@@ -458,6 +458,54 @@
+ }
+ 
+ //+------------------------------------------------------------------+
++//| M-20: торговая готовность терминала, советника и символа.        |
++//+------------------------------------------------------------------+
++bool TradingReadyFor(const bool isBuy)
++{
++   if(TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) == 0)
++      { LogThrottled("trd_term", "ВХОД ЗАБЛОКИРОВАН: торговля в терминале запрещена"); return false; }
++   if(MQLInfoInteger(MQL_TRADE_ALLOWED) == 0)
++      { LogThrottled("trd_mql", "ВХОД ЗАБЛОКИРОВАН: автоторговля советника запрещена"); return false; }
++   if(AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) == 0)
++      { LogThrottled("trd_acct", "ВХОД ЗАБЛОКИРОВАН: торговля по счёту запрещена"); return false; }
++   if(AccountInfoInteger(ACCOUNT_TRADE_EXPERT) == 0)
++      { LogThrottled("trd_ea", "ВХОД ЗАБЛОКИРОВАН: советники по счёту запрещены"); return false; }
++
++   long mode = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_MODE);
++   if(mode == SYMBOL_TRADE_MODE_DISABLED || mode == SYMBOL_TRADE_MODE_CLOSEONLY)
++      { LogThrottled("trd_sym", "ВХОД ЗАБЛОКИРОВАН: торговля символом запрещена"); return false; }
++   if(isBuy && mode == SYMBOL_TRADE_MODE_SHORTONLY)
++      { LogThrottled("trd_long", "ВХОД ЗАБЛОКИРОВАН: по символу только продажи"); return false; }
++   if(!isBuy && mode == SYMBOL_TRADE_MODE_LONGONLY)
++      { LogThrottled("trd_short", "ВХОД ЗАБЛОКИРОВАН: по символу только покупки"); return false; }
++   return true;
++}
++
++//+------------------------------------------------------------------+
++//| M-21: свободная маржа перед входом. Запас 20%.                   |
++//+------------------------------------------------------------------+
++bool EnoughMargin(const bool isBuy, const double lot, const double price)
++{
++   double need = 0.0;
++   ENUM_ORDER_TYPE type = ORDER_TYPE_BUY;
++   if(!isBuy) type = ORDER_TYPE_SELL;
++   if(!OrderCalcMargin(type, _Symbol, lot, price, need))
++   {
++      LogThrottled("margin_calc", "ВХОД ЗАБЛОКИРОВАН: OrderCalcMargin не рассчитал маржу");
++      return false;
++   }
++
++   double freeMargin = AccountInfoDouble(ACCOUNT_MARGIN_FREE);
++   if(need > freeMargin * 0.8)
++   {
++      LogThrottled("margin", "ВХОД ЗАБЛОКИРОВАН: нужно маржи " + DoubleToString(need, 2) +
++                   ", свободно " + DoubleToString(freeMargin, 2));
++      return false;
++   }
++   return true;
++}
++
++//+------------------------------------------------------------------+
+ void TryEntry(const MqlTick &tick)
+ {
+    int hiIdx = iHighest(_Symbol, PERIOD_CURRENT, MODE_HIGH, BreakoutPeriod, 1);
+@@ -472,19 +520,23 @@
+ 
+    if(tick.ask > highLevel)
+    {
++      if(!TradingReadyFor(true)) return;
+       double sl = InitialStopPrice(true, tick.ask);
+       if(sl <= 0.0) return;
++      if(!EnoughMargin(true, lot, tick.ask)) return;
+       if(!trade.Buy(lot, _Symbol, tick.ask, sl, 0, GenComment("Accel_Buy", 1)))
+-         Print("Buy ошибка: ", trade.ResultRetcodeDescription());
++         LogThrottled("err_buy", "Buy ошибка: " + trade.ResultRetcodeDescription());
+       else
+          SaveSeriesDepth(1);
+    }
+    else if(tick.bid < lowLevel)
+    {
++      if(!TradingReadyFor(false)) return;
+       double sl = InitialStopPrice(false, tick.bid);
+       if(sl <= 0.0) return;
++      if(!EnoughMargin(false, lot, tick.bid)) return;
+       if(!trade.Sell(lot, _Symbol, tick.bid, sl, 0, GenComment("Accel_Sell", 1)))
+-         Print("Sell ошибка: ", trade.ResultRetcodeDescription());
++         LogThrottled("err_sell", "Sell ошибка: " + trade.ResultRetcodeDescription());
+       else
+          SaveSeriesDepth(1);
+    }
+@@ -572,19 +624,23 @@
+ 
+    if(stepBuy)
+    {
++      if(!TradingReadyFor(true)) return;
+       double sl = InitialStopPrice(true, tick.ask);
+       if(sl <= 0.0) return;
++      if(!EnoughMargin(true, nextLot, tick.ask)) return;
+       if(!trade.Buy(nextLot, _Symbol, tick.ask, sl, 0, GenComment("Pyramid_Buy", nextGen)))
+-         Print("Pyramid Buy ошибка: ", trade.ResultRetcodeDescription());
++         LogThrottled("err_pbuy", "Pyramid Buy ошибка: " + trade.ResultRetcodeDescription());
+       else
+          SaveSeriesDepth(nextGen);
+    }
+    else if(stepSell)
+    {
++      if(!TradingReadyFor(false)) return;
+       double sl = InitialStopPrice(false, tick.bid);
+       if(sl <= 0.0) return;
++      if(!EnoughMargin(false, nextLot, tick.bid)) return;
+       if(!trade.Sell(nextLot, _Symbol, tick.bid, sl, 0, GenComment("Pyramid_Sell", nextGen)))
+-         Print("Pyramid Sell ошибка: ", trade.ResultRetcodeDescription());
++         LogThrottled("err_psell", "Pyramid Sell ошибка: " + trade.ResultRetcodeDescription());
+       else
+          SaveSeriesDepth(nextGen);
+    }
+@@ -619,7 +675,7 @@
+          int gainPts = (int)MathRound((newSL - curSL) / point);
+          if(curSL == 0 || gainPts > TrailingStepPoints)
+             if(!trade.PositionModify(posTicket, newSL, 0))
+-               Print("Modify Buy ошибка: ", trade.ResultRetcodeDescription());
++               LogThrottled("err_mod_buy", "Modify Buy ошибка: " + trade.ResultRetcodeDescription());
+       }
+       else if(type == POSITION_TYPE_SELL && open - tick.ask > TrailingStop * point)
+       {
+@@ -629,7 +685,7 @@
+          int gainPts = (int)MathRound((curSL - newSL) / point);
+          if(curSL == 0 || gainPts > TrailingStepPoints)
+             if(!trade.PositionModify(posTicket, newSL, 0))
+-               Print("Modify Sell ошибка: ", trade.ResultRetcodeDescription());
++               LogThrottled("err_mod_sell", "Modify Sell ошибка: " + trade.ResultRetcodeDescription());
+       }
+    }
+ }
+@@ -657,7 +713,7 @@
+       if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+       if(PositionGetInteger(POSITION_MAGIC) != MagicNumber) continue;
+       if(!trade.PositionClose(posTicket))
+-         Print("Close ошибка: ", trade.ResultRetcodeDescription());
++         LogThrottled("err_close", "Close ошибка: " + trade.ResultRetcodeDescription());
+    }
+ }
+ 

@@ -15,7 +15,7 @@ csr = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(csr)
 
 
-def make_output(ran=78, fails=0, errors=0, unexpected=0, tail="OK"):
+def make_output(ran=79, fails=0, errors=0, unexpected=0, tail="OK"):
     lines = ["", "====" * 10, ""]
     for i in range(fails):
         lines.append("FAIL: test_case_%02d (tests.test_stage1_schema_v2.X)" % i)
@@ -35,7 +35,7 @@ class AnalyzeTest(unittest.TestCase):
     def test_clean_run_is_accepted(self):
         ok, problems, counts = csr.analyze(make_output(), 0)
         self.assertTrue(ok, problems)
-        self.assertEqual(counts["ran"], 78)
+        self.assertEqual(counts["ran"], 79)
         self.assertEqual(counts["failures"], 0)
         self.assertEqual(counts["errors"], 0)
         self.assertEqual(counts["unexpected"], 0)
@@ -77,7 +77,7 @@ class AnalyzeTest(unittest.TestCase):
 
     def test_expectations_match_real_suite(self):
         # числа в скрипте соответствуют фактическому набору
-        self.assertEqual(csr.EXPECTED_RAN, 78)
+        self.assertEqual(csr.EXPECTED_RAN, 79)
         self.assertEqual(csr.EXPECTED_FAILURES, 0)
 
 

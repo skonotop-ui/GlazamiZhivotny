@@ -269,6 +269,25 @@ class ContractTest(unittest.TestCase):
             "Margin Used": "3991.99 USD", "Free Margin": "-2991.99 USD"})
         self.assert_passes(self.run_validator(text, "--reserve-k", "1"))
 
+    def test_s2_m07_contract_example_numbers(self):
+        # Численный пример из §7 контракта: E = 1000, S = 20 %, k = 1.5.
+        # Потолок 100·E/(k·S) = 10000/3 = 3333.3333…; маржа ног 8 x 1.00 = 8.00,
+        # поэтому сумма M_used + M_new задаётся значением Margin Used.
+        # Прогон 1: 3325.33 + 8.00 = 3333.33 < потолка -> проходит.
+        # Прогон 2: 3325.34 + 8.00 = 3333.34 > потолка -> блокируется с S2-L02.
+        # Назначение теста — трассировка числа из документа, а не новое
+        # поведение: прохождение ниже потолка уже проверено в S2-M06.
+        below = build_report(account_overrides={
+            "Equity": "1000.00", "Stop Out Level": "20.00%",
+            "Margin Used": "3325.33 USD", "Free Margin": "-2325.33 USD"})
+        self.assert_passes(self.run_validator(below, "--reserve-k", "1.5"))
+
+        above = build_report(account_overrides={
+            "Equity": "1000.00", "Stop Out Level": "20.00%",
+            "Margin Used": "3325.34 USD", "Free Margin": "-2325.34 USD"})
+        proc = self.run_validator(above, "--reserve-k", "1.5")
+        self.assert_blocked(proc, "S2-L02", "потолок 3333.33")
+
 
     # ------------------------------- дефекты, найденные при аудите v1.26
     def test_s2_r04_sl_points_argument_is_used(self):

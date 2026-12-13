@@ -1,0 +1,216 @@
+# M-12 / M-19 / M-25 — базовый баланс в файле FILE_COMMON, атомарная запись, fail-closed
+# Файл: MQL5/Experts/CentAccelerator_Pyramid.mq5 (375 строк)
+# sha256 базы: 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f
+# Порядок: применять СТРОГО по номерам 0001 -> 0004
+# Проверка: git apply --check -p1 audit/patches/<файл>  (из корня репозитория)
+# Критерии приёмки:
+#   - в тестере состояние не читается и не пишется
+#   - вне тестера база читается из файла; удаление файла переинициализирует базу с ВНИМАНИЕМ
+#   - повреждённый файл = INIT FAILED, база не подменяется
+#   - запись атомарная: временный файл + FileMove(FILE_REWRITE)
+#   - запись только при миграции или приёме баланса: корректно прочитанный файл не перезаписывается
+#   - миграция удаляет GV ТОЛЬКО после успешной записи файла
+#   - ключ содержит SafeSymbol: '/', '\\', ':', '*', '?', '"', '<', '>', '|' -> '_'
+#   - ПРОВЕРЯЕТСЯ ТОЛЬКО НА ДЕМО: в тестере эта ветка не исполняется
+#
+--- a/MQL5/Experts/CentAccelerator_Pyramid.mq5
++++ b/MQL5/Experts/CentAccelerator_Pyramid.mq5
+@@ -117,20 +117,78 @@
+             " не увеличивает объём (", DoubleToString(ladder0, 3), " -> ",
+             DoubleToString(ladder1, 3), "). Лестница будет плоской.");
+ 
+-   InitialBalance = LoadInitialBalance();
+-   if(InitialBalance <= 0)
++   if((bool)MQLInfoInteger(MQL_TESTER))
+    {
++      // M-25: в тестере состояние не читается и не пишется. Иначе прогон A/B
++      // стартовал бы с базой предыдущего прогона (файлы в FILE_COMMON и
++      // GlobalVariable переживают прогон), а запись затирала бы состояние
++      // живого счёта с тем же логином и magic.
+       InitialBalance = AccountInfoDouble(ACCOUNT_BALANCE);
+-      if(InitialBalance <= 0)
++      if(InitialBalance <= 0.0)
+       {
+-         Print("INIT FAILED: баланс счёта не положительный (", InitialBalance, ")");
++         Print("INIT FAILED: стартовый баланс прогона не положительный (", InitialBalance, ")");
+          return(INIT_FAILED);
+       }
+-      SaveInitialBalance(InitialBalance);
++      Print("Тестер (M-25): база = стартовый баланс прогона ",
++            DoubleToString(InitialBalance, 2), "; файл состояния не используется");
++   }
++   else
++   {
++      string gvKey = "CentAccel_Bal_" +
++                     IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "_" +
++                     IntegerToString(MagicNumber);
++      bool migrated = false;
++      bool needSave = false;
++
++      InitialBalance = LoadInitialBalance();
++      if(InitialBalance < 0.0)
++      {
++         Print("INIT FAILED: файл состояния ", StateFileName(),
++               " повреждён или нечитаем. База не подменяется текущим балансом (M-12); ",
++               "удалите файл вручную, если начинаете новое испытание.");
++         return(INIT_FAILED);
++      }
++      if(InitialBalance <= 0.0)
++      {
++         // Миграция со сборки 2.00: значение в терминальной GlobalVariable.
++         if(GlobalVariableCheck(gvKey)) InitialBalance = GlobalVariableGet(gvKey);
++         if(InitialBalance > 0.0)
++         {
++            migrated = true;
++            needSave = true;
++         }
++      }
++      if(InitialBalance <= 0.0)
++      {
++         InitialBalance = AccountInfoDouble(ACCOUNT_BALANCE);
++         if(InitialBalance <= 0.0)
++         {
++            Print("INIT FAILED: баланс счёта не положительный (", InitialBalance, ")");
++            return(INIT_FAILED);
++         }
++         Print("ВНИМАНИЕ: сохранённой базы нет — принимаю текущий баланс ",
++               DoubleToString(InitialBalance, 2), " за начальный");
++         needSave = true;
++      }
++      // Пишем файл только когда база получена заново (миграция или приём
++      // текущего баланса). Если база успешно прочитана из файла, повторная
++      // запись не нужна и лишь добавила бы точку отказа при сбое диска.
++      if(needSave && !SaveInitialBalance(InitialBalance))
++         return(INIT_FAILED);
++      if(migrated)
++      {
++         // Удаляем только ПОСЛЕ успешной записи файла: иначе при сбое записи
++         // база потеряется. Без удаления переменная «воскресила» бы базу
++         // прошлого испытания после ручного удаления файла состояния.
++         GlobalVariableDel(gvKey);
++         Print("M-25: база ", DoubleToString(InitialBalance, 2),
++               " перенесена из GlobalVariable в файл; GlobalVariable удалена");
++      }
+    }
+    Print("CentAccelerator_Pyramid (MT5) запущен. Symbol=", _Symbol,
+          " InitialBalance=", DoubleToString(InitialBalance, 2),
+          " TargetEquity=", DoubleToString(InitialBalance * TargetMultiplier, 2));
++   Print("M-25: файл состояния ", StateFileName(), " (Terminal\\Common\\Files)");
+    return(INIT_SUCCEEDED);
+ }
+ 
+@@ -399,21 +457,106 @@
+    return res;
+ }
+ 
+-string BalanceKey()
++//+------------------------------------------------------------------+
++//| M-12 / M-19 / M-25: базовый баланс хранится в файле FILE_COMMON.|
++//|  * терминальная глобальная переменная удаляется терминалом после |
++//|    ~4 недель без обращения, а LoadInitialBalance() вызывался      |
++//|    только в OnInit — переменная не «освежалась» вовсе, и после   |
++//|    простоя база молча перезаписывалась текущим балансом (порог    |
++//|    аварийного выхода уезжал вместе с потерями);                  |
++//|  * ключ включает символ: два экземпляра с одним Magic больше     |
++//|    не делят одну базу (M-19);                                    |
++//|  * запись атомарная (временный файл + FileMove) и с контрольной  |
++//|    суммой; повреждённый файл не даёт молча перебазироваться —     |
++//|    OnInit завершается с INIT FAILED (fail-closed).               |
++//+------------------------------------------------------------------+
++// Имя символа как часть имени файла и ключа состояния: недопустимые
++// в путях символы заменяются, иначе FileOpen уходит в подпапку или падает.
++string SafeSymbol()
++{
++   string res = _Symbol;
++   string bad[] = {"/", "\\", ":", "*", "?", "\"", "<", ">", "|"};
++   for(int i = 0; i < ArraySize(bad); i++) StringReplace(res, bad[i], "_");
++   return res;
++}
++
++string StateKey()
++{
++   return IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "_" +
++          SafeSymbol() + "_" + IntegerToString(MagicNumber);
++}
++
++string StateFileName()
+ {
+-   return "CentAccel_Bal_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "_" +
+-          IntegerToString(MagicNumber);
++   return "CentAccel_bal_" + StateKey() + ".txt";
+ }
+ 
++long StateCheck(const string value)
++{
++   long sum = 0;
++   for(int i = 0; i < StringLen(value); i++)
++      sum = (sum * 131 + (long)StringGetCharacter(value, i)) % 1000003;
++   return sum;
++}
++
++// >0 — база прочитана, 0 — состояния нет, <0 — файл есть, но нечитаем.
+ double LoadInitialBalance()
+ {
+-   string key = BalanceKey();
+-   if(GlobalVariableCheck(key)) return GlobalVariableGet(key);
+-   return 0;
++   string fname = StateFileName();
++   if(!FileIsExist(fname, FILE_COMMON)) return 0.0;
++
++   int h = FileOpen(fname, FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
++   if(h == INVALID_HANDLE)
++   {
++      Print("ОШИБКА: файл состояния ", fname, " не открывается, err=", GetLastError());
++      return -1.0;
++   }
++   string raw = "";
++   while(!FileIsEnding(h))
++   {
++      string line = FileReadString(h);
++      if(StringLen(line) > 0) raw = line;
++   }
++   FileClose(h);
++
++   string parts[];
++   if(StringSplit(raw, ';', parts) != 3 || parts[0] != "v1")
++   {
++      Print("ОШИБКА: файл состояния ", fname, " не разобран: '", raw, "'");
++      return -1.0;
++   }
++   double bal = StringToDouble(parts[1]);
++   long   chk = (long)StringToInteger(parts[2]);
++   if(bal <= 0.0 || chk != StateCheck(parts[1]))
++   {
++      Print("ОШИБКА: контрольная сумма файла состояния ", fname, " не совпала");
++      return -1.0;
++   }
++   return bal;
+ }
+ 
+-void SaveInitialBalance(double bal)
++bool SaveInitialBalance(const double bal)
+ {
+-   GlobalVariableSet(BalanceKey(), bal);
++   string fname = StateFileName();
++   string tmp   = fname + ".tmp";
++   string value = DoubleToString(bal, 2);
++
++   int h = FileOpen(tmp, FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
++   if(h == INVALID_HANDLE)
++   {
++      Print("ОШИБКА: не удалось открыть ", tmp, " err=", GetLastError());
++      return false;
++   }
++   FileWrite(h, "v1;" + value + ";" + IntegerToString(StateCheck(value)));
++   FileClose(h);
++
++   ResetLastError();
++   if(!FileMove(tmp, FILE_COMMON, fname, FILE_COMMON|FILE_REWRITE))
++   {
++      Print("ОШИБКА: не удалось заменить файл состояния ", fname,
++            " err=", GetLastError());
++      return false;
++   }
++   return true;
+ }
+ //+------------------------------------------------------------------+

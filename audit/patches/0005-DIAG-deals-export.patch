@@ -1,0 +1,282 @@
+# 0005 — ДИАГНОСТИКА: выгрузка сделок в CSV (только тестер)
+# Файл: MQL5/Experts/CentAccelerator_Pyramid.mq5 (375 строк)
+# sha256 базы: 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f
+#
+# РЕВИЗИЯ 6: TrailingStepPoints убран из run_flags (он есть в inputs);
+#   в run_flags остаются только параметры, которых нет среди входов.
+#
+# РЕВИЗИЯ 5: в meta добавлены symbol_point, symbol_digits, contract_size —
+#   анализатор читает их из файла, а не из зашитой таблицы.
+#
+# РЕВИЗИЯ 4: t_open_msc/t_close_msc — полное DEAL_TIME_MSC, не остаток.
+#
+# РЕВИЗИЯ 3 (по итогам чтения кода): добавлены meta/run_flags
+#   (MaxDrawdownPercent, UseEquityTarget, TrailingStepPoints, MaxSpreadPoints,
+#   SlippagePoints), колонка fee (DEAL_FEE), ms_open/ms_close (DEAL_TIME_MSC),
+#   допуск самопроверки 0.05 вместо 0.01.
+#
+# ЧТО ДЕЛАЕТ: добавляет в конец файла OnTester() и три вспомогательные
+#   функции. Пишет CSV в FILE_COMMON: одна строка на позицию, с
+#   DEAL_POSITION_ID, направлением, объёмом, временем и ценой входа и
+#   закрытия, profit/commission/swap и обоими комментариями.
+#   Дополнительно: метка прогона в имени (LM/MO), защита от перезаписи
+#   через FileIsExist, флаги eot/at_end, самопроверка против
+#   TesterStatistics (STAT_PROFIT, STAT_TRADES, STAT_DEALS, депозит).
+#
+# ЧЕГО НЕ ДЕЛАЕТ: торговую логику не трогает; StateKey, файлы состояния,
+#   GlobalVariable, OnInit, OnTick не изменены; в релиз не входит.
+#
+# ПОРЯДОК: применять ОТДЕЛЬНО от цепочки 0001->0004 (диагностическая сборка
+#   базовой стратегии для прогонов 1a/1b). Вместе с 0004 не применять:
+#   оба добавляют код в конец файла, будет конфликт контекста.
+#
+# НЕ КОМПИЛИРОВАЛСЯ и НЕ ЗАПУСКАЛСЯ. Проверка на базе:
+#   git apply --check -p1 audit/patches/0005-DIAG-deals-export.patch
+diff --git a/MQL5/Experts/CentAccelerator_Pyramid.mq5 b/MQL5/Experts/CentAccelerator_Pyramid.mq5
+index 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..0000000000000000000000000000000000000000 100644
+--- a/MQL5/Experts/CentAccelerator_Pyramid.mq5
++++ b/MQL5/Experts/CentAccelerator_Pyramid.mq5
+@@ -373,3 +373,243 @@ void SaveInitialBalance(double bal)
+    GlobalVariableSet(BalanceKey(), bal);
+ }
+ //+------------------------------------------------------------------+
++
++//+------------------------------------------------------------------+
++//| 0005 — ДИАГНОСТИКА: выгрузка сделок в CSV (только тестер).        |
++//| Торговой логики не касается: не читает и не меняет торговлю,      |
++//| не пишет в файлы состояния, не трогает GlobalVariable.            |
++//| Назначение: точные пары вход-выход по DEAL_POSITION_ID, чтобы R   |
++//| по каждой позиции считался без догадок о сопоставлении по лоту.   |
++//| В торговую сборку НЕ включать.                                    |
++//+------------------------------------------------------------------+
++string DiagFileNameToken()
++{
++   string res = _Symbol;
++   string bad[] = {"/", "\\", ":", "*", "?", "\"", "<", ">", "|"};
++   for(int i = 0; i < ArraySize(bad); i++) StringReplace(res, bad[i], "_");
++   return res;
++}
++
++// Выходом считаем полное закрытие, закрытие встречной сделкой и разворот.
++bool DiagIsClose(const long entry)
++{
++   return (entry == DEAL_ENTRY_OUT ||
++           entry == DEAL_ENTRY_OUT_BY ||
++           entry == DEAL_ENTRY_INOUT);
++}
++
++// Закрытие силой тестера на конце окна: результат цензурирован временем.
++// Комментарий может быть локализован, поэтому дублируем флагом at_end.
++bool DiagIsEndOfTest(const string comment)
++{
++   if(StringFind(comment, "end of test", 0) >= 0) return true;
++   if(StringFind(comment, "конец теста", 0) >= 0) return true;
++   return false;
++}
++
++double OnTester()
++{
++   if(!MQLInfoInteger(MQL_TESTER))      return 0.0;
++   if(MQLInfoInteger(MQL_OPTIMIZATION)) return 0.0;
++   if(!HistorySelect(0, INT_MAX))       return 0.0;
++
++   // ---- 1-й проход: уникальные позиции с закрытием + время последнего закрытия
++   ulong pids[];
++   int np = 0;
++   datetime lastClose = 0;
++   for(int i = 0; i < HistoryDealsTotal(); i++)
++   {
++      ulong ticket = HistoryDealGetTicket(i);
++      if(ticket == 0) continue;
++      if(HistoryDealGetString(ticket, DEAL_SYMBOL) != _Symbol) continue;
++      if(HistoryDealGetInteger(ticket, DEAL_MAGIC) != (long)MagicNumber) continue;
++      if(!DiagIsClose(HistoryDealGetInteger(ticket, DEAL_ENTRY))) continue;
++
++      datetime dt = (datetime)HistoryDealGetInteger(ticket, DEAL_TIME);
++      if(dt > lastClose) lastClose = dt;
++
++      // Дедупликация обязательна: частичное закрытие даёт несколько OUT
++      // на одну позицию, и без неё позиция попала бы в файл несколько раз.
++      ulong pid = (ulong)HistoryDealGetInteger(ticket, DEAL_POSITION_ID);
++      bool seen = false;
++      for(int k = 0; k < np; k++) if(pids[k] == pid) { seen = true; break; }
++      if(seen) continue;
++      ArrayResize(pids, np + 1);
++      pids[np++] = pid;
++   }
++   if(np == 0) { Print("0005: закрытых позиций по ", _Symbol, " нет — файл не создан"); return 0.0; }
++
++   // ---- имя файла: метка прогона вместо времени (в тестере время модельное)
++   string base = "CentAccel_deals_" + DiagFileNameToken() +
++                 "_" + IntegerToString((long)MagicNumber) +
++                 "_LM" + DoubleToString(LotMultiplier, 2) +
++                 "_MO" + IntegerToString(MaxOrders);
++   string fname = base + ".csv";
++   for(int i = 1; FileIsExist(fname, FILE_COMMON); i++)
++   {
++      if(i > 99) { Print("0005: имена файлов исчерпаны, выгрузка отменена"); return 0.0; }
++      fname = base + "_r" + IntegerToString(i) + ".csv";
++   }
++
++   int h = FileOpen(fname, FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON, ';');
++   if(h == INVALID_HANDLE) { Print("0005: FileOpen failed, err=", GetLastError()); return 0.0; }
++
++   // ---- шапка: всё, без чего прогон не воспроизводится
++   FileWrite(h, "meta", "symbol", _Symbol);
++   FileWrite(h, "meta", "magic", IntegerToString((long)MagicNumber));
++   // разделитель внутри значения — '|', а не ';': ';' это разделитель CSV
++   FileWrite(h, "meta", "inputs", "StartLot=" + DoubleToString(StartLot, 2) +
++              "|LotMultiplier=" + DoubleToString(LotMultiplier, 2) +
++              "|MaxOrders=" + IntegerToString(MaxOrders) +
++              "|StepPoints=" + IntegerToString(StepPoints) +
++              "|InitialStopLossPoints=" + IntegerToString(InitialStopLossPoints) +
++              "|TrailingStop=" + IntegerToString(TrailingStop) +
++              "|BreakoutPeriod=" + IntegerToString(BreakoutPeriod) +
++              "|TargetMultiplier=" + DoubleToString(TargetMultiplier, 2));
++   // флаги, которые протокол требует выключить: без них по CSV не проверить,
++   // что прогон шёл с MaxDrawdownPercent=0 и UseEquityTarget=false
++   // только те параметры, которых нет в inputs: иначе в файле две копии
++   // одного значения, и расхождение между ними пройдёт незамеченным
++   FileWrite(h, "meta", "run_flags",
++              "MaxDrawdownPercent=" + DoubleToString(MaxDrawdownPercent, 1) +
++              "|UseEquityTarget=" + IntegerToString((int)UseEquityTarget) +
++              "|MaxSpreadPoints=" + IntegerToString(MaxSpreadPoints) +
++              "|SlippagePoints=" + IntegerToString(SlippagePoints));
++   FileWrite(h, "meta", "account_currency", AccountInfoString(ACCOUNT_CURRENCY));
++   FileWrite(h, "meta", "leverage", IntegerToString(AccountInfoInteger(ACCOUNT_LEVERAGE)));
++   FileWrite(h, "meta", "stopout_level", IntegerToString(AccountInfoInteger(ACCOUNT_MARGIN_SO_SO)));
++   // параметры символа: у брокеров отличаются, поэтому не зашиваем в анализатор
++   FileWrite(h, "meta", "symbol_point", DoubleToString(_Point, 8));
++   FileWrite(h, "meta", "symbol_digits", IntegerToString(_Digits));
++   FileWrite(h, "meta", "contract_size",
++              DoubleToString(SymbolInfoDouble(_Symbol, SYMBOL_TRADE_CONTRACT_SIZE), 2));
++   FileWrite(h, "meta", "model_time_end", TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS));
++   FileWrite(h, "meta", "stat_initial_deposit", DoubleToString(TesterStatistics(STAT_INITIAL_DEPOSIT), 2));
++   FileWrite(h, "meta", "stat_profit", DoubleToString(TesterStatistics(STAT_PROFIT), 2));
++   FileWrite(h, "meta", "stat_trades", IntegerToString((long)TesterStatistics(STAT_TRADES)));
++   FileWrite(h, "meta", "stat_deals", IntegerToString((long)TesterStatistics(STAT_DEALS)));
++
++   // t_open_msc / t_close_msc: полное DEAL_TIME_MSC (мс от эпохи), не остаток.
++   // Доливки пирамиды идут в одну секунду — порядка по секундам мало.
++   FileWrite(h, "pos_id", "dir", "volume", "in_deals", "out_deals",
++                "t_open", "t_open_msc", "p_open", "t_close", "t_close_msc", "p_close",
++                "profit", "commission", "swap", "fee", "eot", "at_end",
++                "comment_in", "comment_out");
++
++   // ---- 2-й проход: по каждой позиции — её сделки
++   int multiIn = 0, multiOut = 0, noIn = 0, eot = 0, atEnd = 0, written = 0;
++   double sumAll = 0.0, sumComm = 0.0, sumSwap = 0.0, sumFee = 0.0;
++
++   for(int k = 0; k < np; k++)
++   {
++      if(!HistorySelectByPosition(pids[k])) continue;
++
++      long   dir  = -1;
++      double vol  = 0.0, po = 0.0, pc = 0.0;
++      datetime to = 0, tc = 0;
++      double profit = 0.0, comm = 0.0, swap = 0.0, fee = 0.0;
++      string cIn = "", cOut = "";
++      int nIn = 0, nOut = 0;
++      long mscIn = 0, mscOut = 0;   // полное DEAL_TIME_MSC, не остаток
++
++      for(int i = 0; i < HistoryDealsTotal(); i++)
++      {
++         ulong t = HistoryDealGetTicket(i);
++         if(t == 0) continue;
++         long e = HistoryDealGetInteger(t, DEAL_ENTRY);
++
++         profit += HistoryDealGetDouble(t, DEAL_PROFIT);
++         comm   += HistoryDealGetDouble(t, DEAL_COMMISSION);
++         swap   += HistoryDealGetDouble(t, DEAL_SWAP);
++         fee    += HistoryDealGetDouble(t, DEAL_FEE);   // сбор отдельной колонкой
++
++         if(e == DEAL_ENTRY_IN)
++         {
++            if(nIn == 0)
++            {
++               dir  = HistoryDealGetInteger(t, DEAL_TYPE);
++               po   = HistoryDealGetDouble(t, DEAL_PRICE);
++               to   = (datetime)HistoryDealGetInteger(t, DEAL_TIME);
++               mscIn = HistoryDealGetInteger(t, DEAL_TIME_MSC);
++               cIn  = HistoryDealGetString(t, DEAL_COMMENT);
++            }
++            vol += HistoryDealGetDouble(t, DEAL_VOLUME);
++            nIn++;
++         }
++         else if(DiagIsClose(e))
++         {
++            pc    = HistoryDealGetDouble(t, DEAL_PRICE);
++            tc    = (datetime)HistoryDealGetInteger(t, DEAL_TIME);
++            mscOut = HistoryDealGetInteger(t, DEAL_TIME_MSC);
++            cOut  = HistoryDealGetString(t, DEAL_COMMENT);
++            nOut++;
++         }
++      }
++
++      if(nIn  == 0) noIn++;
++      if(nIn  >  1) multiIn++;
++      if(nOut >  1) multiOut++;
++
++      // ';' внутри комментария сдвинул бы колонки
++      StringReplace(cIn,  ";", ",");
++      StringReplace(cOut, ";", ",");
++
++      bool isEot = DiagIsEndOfTest(cOut);
++      bool isEnd = (tc == lastClose);
++      if(isEot) eot++;
++      if(isEnd) atEnd++;
++
++      FileWrite(h, IntegerToString((long)pids[k]), IntegerToString(dir),
++                DoubleToString(vol, 2), IntegerToString(nIn), IntegerToString(nOut),
++                TimeToString(to, TIME_DATE|TIME_SECONDS), IntegerToString(mscIn),
++                DoubleToString(po, _Digits),
++                TimeToString(tc, TIME_DATE|TIME_SECONDS), IntegerToString(mscOut),
++                DoubleToString(pc, _Digits),
++                DoubleToString(profit, 2), DoubleToString(comm, 2), DoubleToString(swap, 2),
++                DoubleToString(fee, 2),
++                IntegerToString(isEot ? 1 : 0), IntegerToString(isEnd ? 1 : 0),
++                cIn, cOut);
++
++      sumAll  += profit + comm + swap + fee;
++      sumComm += comm;
++      sumSwap += swap;
++      sumFee  += fee;
++      written++;
++   }
++
++   // ---- самопроверка: выгрузка обязана сойтись с отчётом тестера
++   // STAT_PROFIT — чистая прибыль, то есть уже с комиссией и свопом
++   double statProfit = TesterStatistics(STAT_PROFIT);
++   double diff       = sumAll - statProfit;
++   long   statTrades = (long)TesterStatistics(STAT_TRADES);
++   bool   moneyOk    = (MathAbs(diff) < 0.05);   // на тысячах позиций копится округление
++   bool   rowsOk     = (written == (int)statTrades);
++
++   FileWrite(h, "check", "rows", IntegerToString(written),
++                "stat_trades", IntegerToString(statTrades),
++                "rows_ok", IntegerToString(rowsOk ? 1 : 0),
++                "sum_pnl", DoubleToString(sumAll, 2),
++                "sum_commission", DoubleToString(sumComm, 2),
++                "sum_swap", DoubleToString(sumSwap, 2),
++                "sum_fee", DoubleToString(sumFee, 2),
++                "stat_profit", DoubleToString(statProfit, 2),
++                "diff", DoubleToString(diff, 2),
++                "money_ok", IntegerToString(moneyOk ? 1 : 0));
++   FileClose(h);
++
++   Print("0005: ", fname,
++         " | позиций ", written,
++         " | без входа ", noIn,
++         " | с доливкой ", multiIn,
++         " | частичных ", multiOut,
++         " | eot ", eot,
++         " | at_end ", atEnd,
++         " | сумма pnl ", DoubleToString(sumAll, 2), " против отчёта ",
++         DoubleToString(statProfit, 2));
++   if(!moneyOk)
++      Print("0005: STOP PROOF FAILED — сумма по строкам не равна STAT_PROFIT, прогон не принимается");
++   if(!rowsOk)
++      Print("0005: WARN — строк ", written, " против STAT_TRADES ", statTrades,
++            " (разные определения, строка информативна)");
++   return 0.0;
++}
