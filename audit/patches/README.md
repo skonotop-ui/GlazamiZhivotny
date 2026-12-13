@@ -261,9 +261,16 @@ with open(path, encoding="cp1251", newline="") as f:
 assert check["money_ok"] == "1", "выгрузка не сходится с отчётом — прогон не принимается"
 ```
 
-Колонки: `pos_id, dir, volume, in_deals, out_deals, t_open, ms_open, p_open,
-t_close, ms_close, p_close, profit, commission, swap, fee, eot, at_end,
+Колонки: `pos_id, dir, volume, in_deals, out_deals, t_open, t_open_msc, p_open,
+t_close, t_close_msc, p_close, profit, commission, swap, fee, eot, at_end,
 comment_in, comment_out`.
+
+`t_open_msc` / `t_close_msc` — **полное** значение `DEAL_TIME_MSC` (мс от эпохи),
+а не остаток до секунды: в одну секунду может приходиться несколько доливок, и
+порядок внутри серии иначе не восстановить.
+
+Готовый разборщик и расчёт основной метрики — `tools/analyse_runs.py`
+(заморожен вместе с протоколом, тег `protocol-r9-frozen`).
 
 **Риск: magic принудительного закрытия.** Если тестер закрывает позиции на конце
 окна сделкой с другим (нулевым) magic, такие позиции не попадут в `pids[]` и

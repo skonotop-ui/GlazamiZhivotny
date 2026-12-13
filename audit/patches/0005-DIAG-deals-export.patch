@@ -2,6 +2,8 @@
 # Файл: MQL5/Experts/CentAccelerator_Pyramid.mq5 (375 строк)
 # sha256 базы: 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f
 #
+# РЕВИЗИЯ 4: t_open_msc/t_close_msc — полное DEAL_TIME_MSC, не остаток.
+#
 # РЕВИЗИЯ 3 (по итогам чтения кода): добавлены meta/run_flags
 #   (MaxDrawdownPercent, UseEquityTarget, TrailingStepPoints, MaxSpreadPoints,
 #   SlippagePoints), колонка fee (DEAL_FEE), ms_open/ms_close (DEAL_TIME_MSC),
@@ -142,10 +144,10 @@ index 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..00000000
 +   FileWrite(h, "meta", "stat_trades", IntegerToString((long)TesterStatistics(STAT_TRADES)));
 +   FileWrite(h, "meta", "stat_deals", IntegerToString((long)TesterStatistics(STAT_DEALS)));
 +
-+   // ms_open / ms_close: доливки пирамиды идут в одну секунду, порядок
-+   // внутри серии по секундам неоднозначен
++   // t_open_msc / t_close_msc: полное DEAL_TIME_MSC (мс от эпохи), не остаток.
++   // Доливки пирамиды идут в одну секунду — порядка по секундам мало.
 +   FileWrite(h, "pos_id", "dir", "volume", "in_deals", "out_deals",
-+                "t_open", "ms_open", "p_open", "t_close", "ms_close", "p_close",
++                "t_open", "t_open_msc", "p_open", "t_close", "t_close_msc", "p_close",
 +                "profit", "commission", "swap", "fee", "eot", "at_end",
 +                "comment_in", "comment_out");
 +
@@ -163,7 +165,7 @@ index 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..00000000
 +      double profit = 0.0, comm = 0.0, swap = 0.0, fee = 0.0;
 +      string cIn = "", cOut = "";
 +      int nIn = 0, nOut = 0;
-+      int msIn = 0, msOut = 0;
++      long mscIn = 0, mscOut = 0;   // полное DEAL_TIME_MSC, не остаток
 +
 +      for(int i = 0; i < HistoryDealsTotal(); i++)
 +      {
@@ -183,7 +185,7 @@ index 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..00000000
 +               dir  = HistoryDealGetInteger(t, DEAL_TYPE);
 +               po   = HistoryDealGetDouble(t, DEAL_PRICE);
 +               to   = (datetime)HistoryDealGetInteger(t, DEAL_TIME);
-+               msIn = (int)(HistoryDealGetInteger(t, DEAL_TIME_MSC) % 1000);
++               mscIn = HistoryDealGetInteger(t, DEAL_TIME_MSC);
 +               cIn  = HistoryDealGetString(t, DEAL_COMMENT);
 +            }
 +            vol += HistoryDealGetDouble(t, DEAL_VOLUME);
@@ -193,7 +195,7 @@ index 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..00000000
 +         {
 +            pc    = HistoryDealGetDouble(t, DEAL_PRICE);
 +            tc    = (datetime)HistoryDealGetInteger(t, DEAL_TIME);
-+            msOut = (int)(HistoryDealGetInteger(t, DEAL_TIME_MSC) % 1000);
++            mscOut = HistoryDealGetInteger(t, DEAL_TIME_MSC);
 +            cOut  = HistoryDealGetString(t, DEAL_COMMENT);
 +            nOut++;
 +         }
@@ -214,9 +216,9 @@ index 492d109ee7a1d516b7b8654ebae54ecbd0b6533b87be355cc2b697158ca8459f..00000000
 +
 +      FileWrite(h, IntegerToString((long)pids[k]), IntegerToString(dir),
 +                DoubleToString(vol, 2), IntegerToString(nIn), IntegerToString(nOut),
-+                TimeToString(to, TIME_DATE|TIME_SECONDS), IntegerToString(msIn),
++                TimeToString(to, TIME_DATE|TIME_SECONDS), IntegerToString(mscIn),
 +                DoubleToString(po, _Digits),
-+                TimeToString(tc, TIME_DATE|TIME_SECONDS), IntegerToString(msOut),
++                TimeToString(tc, TIME_DATE|TIME_SECONDS), IntegerToString(mscOut),
 +                DoubleToString(pc, _Digits),
 +                DoubleToString(profit, 2), DoubleToString(comm, 2), DoubleToString(swap, 2),
 +                DoubleToString(fee, 2),
