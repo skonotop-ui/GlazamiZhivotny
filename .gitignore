@@ -32,3 +32,7 @@ plan*.csv
 # audit/v313_bundle.zip = выход audit/make_bundle.sh, не коммитится
 audit/v313_bundle.zip
 audit/v312_bundle.zip
+
+# ------------------------- артефакты рендера портретов (тяжёлые, пересобираемы)
+# полный PNG-экспорт не коммитим; в git идут только JPEG из series/
+portrait/*.png
