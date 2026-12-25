@@ -108,6 +108,19 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   closer at +2.5° but fails fh/mouth). Layer distinction: donor = crop 12;
   actual final layer = v29 graft (`assemble_v29.py` variant A) carried bit-exact
   into v39. Status: **accepted_ceiling**.
+- **Uploaded-set re-evaluation (2026-12-25, user-supplied 4 images; sheet
+  `faces_output/diag_s6_uploads.jpg`, copies in `faces_input/sources/s6_upload_*`):**
+  U1 is byte-identical to `sources/16` (md5 `69ece1ac…`; nose −0.11, lap128 38.0 —
+  already rejected). U2 is the same frame as crop 12 (warp MAD 2.5, frac>25 0.001)
+  in a softer encode (lap128 24.6 < 47.5). U3 sharp 637px PNG (lap128 451) fails
+  geometry: tilt +10.0 (Δ5.1° > 5° threshold), fh −0.34, mouth −0.10/fw −0.15
+  borderline flags; pixels differ from ref12 after alignment (MAD 17.8) —
+  enhanced/restored appearance, not original pixels. U4 face crop from the
+  user-supplied AI-upscaled group photo is closest (tilt +8.6, Δ3.7°; nose −0.03,
+  fw −0.05 best-in-set; lap128 147) but EARR −0.082 breaches the 0.08 threshold
+  and its sharpness is upscaler-synthesized from the tiny group-photo face —
+  not recovered detail. **No candidate passes the pre-registered donor rule;
+  no grafts made; v39 unchanged (accepted_ceiling stands).**
 
 ## S7 — bald man, black sweater (716,264,48,48) ← crop 15
 - Best pixels: **v30 gentle regraft variant A** (`assemble_v30.py`:

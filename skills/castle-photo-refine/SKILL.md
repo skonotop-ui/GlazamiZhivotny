@@ -243,6 +243,10 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    work on the v37 default. **v39 remains the canonical final** until external
    sources `3417.jpg`/`3417_2.jpg` are supplied and pass the same donor rule;
    S6 diagnostics (`diag_s6_sources.py`) do not alter it (final md5 `5ceb5ac6…`).
+   The user-uploaded 3417-path set was re-measured 2026-12-25 (sheet
+   `faces_output/diag_s6_uploads.jpg`): duplicate of rejected 16 / ref12-frame
+   softer encode / sharp PNG failing tilt+fh / AI-upscaled group crop failing
+   EARR — none passes the donor rule; v39 stays canonical (see dossier S6).
 
 ### Stage 6 — Masked tone: dense-grid soften/sharpen to lapVar target
 ```bash
