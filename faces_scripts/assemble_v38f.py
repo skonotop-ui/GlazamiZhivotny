@@ -31,11 +31,11 @@ POLY9_TOPCUT = [(885, 313), (903, 301), (927, 303), (945, 315), (950, 332), (944
 
 
 def main():
-    # v37 now lives in versions/ (root moved at v38 promotion)
-    src_v37 = os.path.join(ROOT, "faces_output/castle_table_complete_v37.jpg")
-    if not os.path.exists(src_v37):
-        src_v37 = os.path.join(ROOT, "faces_output/versions/castle_table_complete_v37.jpg")
-    img = cv2.imread(src_v37)
+    _v37 = os.path.join(ROOT, "faces_output/versions/castle_table_complete_v37.jpg")
+    if not os.path.exists(_v37):  # historical rerun before v38 promotion archived it to versions/
+        _v37 = os.path.join(ROOT, "faces_output/castle_table_complete_v37.jpg")
+    img = cv2.imread(_v37)
+    assert img is not None, f"v37 input missing: {_v37}"
     H, W = img.shape[:2]
     sx, sy = W / 1365, H / 768
     faces = region_faces(img, sx, sy)

@@ -139,7 +139,7 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   (G/H) — sheets `tests/v38_s9_check_{a,b,c,d,e,f,g,h,i}.jpg`.
   Audit v38: S8/S10 unchanged; S9 box irisOff (+37,+12) expected at this
   occlusion. This supersedes the half-overlap design above.
-- **Fork F vs I resolved (v39-J, 2026-12-25):** corridor zooms
+- **Fork F vs I — accepted_compromise (v39-J, 2026-12-25), NOT a fix:** corridor zooms
   (`tests/audit38_corridor_zooms.jpg` upper x4 / lower x3) showed I's torso
   patch seams emerging at target crop (fur/dress patch edges, smeared plate
   edge) and a shared hair-tuft wedge at x4. Per the fork rule (patches only
@@ -151,7 +151,10 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   v38 (`versions/`, md5 `ea7bfeb8…`, reproducible via `assemble_v38e.py` on
   v37@38fd261). Note on terms: I was a fabric transplant, not a face graft;
   irisOff proves nothing about this geometry (evidence = layer masks +
-  bit-exact neighbours).
+  bit-exact neighbours). Residual accepted artifacts (recorded, not fixed):
+  small hair arc still visible at x4; rust torso remains visible (clean-edge
+  fork price). Zoom evidence: `faces_output/audit39_corridor_zooms.jpg`
+  (committed) + `tests/audit38_corridor_J.jpg`.
 
 ## S10 — blonde long hair (973,308,59,59, shift −13,0) ← crop 08
 - Best pixels: v21 overlap-v3 lineage KEPT. **v34 redo tested (2026-12-25,

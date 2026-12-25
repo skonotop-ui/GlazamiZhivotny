@@ -44,7 +44,11 @@ def seamless_patch(dst, src_img, src_center, poly_dst):
 
 
 def main():
-    img = cv2.imread(os.path.join(ROOT, "faces_output/castle_table_complete_v37.jpg"))
+    _v37 = os.path.join(ROOT, "faces_output/versions/castle_table_complete_v37.jpg")
+    if not os.path.exists(_v37):  # historical rerun before v38 promotion archived it to versions/
+        _v37 = os.path.join(ROOT, "faces_output/castle_table_complete_v37.jpg")
+    img = cv2.imread(_v37)
+    assert img is not None, f"v37 input missing: {_v37}"
     H, W = img.shape[:2]
     sx, sy = W / 1365, H / 768
     faces = region_faces(img, sx, sy)

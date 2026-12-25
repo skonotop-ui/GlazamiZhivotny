@@ -219,7 +219,7 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    grew. Tell-tale: region detector eyeDist collapses (S9 ed 15.0→12.9) and its
    midpoint biases toward the visible part. Always print region ed before/after;
    ed ≈ graft ed means both eyes visible and position true.
-7. **v38 update — event-photo level (supersedes the dx≈32 goal when the user
+7. **v38/v39 update — event-photo level (supersedes the dx≈32 goal when the user
    orders it):** sink the whole S9 layer (head+torso silhouette) behind BOTH
    neighbours (scale 0.95, shift +22/+14 current px; neighbours restored
    bit-exact on top) and cover the torso corridor with seamless patches of
@@ -234,6 +234,8 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    edges, smeared plate edge), so the final is the clean shift with a mask
    top-cut on the hair arc (J): torso remains visible, textures untouched.
    Always take x4-upper / x3-lower corridor zooms before promoting a sunk S9.
+   J's status is **accepted_compromise, not resolved**: a small hair arc
+   remains visible at x4 and the torso stays visible (clean-edge price).
 
 ### Stage 6 — Masked tone: dense-grid soften/sharpen to lapVar target
 ```bash
@@ -311,7 +313,7 @@ finals until weights are placed per `models/README.md` and one seat passes sheet
 | noseY/mouthY vs source | identity_metrics | Δ ≤0.06 | >0.10 flag |
 | faceW vs source | identity_metrics | Δ ≤0.10 | >0.15 flag |
 | faceH vs source | identity_metrics | Δ ≤0.12 | >0.20 flag |
-| S9/S10 overlap | stage 5 | dx≈32 ref px, frac≈0.67 (v33 design) or event-photo sunk level (v38) | smeared/doubled border; torso as separate guest (at event level) |
+| S9/S10 overlap | stage 5 | dx≈32 ref px, frac≈0.67 (v33 design) or event-photo sunk level (v39-J) | smeared/doubled border; patch seams on x3 corridor zoom (at event level) |
 
 ## Per-seat quick reference (v23 state; details in references/seat-dossiers.md)
 

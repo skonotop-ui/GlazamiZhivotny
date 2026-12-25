@@ -69,7 +69,9 @@ Every entry: what was tried, where (version/script), evidence, lesson.
   Follow-up corridor zooms (x4 upper / x3 lower, `tests/audit38_corridor_zooms.jpg`)
   showed I's patch seams DO emerge at target crop — I superseded by clean shift
   J with mask top-cut (`assemble_v38f.py`, final v39). Rule: no sunk-S9 promotion
-  without corridor zooms.
+  without corridor zooms. J's remaining small hair arc at x4 and visible rust
+  torso are recorded as **accepted_compromise** residuals — explicitly not
+  "fixed"; revisit only if a clean torso-hiding method appears.
 
 ## Source selection
 
