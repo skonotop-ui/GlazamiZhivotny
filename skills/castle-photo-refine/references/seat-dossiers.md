@@ -148,6 +148,10 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   **Opening an S6 graft branch on any of these would violate the protocol.**
   Revisit ONLY on a fundamentally different, non-derivative source (new shoot/
   angle/original close portrait not derived from the current group frame).
+  A non-derivative source is necessary but NOT sufficient: it must still pass
+  the same pre-registered donor rule (pose geometry vs orig target, identity
+  vs crop 12, sharpness at seat scale) before any graft candidate is built —
+  a new angle alone grants no admission.
   Until then: **accepted_ceiling, v39 frozen.**
 
 ## S7 — bald man, black sweater (716,264,48,48) ← crop 15
