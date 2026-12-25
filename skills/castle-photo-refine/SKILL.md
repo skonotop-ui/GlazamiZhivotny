@@ -249,6 +249,9 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    EARR — none passes the donor rule; v39 stays canonical (see dossier S6).
    Identity note: the castle seat figure is a different person from the hoodie
    donor — donor sameness is vs crop 12; orig-target comparisons are pose fit.
+   New-frames check (2026-12-25, `faces_output/diag_s6_newframes.jpg`): wide group
+   face too small for landmarks (ed≈9px); vertical screenshots geometry-clean but
+   lap128 13/11 ≪ crop12's 47.5 — no graft branch opened.
 
 ### Stage 6 — Masked tone: dense-grid soften/sharpen to lapVar target
 ```bash

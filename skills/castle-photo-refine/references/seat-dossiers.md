@@ -124,11 +124,18 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   and its sharpness is upscaler-synthesized from the tiny group-photo face —
   not recovered detail. **No candidate passes the pre-registered donor rule;
   no grafts made; v39 unchanged (accepted_ceiling stands).**
-- **3129_2 / 3084 status (2026-12-25):** referenced as added to context, but no
-  files with those names exist in the workspace or uploads (find-verified over
-  repo + all 34 uploaded files; no new arrivals this turn). Formal geometry/
-  expression check on those two frames is therefore **pending actual upload**;
-  no transplant-first test branch will be opened before the check. v39 frozen.
+- **3129_2 / 3084 formal check (2026-12-25, files received in chat; sheet
+  `faces_output/diag_s6_newframes.jpg`, metrics `tests/s6_newframes_metrics.json`):**
+  wide group frame (`3119.png` 1408×1056, copy `sources/s6_upload_3119_widegroup.png`)
+  — hoodie face native ed≈9px, landmarks unreliable (tilt +20.4° absurd, fw/fh off):
+  unusable as donor at native resolution. Docs-viewer vertical screenshot (two bald
+  men at table): tilt +8.6 (Δ3.7°), EAR/gaze within thresholds, **no flags vs orig**,
+  identity vs crop12 close (nose −0.02, mouth −0.08, fw −0.09, fh −0.05) — BUT
+  lap128 13.0 ≪ 47.5 (screenshot softness). Gallery screenshot close crop: tilt +9.1,
+  no flags, identity close — lap128 11.3 ≪ 47.5. **Verdict: geometry-clean screenshots
+  fail the sharpness criterion; the wide frame is unmeasurable. No test-graft branch
+  opened; v39 unchanged (accepted_ceiling stands).** Note: screenshots are viewer-scaled
+  derivatives — the underlying frames were already measured as ref12/16/U4.
 
 ## S7 — bald man, black sweater (716,264,48,48) ← crop 15
 - Best pixels: **v30 gentle regraft variant A** (`assemble_v30.py`:
