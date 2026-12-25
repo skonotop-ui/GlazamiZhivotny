@@ -100,7 +100,8 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   fails the pre-registered geometry rule. **No donor beats crop 12; S6 pixels
   unchanged (v39 frozen).** Revisit only if 3417 crops are supplied.
   Tilt honesty — chain kept together so it is never recomputed: donor 12 tilt
-  **+9.5°** → final v39 tilt **+8.7°** (Δ−0.8° graft/detection residual) →
+  **+9.5°** → final v39 tilt **+8.7°** (Δ−0.8° observed donor→final measurement difference — may reflect
+  the v29 graft and/or detector variance; not by itself a proven graft error) →
   orig target **+4.9°** (final-vs-target Δ+3.8°; donor-vs-target Δ+4.6°) —
   inside the 5° flag threshold but NOT ideal geometry; accepted deliberately
   (PP0 preserves donor tilt; donors 14/16 share ~+9.4°, only rejected 23 is
