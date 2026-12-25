@@ -272,8 +272,12 @@ Before touching a seat, separate DESIGN geometry from degradation:
   lap drop (S9 0.87x) as edge blur without separating mask geometry first.
   Seats the detector squeezes (fw ratio <0.65 or iris drift >30 refpx) are
   UNRELIABLE_TERMINAL for that composite: excluded from scoring, judged
-  visually once. Terminal means terminal — it is not a standing red flag
-  and must not trigger a re-measurement loop.
+  visually once. Terminal means terminal for METRICS — it is not a standing
+  red flag and must not trigger a re-measurement loop. Exception: an obvious
+  visual defect at fixed large zoom (seam, ghost, wrong occlusion order)
+  overrides the terminal label and reopens that single defect; visual
+  evidence outranks a scoring exclusion. Terminal is a stop-rule for
+  measurement loops, never an indulgence for visible брак.
 - **Collar/neck light:** the audit samples left/right mean luma in the collar
   ROI below the chin, orig vs final. Direction flip or >25 grey-level shift =
   light mismatch flag (catches donor light that fights the scene at the
