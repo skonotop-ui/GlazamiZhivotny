@@ -28,3 +28,10 @@
 - **Colour/exposure fixes are safe but bounded.** Gentle CLAHE/gamma/saturation
   fix casts and flat exposures; they cannot recover clipped highlights or
   crushed shadows (information already discarded at capture/compression).
+- **Skin-colour heuristics false-positive on warm scenes.** YCrCb skin ranges
+  overlap wood, candlelit walls and beige costumes (36.5% of a castle-source
+  frame measured skin-like, vs 0% detected face boxes at wide scale). Use the
+  heuristic only as a diagnostic; drive protection from detected face zones.
+- **Enhanced portraits are not donor material.** A sharpened/tone-lifted crop
+  (e.g. lapVar 31.8→50.2) is a visual upgrade; its landmarks/pixels must not
+  feed biometric or graft decisions without re-measuring on the original.

@@ -62,9 +62,47 @@ def protection_factor(img):
     strong = grad > np.percentile(grad, 95)
     factor = np.ones(img.shape[:2], np.float32)
     factor[strong] = 0.6
-    factor[skin_d] = np.minimum(factor[skin_d], 0.35)
-    stats = {"skin_pct_protected": round(float(skin_d.mean() * 100), 1),
-             "hi_contrast_edge_pct": round(float(strong.mean() * 100), 1)}
+    # (face-zone factor applied below, after face detection)
+    # separate true face skin from warm-background false positives (wood, walls):
+    # union of detected face bounding boxes (MediaPipe, best-effort)
+    H, W = img.shape[:2]
+    face_mask = np.zeros((H, W), bool)
+    try:
+        import mediapipe as mp
+        fm = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, max_num_faces=12,
+                                             min_detection_confidence=0.3)
+        res = fm.process(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+        if res.multi_face_landmarks:
+            for f in res.multi_face_landmarks:
+                xs = np.array([l.x for l in f.landmark]) * W
+                ys = np.array([l.y for l in f.landmark]) * H
+                x0, x1 = xs.min(), xs.max(); y0, y1 = ys.min(), ys.max()
+                pw, ph = 0.12 * (x1 - x0), 0.12 * (y1 - y0)
+                xi0, xi1 = int(max(0, x0 - pw)), int(min(W, x1 + pw))
+                yi0, yi1 = int(max(0, y0 - ph)), int(min(H, y1 + ph))
+                face_mask[yi0:yi1, xi0:xi1] = True
+    except Exception:
+        pass
+    skin_raw = skin
+    n_skin = float(skin_raw.sum())
+    # Protect DETECTED FACE ZONES only (dilated face boxes). The global skin
+    # heuristic alone false-positives on warm wood/walls (measured: 36.5% of a
+    # castle-source frame is skin-coloured background) — never apply it raw.
+    # No faces detected (e.g. tiny faces in a wide scene) -> edges-only factor.
+    if face_mask.any():
+        zone = cv2.dilate(face_mask.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0
+        factor[zone] = np.minimum(factor[zone], 0.35)
+        protected_pct = float(zone.mean() * 100)
+    else:
+        protected_pct = 0.0
+    # blur the factor map: a hard mask edge can leave a visible step in sharpening
+    factor = np.clip(cv2.GaussianBlur(factor, (0, 0), 4.0), 0.3, 1.0)
+    stats = {"face_zone_protected_pct": round(protected_pct, 1),
+             "skin_heuristic_pct_raw": round(float(skin_raw.mean() * 100), 1),
+             "hi_contrast_edge_pct": round(float(strong.mean() * 100), 1),
+             "face_box_pct": round(float(face_mask.mean() * 100), 2),
+             "skin_outside_face_pct": round(float((skin_raw & ~face_mask).mean() * 100), 2),
+             "skin_in_face_share_pct": round(float((skin_raw & face_mask).sum() / n_skin * 100), 1) if n_skin else 0.0}
     return factor, stats
 
 
@@ -123,6 +161,11 @@ def main():
             g = float(np.log(0.45) / np.log(max(before["mean_luma"], 1) / 255.0))
             gamma = float(np.clip(g, 0.85, 1.2))
     sharpen = 0.0 if sharpen is None else sharpen
+    if a.auto and before["canny_edge_pct"] > 8:
+        # extreme edge density on a still image usually means JPEG blockiness,
+        # not texture: unsharp would outline the 8x8 DCT grid
+        sharpen = min(sharpen, 0.05)
+        print("note: canny% > 8 (blockiness suspected) -> sharpen capped at 0.05 in auto mode")
     if a.upscale and a.upscale != 1.0:
         w, h = int(round(img.shape[1] * a.upscale)), int(round(img.shape[0] * a.upscale))
         out = cv2.resize(out, (w, h), interpolation=cv2.INTER_LANCZOS4)
@@ -145,6 +188,15 @@ def main():
     print(f"canny% before={before['canny_edge_pct']} after={after['canny_edge_pct']} grad_p95={before['grad_p95']}")
     if protect_stats:
         print(f"sharpen protection: {protect_stats}")
+    clip_warnings = []
+    for ch in ("B", "G", "R"):
+        lo_d = after["clip_by_channel_pct_B_G_R_lo_hi"][ch][0] - before["clip_by_channel_pct_B_G_R_lo_hi"][ch][0]
+        hi_d = after["clip_by_channel_pct_B_G_R_lo_hi"][ch][1] - before["clip_by_channel_pct_B_G_R_lo_hi"][ch][1]
+        if hi_d > 0.05:
+            clip_warnings.append(f"{ch} highlight clip +{hi_d:.2f}pp")
+        if lo_d > 1.0:
+            clip_warnings.append(f"{ch} shadow clip +{lo_d:.2f}pp")
+    print("clip warnings:", clip_warnings if clip_warnings else "none (no channel worsened beyond thresholds)")
     print("saved", a.out)
 
     if a.sheet:
@@ -177,7 +229,7 @@ def main():
     if a.report:
         json.dump({"params": {"denoise_h": denoise_h, "upscale": a.upscale, "sharpen": sharpen,
                                "gamma": gamma, "clahe": a.clahe, "saturate": a.saturate},
-                   "before": before, "after": after, "protect": protect_stats}, open(a.report, "w"), indent=1)
+                   "before": before, "after": after, "protect": protect_stats, "clip_warnings": clip_warnings}, open(a.report, "w"), indent=1)
         print("saved report", a.report)
 
 

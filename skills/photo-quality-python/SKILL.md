@@ -62,11 +62,24 @@ Parameter rules (each earned by a failure in the castle audits):
   (`fastNlMeansDenoisingColored`) first, strength from the noise estimate.
 - **Sharpen amount capped at 0.5** (hard cap in code). Above ~0.6, unsharp
   rings visible halos on edges — especially after upscaling.
-- **Skin/edge protection on by default** (`--no-protect` to disable): unsharp
-  is scaled down (×0.35) in dilated skin areas and (×0.6) on the top-5%
-  gradient edges, where halos and texture-crunch show first (hairlines,
-  nasolabial folds). Auto mode must not "crank sharpen on faces" — the
-  protection stats are printed with every run.
+- **Face/edge protection on by default** (`--no-protect` to disable): unsharp
+  is scaled down (×0.35) inside dilated **detected face boxes** and (×0.6) on
+  the top-5% gradient edges, where halos and texture-crunch show first
+  (hairlines, nasolabial folds); the factor map is blurred so mask borders
+  cannot step. The raw YCrCb skin heuristic is reported only as a diagnostic
+  (`skin_heuristic_pct_raw`, `skin_outside_face_pct`) — measured on a warm
+  castle-source frame it false-positives on 36.5% of the frame (wood/walls/
+  costumes), so it must never drive the mask directly. If no faces are
+  detected (tiny faces in a wide scene), protection falls back to edges-only
+  and `face_zone_protected_pct=0` says so in the run printout. Auto mode must
+  not "crank sharpen on faces" — protection stats print with every run.
+- **Blockiness guard:** `canny_edge_pct > 8` in auto mode caps sharpen at 0.05
+  (extreme edge density usually means JPEG/platform texture, not detail;
+  unsharp would outline the DCT/platform grid — conservative by design).
+- **Per-channel clip warnings:** after tone steps, any channel whose highlight
+  clip rises >0.05pp or shadow clip >1.0pp is listed as a warning (e.g. gamma
+  lifting shadows can add red-highlight clipping even as blue shadow clip
+  falls). Warnings are in the JSON report too.
 - **Upscale = Lanczos interpolation only.** It redistributes existing pixels;
   it does not recover detail. State the factor honestly in any report.
 - **Tone gentle:** CLAHE on L only (clip ≤ ~2), gamma auto-limited to
