@@ -227,3 +227,10 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   whose tines/handles are not resolvable at wide-shot scale — resolution limit,
   same in orig18. Control: diff v39-vs-v37 in all zones 0px>15. No edits made;
   sheet `faces_output/audit39_hands_tableware.jpg`.
+  Control semantics (recorded precisely): 0px>15 vs v37 proves only that the
+  v39 branch left these zones untouched — it is NOT evidence of improved hand
+  anatomy or tableware accuracy vs orig18. S12 finger fusion and thin cutlery
+  silhouettes are **frame-resolution limits** (acceptable at full-frame
+  viewing; explicitly NOT a norm for large-print crops). Lap/Canny numbers
+  are downscale/platform-sharpen noise — never rank them beside visual
+  comparison without scale normalization.
