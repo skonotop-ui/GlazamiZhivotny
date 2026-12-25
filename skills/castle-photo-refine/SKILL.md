@@ -275,6 +275,9 @@ are no crisp reference fingers to transplant. Full-width painted creases read as
 stripes (rejected); adopted: short subtle 1px ticks (skin×0.75, α0.6) at S12
 fingertips from the orig separation pattern (`paint_hands_v37b.py`). LaMa is also
 ineffective on S5's fist — leave it.
+Spot-checked on v39 (`diag_hands_tableware_v39.py`, zones vs orig18): no
+actionable defect — S12 finger fusion matches orig18, cutlery is thin at
+wide-shot resolution, no artifacts; do not sharpen by default (halo risk).
 EXPERIMENTAL GFPGAN (`scripts/experimental/restore_faces.py`): implemented, **not
 validated** (weights CDN-blocked; identity-drift risk at 44–94px faces). Never on
 finals until weights are placed per `models/README.md` and one seat passes sheet+gate.

@@ -218,3 +218,12 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   slight improvement at ×6 zoom, no artifacts, near-invisible at full frame.
   S11 hand is a tiny sliver at the table edge — left as is. Closed as accepted limit:
   do not retry LaMa or strong crease painting on these hands.
+- **Spot-check on v39 (2026-12-25, `diag_hands_tableware_v39.py`):** zones S1/S2/
+  S11/S12 hands + centre hands + front/mid tableware vs orig18. No actionable
+  defect: S1 clasped fingers plausible; S2 zone is mostly cuff/forearm (hand at
+  frame edge); S11 hand mostly cropped by plate/table (composition); S12 fingers
+  fused as in orig18 (v37 ticks subtle, no stripes). Tableware (plates, goblets,
+  pies, roast, bread, jug) reads clean vs orig; knives/forks are thin silhouettes
+  whose tines/handles are not resolvable at wide-shot scale — resolution limit,
+  same in orig18. Control: diff v39-vs-v37 in all zones 0px>15. No edits made;
+  sheet `faces_output/audit39_hands_tableware.jpg`.
