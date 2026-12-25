@@ -57,6 +57,11 @@ Rebuild LaMa into `/tmp` with the clone recipe; verify sha256 before use.
 4. **Identity gate on every face edit.** Iris midpoint drift ≤2.0 ref px and
    eye-distance ratio change ≤0.05 pre/post (enforced in `masked_tone.py`).
    Plus identity-metric budgets vs source (stage 1 table).
+- **No audit without a decision it can change.** Every check must name the
+  accept/reject/threshold it feeds; measurement-for-its-own-sake (status
+  renames, proof-of-obvious commits) is process debt — it freezes the canon
+  into a museum piece while real defects wait. One decisive measurement
+  beats five ceremonial ones.
 5. **Forehead safety.** No graft/hair mask may cross the forehead hairline zone
    with an ellipse/stamp shape — v19 `extra_top` and v22 `top_tangent` both left
    ghost bands/duplicated hairlines. Hair work rules: stage 4.
@@ -255,6 +260,29 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    is CLOSED (2026-12-25):** the full measured set (12/14/16/23/U1–U4/
    screenshots/wide frames/classical x2) contains no passing candidate;
    reopen only on a non-derivative source (see dossier S6).
+
+### Compositing geometry & light (far row, collars, sunk seats)
+
+Before touching a seat, separate DESIGN geometry from degradation:
+
+- **Head scale by row:** `scripts/composite_geometry_audit.py` reports
+  fin/orig faceW/faceH ratios and tilt per seat. A correct far-row seat keeps
+  its designed scale (ratios ~0.9-1.1) even when visible fraction drops;
+  judge lap/softness only inside the VISIBLE part — never read an occlusion
+  lap drop (S9 0.87x) as edge blur without separating mask geometry first.
+  Seats the detector squeezes (fw ratio <0.65 or iris drift >30 refpx) are
+  UNRELIABLE: judge visually, do not score.
+- **Collar/neck light:** the audit samples left/right mean luma in the collar
+  ROI below the chin, orig vs final. Direction flip or >25 grey-level shift =
+  light mismatch flag (catches donor light that fights the scene at the
+  neck boundary, where grafts usually show). On v39 all reliable seats pass.
+- **Frequency honesty:** `skills/photo-quality-python/scripts/freq_audit.py`
+  separates DCT blockiness (8px-grid gradient ratio), sub-Nyquist band shifts
+  and per-channel clipping with hard FAIL thresholds. lapVar alone never
+  accepted as quality evidence (it rises with ringing and blockiness alike).
+- **Blind revision:** `scripts/blind_ab_sheet.py` shuffles PREV/NEW crops
+  (X/Y labels, mapping sealed in a key file). Record the pick BEFORE opening
+  the key; use it for seam/identity calls that are easy to anchor on.
 
 ### Stage 6 — Masked tone: dense-grid soften/sharpen to lapVar target
 ```bash
