@@ -277,7 +277,8 @@ fingertips from the orig separation pattern (`paint_hands_v37b.py`). LaMa is als
 ineffective on S5's fist — leave it.
 Spot-checked on v39 (`diag_hands_tableware_v39.py`, zones vs orig18): no
 actionable defect — S12 finger fusion matches orig18, cutlery is thin at
-wide-shot resolution, no artifacts; do not sharpen by default (halo risk).
+wide-shot resolution (frame-resolution limit, not a large-print norm),
+no artifacts; do not sharpen by default (halo risk).
 EXPERIMENTAL GFPGAN (`scripts/experimental/restore_faces.py`): implemented, **not
 validated** (weights CDN-blocked; identity-drift risk at 44–94px faces). Never on
 finals until weights are placed per `models/README.md` and one seat passes sheet+gate.
