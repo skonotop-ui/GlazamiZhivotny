@@ -8,7 +8,7 @@ no clones: torso narrowing comes from the shift/scale alone.
   F: scale .95, translate (+22,+14)
 Run from repo root:  PYTHONPATH=. python3 faces_scripts/assemble_v38c.py
 """
-import hashlib, os, sys
+import argparse, hashlib, os, sys
 import cv2, numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,11 +25,19 @@ TESTS = os.path.join(ROOT, "faces_output/tests")
 
 
 def main():
-    _v37 = os.path.join(ROOT, "faces_output/versions/castle_table_complete_v37.jpg")
-    if not os.path.exists(_v37):  # historical rerun before v38 promotion archived it to versions/
-        _v37 = os.path.join(ROOT, "faces_output/castle_table_complete_v37.jpg")
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--input", default="faces_output/versions/castle_table_complete_v37.jpg",
+                    help="v37 base image (explicit path; no silent fallback)")
+    args = ap.parse_args()
+    _v37 = args.input if os.path.isabs(args.input) else os.path.join(ROOT, args.input)
+    if not os.path.exists(_v37):
+        raise SystemExit(f"error: input not found: {_v37} (pass --input explicitly; no silent fallback)")
+    _md5 = hashlib.md5(open(_v37, "rb").read()).hexdigest()
+    if _md5 != "f820d6948cf61eb64faa6f6fb4c23e4d":
+        raise SystemExit(f"error: input md5 mismatch: {_md5} != f820d694... ({_v37})")
     img = cv2.imread(_v37)
-    assert img is not None, f"v37 input missing: {_v37}"
+    if img is None:
+        raise SystemExit(f"error: cannot read input: {_v37}")
     H, W = img.shape[:2]
     sx, sy = W / 1365, H / 768
     faces = region_faces(img, sx, sy)

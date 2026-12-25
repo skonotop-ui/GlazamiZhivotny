@@ -72,6 +72,13 @@ Every entry: what was tried, where (version/script), evidence, lesson.
   without corridor zooms. J's remaining small hair arc at x4 and visible rust
   torso are recorded as **accepted_compromise** residuals — explicitly not
   "fixed"; revisit only if a clean torso-hiding method appears.
+- **Mask/patch prohibition, stated plainly:** a dress/fabric patch is NOT a face
+  graft and must never be reported as one. Hard neighbour clones and seamless
+  dress patches are prohibited as a final unless x3/x4 corridor zooms show no
+  emerging seam. Hiding a torso by patching trades a visible torso for seam
+  risk — choose explicitly and record the choice. Build inputs must be explicit
+  (`--input`, default `versions/…`) and md5-checked; never resolve inputs
+  through a silent fallback path.
 
 ## Source selection
 
