@@ -47,13 +47,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--input", default="faces_output/versions/castle_table_complete_v37.jpg",
                     help="v37 base image (explicit path; no silent fallback)")
+    ap.add_argument("--expected-md5", default="f820d6948cf61eb64faa6f6fb4c23e4d",
+                    help="expected md5 of --input; override explicitly when branching from a new base")
     args = ap.parse_args()
     _v37 = args.input if os.path.isabs(args.input) else os.path.join(ROOT, args.input)
     if not os.path.exists(_v37):
         raise SystemExit(f"error: input not found: {_v37} (pass --input explicitly; no silent fallback)")
     _md5 = hashlib.md5(open(_v37, "rb").read()).hexdigest()
-    if _md5 != "f820d6948cf61eb64faa6f6fb4c23e4d":
-        raise SystemExit(f"error: input md5 mismatch: {_md5} != f820d694... ({_v37})")
+    if _md5 != args.expected_md5:
+        raise SystemExit(f"error: input md5 mismatch: {_md5} != {args.expected_md5} ({_v37}); "
+                         "pass --expected-md5 explicitly to branch from a new base")
     img = cv2.imread(_v37)
     if img is None:
         raise SystemExit(f"error: cannot read input: {_v37}")
