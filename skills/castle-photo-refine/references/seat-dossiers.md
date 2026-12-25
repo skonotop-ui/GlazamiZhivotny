@@ -1,0 +1,173 @@
+# Seat dossiers — castle table (state at v23, 2026-12-25)
+
+Current final: `faces_output/castle_table_complete_v37.jpg`
+(md5 `6f7ac112177a2849e765fa576f6139f2`, 1344x756), built from `19_` lineage:
+S1 = v24, S3 = v26, S5 = v28 edge-soften, S6 = v29, S7 = v30, S8 = v31 gentle regrafts; S9 = v32 graft at overlap slot w/ S10 exclusion; S2/S4/S11 = v22 grafts (via v23); S10/S12 = v21 pixels.
+Coordinates/shifts: `scripts/seats.json` (reference 1365x768). Metrics below are
+from the v23 quality audit (`identity_metrics.py` deltas + `audit_faces.py` lap).
+
+Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alone.
+
+## S1 — woman, blue (box 98,359,89,89) ← crop 02
+- Best pixels: **v24 plain gentle PP0 regraft** (`assemble_v24.py` variant A:
+  wscale1.02/tscale1.04/blur5, fine soften α=0.4; variant B rejected — gaze drift).
+  Replaces v21 lineage. (v22 `top_tangent` regraft REJECTED — darker/gloomier.)
+- Metrics v24: tilt +1.6→+1.4, EAR 0.22/0.29→0.22/0.30, gaze 0.38/0.54→0.37/0.54,
+  lap 1.22x (was 1.26x), cheeks no longer rosier than source. Healthy.
+- Defect: none blocking. Priority: OK.
+- **v27 redo tested (2026-12-25, `assemble_v27.py`): NO WIN, current pixels kept.**
+  A (plain gentle, no side_ext): worse metrics (gazeL +0.13, fw +0.23 flags),
+  rejected. B (side_ext, same recipe as v22): reproduces current pixels
+  (12px>15 from v26), metrics marginally cleaner (fw/fh flags cleared) but no
+  visible difference on sheet — not promoted (version churn for 12px). Do not add hair extensions on this seat.
+
+## S2 — woman, dark skin (233,343,68,68) ← crop 03
+- Candidates measured: 03 eyeDist 153.7 (chosen) vs `sources/25_darkwoman_square.jpg`
+  eyeDist 186.4 (different framing/photo — not used).
+- Best pixels: v22 gentle graft → v23. Open mouth/teeth of source preserved.
+- Metrics v23: tilt +2.4→+2.7, EARr 0.29→0.39 (teeth band), gazeR +0.11 drift, lap 1.16x.
+- Defect: bright white teeth band at zoom.
+- **v25 redo tested (2026-12-25, `assemble_v25.py` + `damp_teeth_v25.py`): NO WIN.**
+  Fresh gentle regrafts A (1.02/1.04/blur5) and B (1.04/1.06/blur6) reproduce the
+  current v22-lineage pixels (B: 19px>15 from v24); A worsened EARR (+0.12) and
+  gazeR. Teeth damp ×0.86 (ellipse 6x4px) changed 12px>15 — invisible. Verdict:
+  the teeth band is **source-faithful** (crop 03 teeth are flash-white; at the 68px
+  seat they read as a band in every faithful transfer) and gazeR +0.11 drift is a
+  downscale landmark artifact (PP0 aligns irises by construction). Current pixels
+  kept (v24 final unchanged for S2). Priority: OK — closed unless a better SOURCE
+  photo of this person appears (candidate 25 measured, different framing).
+
+## S3 — young dark-haired woman (323,319,60,60) ← close-up 28 (user-ordered v16)
+- Candidates: 04 eyeDist 157.4, `27_woman_seat3_wide.jpg` 162.4, `28_woman_seat3_closeup.png`
+  162.6 — all the same photo. 28 installed by explicit user order (v16) despite A/B
+  sheet judging it objectively worse (colder eye tint, heavier jaw shadow).
+- Best pixels: **v26** = fresh gentle PP0 regraft from 28 (variant B
+  1.04/1.06/blur6, `assemble_v26.py`) + mirror strand crown fill
+  (`fill_crown_s3.py` candidate C: own hair mirrored across head centre in the
+  crown band strictly above the hairline, α0.85/feather2.5). Replaces the v16
+  close-28 graft (user-ordered then; older color_match lineage).
+- Metrics v26: tilt −4.3→−4.4, EAR preserved, gazeR drift halved (0.50→0.42 vs
+  source 0.39), fw/fh deltas ≈0.00/−0.01, audit lap 1.30x (fine-tone internal meas. 556 vs target 531 — within warn band <1.35).
+- Defects: thin centre part line still faintly visible — it exists in source 28
+  too (honest pixels); skin still smooth at zoom (source is a soft PNG).
+  Priority: OK.
+- REJECTED fixes: v19 `extra_top` ellipse → forehead ghost band; v22 `top_tangent`
+  → ghost band again; v26 candidate D (warped-source crown band) — coarser than
+  mirror fill C at equal visual result.
+
+## S4 — blonde curly (399,297,64,64) ← crop 05
+- Candidates: 05 eyeDist 175.9 (chosen) vs `sources/24_blonde_alt_angle.jpg` 146.5 (aux angle).
+- Best pixels: v22 graft with `side_ext` (side curls carried over) → v23.
+- Metrics v23: tilt −4.3→−6.7 (Δ−2.4, accepted), fw +0.17 / fh +0.21 (curl mass widens
+  landmark bbox), EAR 0.29/0.26→0.23/0.23, lap 1.13x.
+- Defect: none blocking. Priority: OK.
+- **v27 redo tested (2026-12-25, `assemble_v27.py`): NO WIN, current pixels kept.**
+  A (plain gentle, no side_ext): worse metrics (gazeL +0.13, fw +0.23 flags),
+  rejected. B (side_ext, same recipe as v22): reproduces current pixels
+  (12px>15 from v26), metrics marginally cleaner (fw/fh flags cleared) but no
+  visible difference on sheet — not promoted (version churn for 12px).
+
+## S5 — man, glasses-head crop (484,288,44,44) ← crop 06  ★ weakest seat
+- Best pixels: **v28** = v26 seat (v21 gentle graft blur10/w1.15/t1.12 + fine tone)
+  + candidate F edge-soften only (`assemble_v28c.py`: σ1.2 blur in the strip along
+  the band's bottom edge). The ruler-straight edge is gone; no new artifacts.
+- Metrics v28: tilt +16.3→+14.5, lap 1.21x, identity ≈ v26 (nose/mouth +0.10 borderline).
+- Defect (residual, accepted): solid hair mass across the forehead. Diagnosis
+  (`tests/s5_diag.jpg`): source strands are sparse with skin gaps, but at the 44px
+  seat the gaps are subpixel — every faithful transfer melts them into a band.
+  **Tested and rejected at v28** (sheets `v28_s5_zoom*.jpg`): A CUBIC-warp graft
+  (lap 4.64x + ringing dots), A2 +tone (band unchanged, nose flag), B/D forehead-zone
+  composites (speckles + visible zone rectangle boundary), C heal+redrawn strands
+  (bare forehead + stray strokes), E scalloped edge from warped segmentation
+  (better tips but stray ticks in the hair). Do not retry zone composites or CUBIC
+  warp on this seat. Priority: OK-accepted-limit (was P1).
+
+## S6 — bald man (602,265,45,45) ← crop 12
+- Candidates: 12 eyeDist 155.9 (chosen) vs `sources/23_bald_man_black_direct.jpg` 106.6 (rejected).
+- Best pixels: **v29 gentle regraft variant A** (`assemble_v29.py`:
+  1.02/1.04/blur5 + fine soften α=0.1). Variant B reproduced the v22 recipe
+  bit-exactly (0px>15) — rejected as duplicate. Metrics v29: tilt +9.5→+8.6,
+  EAR 0.22/0.29 (closer to source 0.24/0.27 than prev 0.23/0.31), audit lap 1.19x.
+- Defect: source crop itself is soft — quality ceiling is the input. Priority: OK.
+
+## S7 — bald man, black sweater (716,264,48,48) ← crop 15
+- Best pixels: **v30 gentle regraft variant A** (`assemble_v30.py`:
+  1.02/1.04/blur5 + fine soften α=0.15) — **laugh with teeth restored** (kept from
+  the v22 win; v21 had closed mouth). Variant B reproduced v22 recipe (0px>15).
+- Metrics v30: tilt +3.4→+3.2, audit lap **1.15x** (was 1.32x — P3 closed);
+  mouth −0.12 / fh −0.20 flags are the same as v22 pixels had (crop 15 is a soft
+  enlargement; landmark-10 top differs). Priority: OK.
+- Beware confusion with S6 (both bald/laughing in sources) — in-scene they differ
+  by side hair and costumes; keep S7's teeth laugh.
+
+## S8 — grey curly woman (830,285,60,60) ← crop 11
+- Best pixels: **v31 plain gentle PP0 regraft** (`assemble_v31.py` variant A:
+  1.02/1.04/blur5, NO hair mask). Replaces pre-PP0 lineage. (v22 regraft with
+  historical `hairmask_crop8.png` REJECTED — halo; hairmask approach abandoned.)
+- Metrics v31: tilt +4.2→+3.5 (was −1.1, Δ−5.3 — FIXED), EAR 0.35/0.33 ≈ source
+  0.33/0.29 (was squint 0.25/0.22 — FIXED), broad teeth smile restored, audit lap
+  1.22x (was 0.81x). Residual flag: gazeL −0.13 (more frontal than source's
+  rightward glance once eyes opened) — accepted, identity/expression win dominates.
+  Variant B (1.04/1.06) worse on lap/gaze — rejected. Priority: OK.
+
+## S9 — red-haired woman (916,303,48,48, shift +20,0) ← crop 07
+- Position: half-covered by S10 in v23 (dx S10−S9 = 32.5 ref px, both S9 eyes visible,
+  visible fraction 0.67) — matches the event photo pose per user instruction.
+  Note: the castle original `18_` itself shows her fully (dx 64.9); the half-overlap
+  geometry comes from the event photo + v11 lineage.
+- Best pixels: **v33 fresh gentle PP0 graft at the TRUE position** (`assemble_v33.py`
+  variant A: orig landmarks translated (+5,0) ref px → irisMid ~(945,322); sharpen
+  amt=0.1), transplanted with S10-silhouette exclusion (S10 bit-exact).
+  ⚠ v32 had grafted S9 at the cfg slot (960.2, dx_true~17 vs S10@977) — detector
+  squeeze (ed 15.0→12.9) was the tell; corrected in v33 (ed back to 17.4, dx_true=32.0,
+  audit eyeRatio x1.02 OK). Lesson: in a placed pair, target = neighbour_true + dx,
+  never a blind cfg slot (SKILL.md stage 5).
+- Metrics v33: region S9 (943.4,322.6,ed17.4) / S10 (977.2,333.9) — both eyes visible,
+  half-cover as ordered; audit lap 0.88x (oval includes covered part).
+- Defects: none blocking. Priority: OK. Do not "fix" toward full visibility.
+
+## S10 — blonde long hair (973,308,59,59, shift −13,0) ← crop 08
+- Best pixels: v21 overlap-v3 lineage KEPT. **v34 redo tested (2026-12-25,
+  `assemble_v34.py`): NO WIN.** Fresh gentle grafts at the corrected target
+  (977.7,333.5) — geometry right (region ed full, S9 bit-exact) — but on sheet
+  (`tests/v34_s10_check_a.jpg`) NEW loses to PREV: darker/heavier eye sockets,
+  smudge at the S9-exclusion hairline; B metrics worse (fw +0.38, gazeR −0.25).
+  Earlier wrong-slot attempt also rejected (smear). v22 `side_ext` rejected too
+  (ragged hair edge vs wall).
+- Metrics kept pixels: tilt −5.1→−1.5, EAR/gaze preserved, lap 1.12x.
+- Defect: thin dark part line on crown — matches source 08's own centre part;
+  judged source-faithful. Priority: OK-closed.
+
+## S11 — grey man, blue adidas (1036,343,69,69) ← crop 09
+- Best pixels: v22 graft → v23 KEPT. **v35 redo tested (2026-12-25,
+  `assemble_v35.py`): NO WIN.** Fresh gentle grafts A/B metrics clean (≈prev) but
+  sheet (`tests/v35_s11_check_a.jpg`) shows no visible gain — expression flattening
+  persists in every faithful transfer (69px seat + tone-to-target), it is not a
+  graft-recipe defect. Metrics kept: tilt −7.1→−6.8, EAR/gaze preserved, lap 1.27x.
+- Defects: expression flattened vs source at zoom (accepted seat limit).
+  **Foreground hand fingers fused** (see Hands). P1 (hands only).
+- Separate eye check history: eyes verified against originals (2026-12-25) — no drift
+  beyond seat limits.
+
+## S12 — bearded man (1163,355,94,94) ← crop 10
+- Best pixels: v21 KEPT. **v36 redo tested (2026-12-25, `assemble_v36.py`): NO WIN.**
+  Plain gentle grafts A/B (no beardmask): metrics clean (tilt/gaze closer to source,
+  lap 1.01x) but sheet (`tests/v36_s12_check_a.jpg`) — forced soften α=0.65 melts skin
+  texture at the largest, most-scrutinised seat; PREV crisper, beard tone more
+  scene-consistent (NEW beard whiter/closer to source but face softer). v22 beardmask
+  also rejected earlier (too white/wide).
+- Metrics kept: tilt +1.0→−0.3, EAR/gaze preserved, lap 1.20x.
+- Defects: **foreground hand fingers fused (P1, with S11)**. Beard mass slight heaviness
+  accepted (scene-consistent).
+
+## Hands (cross-seat — addressed v37, residual accepted)
+- Centre hands (S5 fist area, S6/S7/S8 hands on table): locked LaMa inpaint v14 — acceptable.
+- Foreground hands S11/S12: LaMa pass (v15) softened paddle hands into masses.
+  **Diagnosed at v37** (grid sheets vs orig18): the castle-original hands themselves
+  are soft/fused (AI-generated base) — there are no crisp fingers in the pose
+  reference to transplant or trace. Full-width crease painting (candidates A/B)
+  read as dark stripes — rejected. Adopted candidate C (v37): short subtle ticks
+  (1px, skin×0.75, α0.6) at S12 fingertips from orig separation pattern; visible
+  slight improvement at ×6 zoom, no artifacts, near-invisible at full frame.
+  S11 hand is a tiny sliver at the table edge — left as is. Closed as accepted limit:
+  do not retry LaMa or strong crease painting on these hands.

@@ -1,0 +1,175 @@
+{
+  "reference_size": [
+    1365,
+    768
+  ],
+  "castle_original": "faces_input/18_castle_banquet.jpg",
+  "note": "All box/shift coordinates are in reference_size pixels. Scripts scale them to the actual image size automatically (audit_faces, masked_tone, identity_metrics, check_sheets). Job polygons in jobs/*.json carry their own image_size and are guarded in lock_inpaint.py. graft_source = file the current best seat pixels were grafted from (identity_metrics/check_sheets compare against it). See references/seat-dossiers.md.",
+  "seats": {
+    "1": {
+      "box": [
+        98,
+        359,
+        89,
+        89
+      ],
+      "source": "02_woman_blue_scarf.jpg",
+      "graft_source": "faces_input/02_woman_blue_scarf.jpg",
+      "best_in": "v21 (v22 tangent-top graft rejected: darker/gloomier)",
+      "defect": "cheeks slightly rosier than source at zoom"
+    },
+    "2": {
+      "box": [
+        233,
+        343,
+        68,
+        68
+      ],
+      "source": "03_woman_dark_skin_pattern.jpg",
+      "graft_source": "faces_input/03_woman_dark_skin_pattern.jpg",
+      "candidates": [
+        "faces_input/sources/25_darkwoman_square.jpg (eyeDist 186 vs 154 — different framing, not used)"
+      ],
+      "best_in": "v22->v23 (clean skin, no blown teeth)",
+      "defect": "bright teeth band at zoom; right-eye gaze drifts"
+    },
+    "3": {
+      "box": [
+        323,
+        319,
+        60,
+        60
+      ],
+      "source": "04_woman_dark_hair_brown.jpg",
+      "graft_source": "faces_input/sources/28_woman_seat3_closeup.png",
+      "candidates": [
+        "faces_input/04_woman_dark_hair_brown.jpg",
+        "faces_input/sources/27_woman_seat3_wide.jpg (04/27/28 are the same photo)"
+      ],
+      "best_in": "v16 close-28 graft (user-ordered), kept through v21/v23",
+      "defect": "light part line on crown; plastic skin at zoom"
+    },
+    "4": {
+      "box": [
+        399,
+        297,
+        64,
+        64
+      ],
+      "source": "05_blonde_curly_nike.jpg",
+      "graft_source": "faces_input/05_blonde_curly_nike.jpg",
+      "candidates": [
+        "faces_input/sources/24_blonde_alt_angle.jpg (eyeDist 147 vs 176, AUX angle — not used)"
+      ],
+      "best_in": "v22->v23 (side curls carried over)",
+      "defect": "head tilt -2.4deg stronger than source"
+    },
+    "5": {
+      "box": [
+        484,
+        288,
+        44,
+        44
+      ],
+      "source": "06_man_glasses_head.jpg",
+      "graft_source": "faces_input/06_man_glasses_head.jpg",
+      "best_in": "v21 gentle graft",
+      "defect": "PRIORITY P1: straight fringe band (source strands alias at 44px seat) + smoothed features; manual strand painting required"
+    },
+    "6": {
+      "box": [
+        602,
+        265,
+        45,
+        45
+      ],
+      "source": "12_man_bald_grey_hoodie.jpg",
+      "graft_source": "faces_input/12_man_bald_grey_hoodie.jpg",
+      "candidates": [
+        "faces_input/sources/23_bald_man_black_direct.jpg (eyeDist 107 vs 156 — different person/framing, not used)"
+      ],
+      "best_in": "v22->v23",
+      "defect": "source itself is soft — quality ceiling is the crop"
+    },
+    "7": {
+      "box": [
+        716,
+        264,
+        48,
+        48
+      ],
+      "source": "15_man_black_sweater.jpg",
+      "graft_source": "faces_input/15_man_black_sweater.jpg",
+      "best_in": "v22->v23 (laugh with teeth restored)",
+      "defect": "lapVar 1.32x — hottest seat, soften to ~1.15x (P3)"
+    },
+    "8": {
+      "box": [
+        830,
+        285,
+        60,
+        60
+      ],
+      "source": "11_woman_curly_grey.jpg",
+      "graft_source": "faces_input/11_woman_curly_grey.jpg",
+      "best_in": "v21 (historical hairmask graft rejected in v22: halo)",
+      "defect": "eyes squint more than source (EAR 0.25/0.22 vs 0.33/0.29); lapVar 0.81x"
+    },
+    "9": {
+      "box": [
+        916,
+        303,
+        48,
+        48
+      ],
+      "source": "07_woman_redblonde_black.jpg",
+      "shift": [
+        20,
+        0
+      ],
+      "graft_source": "faces_input/07_woman_redblonde_black.jpg",
+      "best_in": "v21 overlap v3 (inverse-shift fill)",
+      "defect": "half-covered by S10 by design (event-photo pose); detector unreliable — judge visually"
+    },
+    "10": {
+      "box": [
+        973,
+        308,
+        59,
+        59
+      ],
+      "source": "08_blonde_long_blackcardigan.jpg",
+      "shift": [
+        -13,
+        0
+      ],
+      "graft_source": "faces_input/08_blonde_long_blackcardigan.jpg",
+      "best_in": "v21 (v22 side-ext graft rejected: ragged hair edge)",
+      "defect": "thin dark part line on crown (from v17 pixels)"
+    },
+    "11": {
+      "box": [
+        1036,
+        343,
+        69,
+        69
+      ],
+      "source": "09_man_grey_blue_adidas.jpg",
+      "graft_source": "faces_input/09_man_grey_blue_adidas.jpg",
+      "best_in": "v22->v23",
+      "defect": "expression flattened vs source (smile weaker, gaze down-left stronger); forehead hand fingers fused (P1, with S12)"
+    },
+    "12": {
+      "box": [
+        1163,
+        355,
+        94,
+        94
+      ],
+      "source": "10_man_beard_green.jpg",
+      "graft_source": "faces_input/10_man_beard_green.jpg",
+      "best_in": "v21 (v22 beardmask graft rejected: beard too white/wide)",
+      "defect": "foreground hand fingers fused (P1); beard grey-white mass stronger than ideal at zoom"
+    }
+  }
+}
