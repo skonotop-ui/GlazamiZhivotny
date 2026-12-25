@@ -91,6 +91,14 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   bit-exactly (0px>15) — rejected as duplicate. Metrics v29: tilt +9.5→+8.6,
   EAR 0.22/0.29 (closer to source 0.24/0.27 than prev 0.23/0.31), audit lap 1.19x.
 - Defect: source crop itself is soft — quality ceiling is the input. Priority: OK.
+- **Path-2 diagnostics (2026-12-25, `diag_s6_sources.py`, no grafts):** external
+  crops 3417.jpg/3417_2.jpg absent from repo. Donors 12/14/16 measured vs orig
+  target (ed14.8ref, tilt+4.9): all same person/pose (tilt +9.3..+9.5, EAR/gaze
+  near-identical); 14 softer at seat scale (lap128 23.3 vs 12's 47.5), 16 nose
+  flag −0.11 and lap128 38.0. Donor 23 (rejected earlier) is the same man and
+  far sharper (lap128 448) but flags vs orig target (mouth −0.14, fh −0.36) —
+  fails the pre-registered geometry rule. **No donor beats crop 12; S6 pixels
+  unchanged (v39 frozen).** Revisit only if 3417 crops are supplied.
 
 ## S7 — bald man, black sweater (716,264,48,48) ← crop 15
 - Best pixels: **v30 gentle regraft variant A** (`assemble_v30.py`:

@@ -236,6 +236,11 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    Always take x4-upper / x3-lower corridor zooms before promoting a sunk S9.
    J's status is **accepted_compromise, not resolved**: a small hair arc
    remains visible at x4 and the torso stays visible (clean-edge price).
+8. **Input discipline for new branches:** the `--expected-md5` default in
+   `assemble_v38c/e/f.py` (`f820d694…`) is valid ONLY for the v37 base file.
+   When branching from a new reference (e.g. S6 work starting from a new base
+   export), pass `--input` AND `--expected-md5` explicitly — never run new-base
+   work on the v37 default.
 
 ### Stage 6 — Masked tone: dense-grid soften/sharpen to lapVar target
 ```bash
