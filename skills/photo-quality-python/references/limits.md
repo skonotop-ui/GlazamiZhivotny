@@ -1,0 +1,24 @@
+# Limits — what Python classical processing can and cannot do
+
+- **Interpolation ≠ information.** Lanczos/cubic upscale makes pixels smaller
+  on screen; the underlying detail is unchanged. A 2× upscale of a soft photo
+  is a bigger soft photo. For print, pair with mild sharpening and say so.
+- **Sharpening trades artefacts.** Unsharp mask boosts existing edges; past
+  ~0.5 amount it rings halos, past ~0.6 it visibly outlines everything.
+  Noise sharpened is noise amplified — denoise first.
+- **Denoising trades texture.** NLM/homomorphic smoothing removes grain and
+  fine texture together; strong settings turn skin/fabric waxy. Compare
+  sheets at 100% zoom, not only full-frame.
+- **Metrics can be gamed.** Laplacian variance rises with sharpening and with
+  hallucinated texture. Always judge on a before|after sheet; report metrics
+  as supporting evidence, never as the verdict.
+- **Screenshots are dead ends for detail.** A photo re-photographed by the
+  gallery/docs viewer is scaled and recompressed twice. Its "enhancement"
+  ceiling is already spent; request the original camera file.
+- **AI upscalers/restorers hallucinate.** GFPGAN/Real-ESRGAN-style outputs
+  invent plausible teeth, pores and hair. That may be desirable artistically,
+  but it is synthesis, not recovery — label it, and never use it as
+  documentary/identity evidence.
+- **Colour/exposure fixes are safe but bounded.** Gentle CLAHE/gamma/saturation
+  fix casts and flat exposures; they cannot recover clipped highlights or
+  crushed shadows (information already discarded at capture/compression).
