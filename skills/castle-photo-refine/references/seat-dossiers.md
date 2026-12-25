@@ -94,7 +94,10 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
 - **Path-2 diagnostics (2026-12-25, `diag_s6_sources.py`, no grafts):** external
   crops 3417.jpg/3417_2.jpg absent from repo. Donors 12/14/16 measured vs orig
   target (ed14.8ref, tilt+4.9): all same person/pose (tilt +9.3..+9.5, EAR/gaze
-  near-identical); 14 softer at seat scale (lap128 23.3 vs 12's 47.5), 16 nose
+  near-identical) — identity sameness is among the donor candidates vs crop 12;
+  the castle seat figure (sheet cells 6–7: orig target / v39 seat) is a
+  **different person** from the hoodie donor (cells 1–5), per user correction
+  2026-12-25; comparisons vs orig are pose-geometry fit only; 14 softer at seat scale (lap128 23.3 vs 12's 47.5), 16 nose
   flag −0.11 and lap128 38.0. Donor 23 (rejected earlier) is the same man and
   far sharper (lap128 448) but flags vs orig target (mouth −0.14, fh −0.36) —
   fails the pre-registered geometry rule. **No donor beats crop 12; S6 pixels

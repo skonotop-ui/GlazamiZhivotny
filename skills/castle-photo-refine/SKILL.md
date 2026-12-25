@@ -247,6 +247,8 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    `faces_output/diag_s6_uploads.jpg`): duplicate of rejected 16 / ref12-frame
    softer encode / sharp PNG failing tilt+fh / AI-upscaled group crop failing
    EARR — none passes the donor rule; v39 stays canonical (see dossier S6).
+   Identity note: the castle seat figure is a different person from the hoodie
+   donor — donor sameness is vs crop 12; orig-target comparisons are pose fit.
 
 ### Stage 6 — Masked tone: dense-grid soften/sharpen to lapVar target
 ```bash

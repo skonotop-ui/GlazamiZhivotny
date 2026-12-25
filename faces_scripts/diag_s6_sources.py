@@ -6,8 +6,10 @@ mouth/fw/fh via identity_metrics.props) and sharpness for each candidate
 donor, compare against (a) the castle-original S6 seat landmarks (`18_`)
 and (b) the current v39 final seat pixels. Sheet: face crops of every
 donor + orig seat + v39 seat. Decision rule (pre-registered): a donor only
-advances to graft candidates if visually the same person AND tilt within
-~5deg of target AND EAR/gaze deltas within identity thresholds AND
+advances to graft candidates if visually the same person as the current
+donor (crop 12, hoodie man — the orig castle seat figure is a different
+individual, user correction 2026-12-25) AND tilt within ~5deg of target
+(pose-geometry fit vs orig) AND EAR/gaze deltas within identity thresholds AND
 sharpness at seat scale not worse than crop 12.
 Run from repo root:  PYTHONPATH=. python3 faces_scripts/diag_s6_sources.py
 """
