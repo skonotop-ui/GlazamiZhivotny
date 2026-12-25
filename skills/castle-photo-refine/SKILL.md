@@ -251,7 +251,10 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    donor — donor sameness is vs crop 12; orig-target comparisons are pose fit.
    New-frames check (2026-12-25, `faces_output/diag_s6_newframes.jpg`): wide group
    face too small for landmarks (ed≈9px); vertical screenshots geometry-clean but
-   lap128 13/11 ≪ crop12's 47.5 — no graft branch opened.
+   lap128 13/11 ≪ crop12's 47.5 — no graft branch opened. **S6 donor contour
+   is CLOSED (2026-12-25):** the full measured set (12/14/16/23/U1–U4/
+   screenshots/wide frames/classical x2) contains no passing candidate;
+   reopen only on a non-derivative source (see dossier S6).
 
 ### Stage 6 — Masked tone: dense-grid soften/sharpen to lapVar target
 ```bash

@@ -136,6 +136,19 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   fail the sharpness criterion; the wide frame is unmeasurable. No test-graft branch
   opened; v39 unchanged (accepted_ceiling stands).** Note: screenshots are viewer-scaled
   derivatives — the underlying frames were already measured as ref12/16/U4.
+- **Donor contour CLOSED (2026-12-25, exhausted set):** every candidate ever
+  measured against the pre-registered rule — crop 12 (kept, donor+layer v29),
+  14 (soft), 16/U1 (nose flag, softer), 23 (sharp, geometry flags), U2 (same
+  frame, softer encode), U3 sharp PNG (tilt Δ5.1°/fh −0.34, restored pixels),
+  U4 AI-upscaled group crop (EARR −0.082, synthesized sharpness), docs/gallery
+  screenshots (geometry-clean, lap128 13.0/11.3), wide frames 3119 + attached
+  1797861724757.jpg md5 `ec725460…` 1152×863 (×0.818 linear vs 3119 — secondary
+  derivative; face ed≈9.4px, tilt +16.6° landmark collapse, **unmeasurable**),
+  classical x2 upscale (deep-audit proven: no new band/information).
+  **Opening an S6 graft branch on any of these would violate the protocol.**
+  Revisit ONLY on a fundamentally different, non-derivative source (new shoot/
+  angle/original close portrait not derived from the current group frame).
+  Until then: **accepted_ceiling, v39 frozen.**
 
 ## S7 — bald man, black sweater (716,264,48,48) ← crop 15
 - Best pixels: **v30 gentle regraft variant A** (`assemble_v30.py`:
