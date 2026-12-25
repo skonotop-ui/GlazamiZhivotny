@@ -47,57 +47,94 @@ def tone(img, clahe_clip, gamma, saturate):
     return out
 
 
+def _face_boxes(fm, img):
+    """Face boxes (x0,y0,x1,y1) in img coords via one FaceMesh run."""
+    H, W = img.shape[:2]
+    res = fm.process(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+    boxes = []
+    if res.multi_face_landmarks:
+        for f in res.multi_face_landmarks:
+            xs = np.array([l.x for l in f.landmark]) * W
+            ys = np.array([l.y for l in f.landmark]) * H
+            boxes.append((float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())))
+    return boxes
+
+
+def detect_face_boxes(img):
+    """Best-effort face boxes with escalating search: full frame -> 2x upscale
+    -> overlapping tiles at 2x. Returns (boxes, mode) where mode records which
+    stage found faces ('full'|'upscale2x'|'tiles'|'none') so a fallback is
+    never silent about WHY (real absence vs too-small faces)."""
+    import mediapipe as mp
+    fm = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, max_num_faces=12,
+                                         min_detection_confidence=0.3)
+    H, W = img.shape[:2]
+    boxes = _face_boxes(fm, img)
+    if boxes:
+        return boxes, "full"
+    big = cv2.resize(img, None, fx=2, fy=2, interpolation=cv2.INTER_LANCZOS4)
+    boxes = [(x0 / 2, y0 / 2, x1 / 2, y1 / 2) for (x0, y0, x1, y1) in _face_boxes(fm, big)]
+    if boxes:
+        return boxes, "upscale2x"
+    # overlapping tiles (3x2 grid of 45%x60% tiles, each at 2x)
+    tw, th = int(W * 0.45), int(H * 0.60)
+    xs0 = [0, max(0, (W - tw) // 2), max(0, W - tw)]
+    ys0 = [0, max(0, H - th)]
+    found = []
+    for ty in ys0:
+        for tx in xs0:
+            tile = img[ty:ty + th, tx:tx + tw]
+            if tile.size == 0:
+                continue
+            t2 = cv2.resize(tile, None, fx=2, fy=2, interpolation=cv2.INTER_LANCZOS4)
+            for (x0, y0, x1, y1) in _face_boxes(fm, t2):
+                b = (tx + x0 / 2, ty + y0 / 2, tx + x1 / 2, ty + y1 / 2)
+                cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+                if any(e[0] - 4 <= cx <= e[2] + 4 and e[1] - 4 <= cy <= e[3] + 4 for e in found):
+                    continue  # duplicate of an already kept box
+                found.append(b)
+    return (found, "tiles") if found else ([], "none")
+
+
 def protection_factor(img):
-    """Per-pixel sharpen factor: soften unsharp in skin areas (dilated) and on
-    the strongest edges, where halos/texture-crunch show first. Returns
-    (factor_map_float32, stats_dict). Skin range is a soft heuristic (YCrCb);
-    it only REDUCES sharpening locally, never adds detail."""
+    """Per-pixel sharpen factor: soften unsharp in detected FACE ZONES
+    (dilated face boxes, x0.35) and on the strongest edges (x0.6), where
+    halos/texture-crunch show first. The raw YCrCb skin heuristic is reported
+    as a diagnostic ONLY (skin_outside_face_pct): on warm scenes it
+    false-positives on wood/walls and must never drive the mask. The factor
+    map is blurred so mask borders cannot step. Returns (factor, stats)."""
     ycc = cv2.cvtColor(img, cv2.COLOR_BGR2YCrCb)
     Y, Cr, Cb = [ycc[:, :, i] for i in range(3)]
     skin = ((Y >= 90) & (Y <= 225) & (Cr >= 130) & (Cr <= 178) & (Cb >= 72) & (Cb <= 132))
-    skin_d = cv2.dilate(skin.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0
     g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     gx = cv2.Sobel(g, cv2.CV_64F, 1, 0, ksize=3); gy = cv2.Sobel(g, cv2.CV_64F, 0, 1, ksize=3)
     grad = np.hypot(gx, gy)
     strong = grad > np.percentile(grad, 95)
     factor = np.ones(img.shape[:2], np.float32)
     factor[strong] = 0.6
-    # (face-zone factor applied below, after face detection)
-    # separate true face skin from warm-background false positives (wood, walls):
-    # union of detected face bounding boxes (MediaPipe, best-effort)
     H, W = img.shape[:2]
     face_mask = np.zeros((H, W), bool)
+    boxes, mode = [], "none"
     try:
-        import mediapipe as mp
-        fm = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, max_num_faces=12,
-                                             min_detection_confidence=0.3)
-        res = fm.process(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
-        if res.multi_face_landmarks:
-            for f in res.multi_face_landmarks:
-                xs = np.array([l.x for l in f.landmark]) * W
-                ys = np.array([l.y for l in f.landmark]) * H
-                x0, x1 = xs.min(), xs.max(); y0, y1 = ys.min(), ys.max()
-                pw, ph = 0.12 * (x1 - x0), 0.12 * (y1 - y0)
-                xi0, xi1 = int(max(0, x0 - pw)), int(min(W, x1 + pw))
-                yi0, yi1 = int(max(0, y0 - ph)), int(min(H, y1 + ph))
-                face_mask[yi0:yi1, xi0:xi1] = True
+        boxes, mode = detect_face_boxes(img)
     except Exception:
-        pass
+        boxes, mode = [], "none"
+    for (x0, y0, x1, y1) in boxes:
+        pw, ph = 0.12 * (x1 - x0), 0.12 * (y1 - y0)
+        xi0, xi1 = int(max(0, x0 - pw)), int(min(W, x1 + pw))
+        yi0, yi1 = int(max(0, y0 - ph)), int(min(H, y1 + ph))
+        face_mask[yi0:yi1, xi0:xi1] = True
     skin_raw = skin
     n_skin = float(skin_raw.sum())
-    # Protect DETECTED FACE ZONES only (dilated face boxes). The global skin
-    # heuristic alone false-positives on warm wood/walls (measured: 36.5% of a
-    # castle-source frame is skin-coloured background) — never apply it raw.
-    # No faces detected (e.g. tiny faces in a wide scene) -> edges-only factor.
     if face_mask.any():
         zone = cv2.dilate(face_mask.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0
         factor[zone] = np.minimum(factor[zone], 0.35)
         protected_pct = float(zone.mean() * 100)
     else:
         protected_pct = 0.0
-    # blur the factor map: a hard mask edge can leave a visible step in sharpening
     factor = np.clip(cv2.GaussianBlur(factor, (0, 0), 4.0), 0.3, 1.0)
-    stats = {"face_zone_protected_pct": round(protected_pct, 1),
+    stats = {"faces_detected": len(boxes), "detection_mode": mode,
+             "face_zone_protected_pct": round(protected_pct, 1),
              "skin_heuristic_pct_raw": round(float(skin_raw.mean() * 100), 1),
              "hi_contrast_edge_pct": round(float(strong.mean() * 100), 1),
              "face_box_pct": round(float(face_mask.mean() * 100), 2),
@@ -169,6 +206,24 @@ def main():
     if a.upscale and a.upscale != 1.0:
         w, h = int(round(img.shape[1] * a.upscale)), int(round(img.shape[0] * a.upscale))
         out = cv2.resize(out, (w, h), interpolation=cv2.INTER_LANCZOS4)
+    if a.auto and a.gamma is None and gamma != 1.0:
+        # Rollback guard: gamma must not buy shadow relief with highlight
+        # clipping in any channel. Simulate on the pre-tone image; halve the
+        # gamma correction toward 1.0 (max 3 steps), then disable if needed.
+        def _hi_clip(im):
+            return {nm: float((im[:, :, i] >= 253).mean() * 100) for i, nm in enumerate(("B", "G", "R"))}
+        base_hi = _hi_clip(out)
+        for _ in range(3):
+            trial = tone(out, None, gamma, None)
+            hi = _hi_clip(trial)
+            worst = max(hi[ch] - base_hi[ch] for ch in hi)
+            if worst <= 0.10:
+                break
+            gamma = 1.0 + (gamma - 1.0) * 0.5
+            print(f"note: gamma candidate would add {worst:+.2f}pp highlight clip -> gamma relaxed to {gamma:.3f}")
+        if _hi_clip(tone(out, None, gamma, None)) and max(_hi_clip(tone(out, None, gamma, None))[ch] - base_hi[ch] for ch in base_hi) > 0.10:
+            print(f"note: gamma still exceeds 0.10pp highlight-clip tolerance -> gamma disabled (1.0)")
+            gamma = 1.0
     out = tone(out, a.clahe, gamma, a.saturate)
     out, protect_stats = unsharp(out, sharpen, sigma=max(1.5, 1.5 * (a.upscale or 1.0)), protect=not a.no_protect)
 
@@ -217,7 +272,7 @@ def main():
         strip = np.zeros((136, sheet.shape[1], 3), np.uint8)
         lines = [
             f"in={os.path.basename(a.image)} md5={in_md5} {before['width']}x{before['height']}",
-            f"denoise={denoise_h} upscale={a.upscale} sharpen={sharpen} gamma={gamma:.2f} clahe={a.clahe} saturate={a.saturate} protect={not a.no_protect}",
+            f"denoise={denoise_h} upscale={a.upscale} sharpen={sharpen} gamma={gamma:.2f} clahe={a.clahe} saturate={a.saturate} protect={not a.no_protect} faces={protect_stats.get('faces_detected','?')}({protect_stats.get('detection_mode','?')})",
             f"lap before={before['laplacian_var']} after@inputsize={lap_comp:.1f} | noise {before['noise_sigma_est']}->{after['noise_sigma_est']} | canny% {before['canny_edge_pct']}->{after['canny_edge_pct']}",
             f"clipBGR before={before['clip_by_channel_pct_B_G_R_lo_hi']} after={after['clip_by_channel_pct_B_G_R_lo_hi']}",
         ]

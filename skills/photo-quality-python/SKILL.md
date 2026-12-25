@@ -71,15 +71,28 @@ Parameter rules (each earned by a failure in the castle audits):
   castle-source frame it false-positives on 36.5% of the frame (wood/walls/
   costumes), so it must never drive the mask directly. If no faces are
   detected (tiny faces in a wide scene), protection falls back to edges-only
-  and `face_zone_protected_pct=0` says so in the run printout. Auto mode must
-  not "crank sharpen on faces" — protection stats print with every run.
+  and `face_zone_protected_pct=0` says so in the run printout. Detection
+  escalates honestly: full frame -> 2x upscale -> overlapping tiles, and the
+  sheet strip + stats record `faces_detected` and `detection_mode`
+  (`full|upscale2x|tiles|none`) so a fallback is never silent about cause.
+  Measured: warm castle frame finds 4 faces via tiles (face boxes 3.4%),
+  portrait finds 1 via full. Regression guard:
+  `scripts/skin_regression_check.py` asserts the mask stays face-driven
+  (`skin_outside_face_pct` is a tracked diagnostic baseline, currently
+  ~24.9% warm / ~44.3% portrait) — run it after any mask change.
 - **Blockiness guard:** `canny_edge_pct > 8` in auto mode caps sharpen at 0.05
   (extreme edge density usually means JPEG/platform texture, not detail;
   unsharp would outline the DCT/platform grid — conservative by design).
-- **Per-channel clip warnings:** after tone steps, any channel whose highlight
-  clip rises >0.05pp or shadow clip >1.0pp is listed as a warning (e.g. gamma
-  lifting shadows can add red-highlight clipping even as blue shadow clip
-  falls). Warnings are in the JSON report too.
+- **Per-channel clip warnings + gamma rollback:** after the pipeline, any
+  channel whose highlight clip rises >0.05pp or shadow clip >1.0pp vs input is
+  listed as a warning (also in JSON). In auto mode gamma additionally gets a
+  **rollback guard**: the candidate gamma is simulated on the pre-tone image;
+  if any channel's highlight clip would rise >0.10pp, gamma is halved toward
+  1.0 (max 3 steps, then disabled) — the run prints each relaxation. Attribution
+  matters: on the warm test frame the R-highlight rise (+0.24pp final) traced
+  to the **denoise** stage (0.30%->0.51%), not gamma (gamma-only delta 0.00pp,
+  shadow clips all improved) — the rollback correctly kept gamma 0.85, and
+  gamma-off was strictly worse on shadows. Judge warnings by stage, not headlines.
 - **Upscale = Lanczos interpolation only.** It redistributes existing pixels;
   it does not recover detail. State the factor honestly in any report.
 - **Tone gentle:** CLAHE on L only (clip ≤ ~2), gamma auto-limited to

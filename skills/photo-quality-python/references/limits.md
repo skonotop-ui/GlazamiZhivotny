@@ -35,3 +35,12 @@
 - **Enhanced portraits are not donor material.** A sharpened/tone-lifted crop
   (e.g. lapVar 31.8→50.2) is a visual upgrade; its landmarks/pixels must not
   feed biometric or graft decisions without re-measuring on the original.
+- **Denoise can move channel clipping.** NLM smoothing near bright sources
+  (candles, windows) measured R-highlight clip 0.30%->0.51% on a warm frame
+  before any tone/sharpen step. Final-vs-input clip warnings therefore need
+  stage attribution (simulate gamma-only for the gamma question) — a rising
+  warning does not automatically indict the tone stage.
+- **Wide-scene face detection needs escalation.** Full-frame FaceMesh misses
+  small faces (0 detected on a 12-person wide frame); 2x upscale / overlapping
+  tiles found 4. Always print `faces_detected` + detection mode; `none` with
+  edges-only protection is an honest state, silent guessing is not.
