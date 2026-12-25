@@ -39,7 +39,8 @@ FACES.md                               этот индекс
 
 | Файл | md5 | Что это |
 |---|---|---|
-| `faces_output/castle_table_complete_v37.jpg` | `f820d6948cf61eb64faa6f6fb4c23e4d` | **ФИНАЛ замка (главная линия от 19_)** (1344×756; по-местная пересборка S1–S12 + кисти S12 (crease ticks)) |
+| `faces_output/castle_table_complete_v38.jpg` | `ea7bfeb84c291ec50231bb0fd570fcb1` | **ФИНАЛ замка (главная линия от 19_)** (1344×756; S9 утоплена за соседей до уровня фото мероприятия) |
+| `faces_output/versions/castle_table_complete_v37.jpg` | `f820d6948cf61eb64faa6f6fb4c23e4d` | Архив: v37 (S9 полуприкрытие dx≈34, оба глаза; кисти S12 ticks) |
 | `faces_output/versions/castle_table_complete_v33.jpg` | `513e75226f8e8ad48d438336beaee977` | Архив: v33 (S9 исправленная позиция; все 12 лиц точечно) |
 | `faces_output/versions/castle_table_complete_v32.jpg` | `6f7ac112177a2849e765fa576f6139f2` | Архив: v32 (S9 в cfg-слоте — ОШИБКА позиции dx~17, исправлено в v33) |
 | `faces_output/versions/castle_table_complete_v31.jpg` | `5ee43aed8cdb1c55fbe81f108145181a` | Архив: v31 (S8 plain PP0 regraft) |
@@ -77,7 +78,7 @@ faces_input/
                                  old_01_(=01), 23_bald_man_black_direct,
                                  24_blonde_alt_angle, 25_darkwoman_square
 faces_output/
-  castle_table_complete_v37.jpg   ФИНАЛ главной линии; v33, v32, v31, v30, v29, v28, v26, v24, v23, v21, v18, v17, v16, v15 и v14 — в versions/ (архивы)
+  castle_table_complete_v38.jpg   ФИНАЛ главной линии; v37, v33, v32, v31, v30, v29, v28, v26, v24, v23, v21, v18, v17, v16, v15 и v14 — в versions/ (архивы)
   banquet_swapped_v7.jpg          ФИНАЛ банкета
   masks/        hairmask_crop8.png, hairmask_crop9.png, beardmask_crop10.png
   tests/        листы проверок (gitignored): upload_faces_grid / upload_hands /
@@ -212,3 +213,5 @@ v14 locked-inpaint центра скилом (кисти №6/№7, руки №
 - 2026-12-25 v37 (`paint_hands_v37.py`, `paint_hands_v37b.py`, md5 `f820d694…`): P1 передние кисти S12. Диагностика по сеткам `tests/hands_grid_s12left.jpg`, `hands_grid_s12right2.jpg`: пальцы в оригинале 18_ сами мягкие (база замка AI-генерация), LaMa-массы v15 их почти не ухудшили. Кандидаты A/B (полноширинные тёмные полосы-crease) отклонены по листам `tests/v37_hands_left/right.jpg` — читаются полосами. Принят C: короткие субтильные ticks (1px, тень кожи ×0.75, α0.6) по кончикам пальцев левой кисти (3 шт.) и правой (3 шт.), координаты с грид-листов orig18; контроль вне зон max=0, изменено 60px>15. На зуме ×6 разделения чуть яснее, артефактов нет; в полном кадре изменение почти неотличимо — пальцы остаются мягкими, как в оригинале. Кисть S11 — крошечный срез у стола, не прорисовывалась. v33 → versions/.
 
 - 2026-12-25 Аудит красных зон v37 (`faces_scripts/audit_redzones_v37.py`, отчёт `faces_output/tests/audit37_redzones_report.md`): геометрия S9/S10 в v37 — S9 (943.3,322.6, ed17.4) / S10 (977.2,334.0, ed17.9), dx=33.9 ref px, дефект v32 (ed collapse 12.9) отсутствует; кольцевой градиент по овалам и crown-листы — непрерывного шва graft ни на одном месте нет (лидер по frac>80 — S5 0.57 и S10 0.51 за счёт естественных плотных границ волос); diff v37↔v33: 51px>15 внутри зон кистей S12, 0 снаружи; audit_faces v37 — все 12 OK (S9 lap 0.88x из-за перекрытой части овала); identity-флаги только известные остатки (S2 gazeR-артефакт, S4 advisory, S5 nose +0.10, S7 mouth, S8 gazeL, S9 fw/fh от box-детекта). Новых actionable дефектов нет, новая версия не нужна.
+
+- 2026-12-25 v38 (`assemble_v38.py`…`assemble_v38e.py`, md5 `ea7bfeb8…`): по внешнему вердикту (5.5/10 за глобальный рендер — не наш конвейер: v37 собран локальными пересадками) и выбору пользователя S9 утоплена до уровня фото мероприятия (`22_original_right_people.jpg`): слой v33-графта S9 (голова+корпус, ручной силуэт по `tests/v38_s9_grid.jpg`) сжат .95 и сдвинут (+22,+14) current px за фронт S8/S10 (соседи бит-в-бит), корпус закрыт seamless-патчами платьев соседей (`assemble_v38e.py` вариант I); виден срез лица между соседями, рыжего корпуса почти нет. Отклонены: A inverse-fill призрак лица, B клоны по лицу (дубли), C/D клоны платья полосами, G/H elastic torso shift_layer смазы соседей и стола. Контроль vs v37 вне зон max=0, px>15 вне зон=0. Аудит v38: S8/S10 без изменений, S9 box irisOff (+37,+12) — ожидаемо при таком перекрытии. Дизайн полуприкрытия v33/v37 superseded по прямому выбору пользователя; v37 → versions/.

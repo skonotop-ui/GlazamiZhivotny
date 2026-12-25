@@ -1,8 +1,10 @@
 # Seat dossiers — castle table (state at v23, 2026-12-25)
 
-Current final: `faces_output/castle_table_complete_v37.jpg`
-(md5 `6f7ac112177a2849e765fa576f6139f2`, 1344x756), built from `19_` lineage:
-S1 = v24, S3 = v26, S5 = v28 edge-soften, S6 = v29, S7 = v30, S8 = v31 gentle regrafts; S9 = v32 graft at overlap slot w/ S10 exclusion; S2/S4/S11 = v22 grafts (via v23); S10/S12 = v21 pixels.
+Current final: `faces_output/castle_table_complete_v38.jpg`
+(md5 `ea7bfeb84c291ec50231bb0fd570fcb1`, 1344x756), built from `19_` lineage:
+S1 = v24, S3 = v26, S5 = v28 edge-soften, S6 = v29, S7 = v30, S8 = v31 gentle regrafts;
+S9 = v33 graft layer sunk behind S8/S10 to event-photo level in v38; S12 hand ticks v37;
+S2/S4/S11 = v22 grafts (via v23); S10/S12 = v21 pixels.
 Coordinates/shifts: `scripts/seats.json` (reference 1365x768). Metrics below are
 from the v23 quality audit (`identity_metrics.py` deltas + `audit_faces.py` lap).
 
@@ -124,7 +126,19 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   never a blind cfg slot (SKILL.md stage 5).
 - Metrics v33: region S9 (943.4,322.6,ed17.4) / S10 (977.2,333.9) — both eyes visible,
   half-cover as ordered; audit lap 0.88x (oval includes covered part).
-- Defects: none blocking. Priority: OK. Do not "fix" toward full visibility.
+- Defects: none blocking at the v33 half-overlap design. Priority was OK.
+- **v38 sunk to event-photo level (2026-12-25, user choice after external
+  verdict):** the v33 graft layer (head+hair+dress silhouette) scaled 0.95 and
+  shifted (+22,+14) current px behind the S8/S10 fronts (neighbours bit-exact),
+  torso corridor covered by seamless patches of the neighbours' dresses
+  (`assemble_v38e.py` variant I). Visible now: a face sliver between S8 and
+  S10, rust torso mostly gone — recognizability intentionally lower, matching
+  `faces_input/screens/22_original_right_people.jpg`. Rejected en route:
+  inverse-fill ghost face (A), face clones duplicating faces (B), dress-clone
+  stripes (C/D), elastic torso `shift_layer` smearing neighbours/tableware
+  (G/H) — sheets `tests/v38_s9_check_{a,b,c,d,e,f,g,h,i}.jpg`.
+  Audit v38: S8/S10 unchanged; S9 box irisOff (+37,+12) expected at this
+  occlusion. This supersedes the half-overlap design above.
 
 ## S10 — blonde long hair (973,308,59,59, shift −13,0) ← crop 08
 - Best pixels: v21 overlap-v3 lineage KEPT. **v34 redo tested (2026-12-25,

@@ -60,6 +60,12 @@ Every entry: what was tried, where (version/script), evidence, lesson.
   Unreliable; use region multi-face (`assemble_v19.region_faces`) for the S8–S11 zone.
 - **Head-ellipse visible-fraction** returned 1.00 (metric bug lineage) — the trustworthy
   numbers are from layer/polygon masks: v18 ellipse 0.62, v21 polygon 0.67.
+- **Sinking S9 to event-photo level (v38 attempts A–H)** — inverse-warp crescent fill
+  ghosts the face at shifts >15px (A); hard clones of neighbour hair/dress duplicate
+  faces (B) or stripe the torso corridor (C/D); elastic torso `shift_layer` extension
+  smears the neighbours' dresses and nearby tableware/goblets (G/H). Adopted (I):
+  clean rigid layer shift/scale behind bit-exact neighbour fronts + small seamless
+  dress patches at torso level only (`assemble_v38c.py`, `assemble_v38e.py`).
 
 ## Source selection
 

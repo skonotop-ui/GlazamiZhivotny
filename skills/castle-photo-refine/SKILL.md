@@ -1,6 +1,6 @@
 ---
 name: castle-photo-refine
-description: High-quality refinement of the castle banquet face-swap photo (current final faces_output/castle_table_complete_v37.jpg, 1344x756, main-source lineage faces_input/19_castle_main_source.jpg). Detailed per-seat PP0 face grafting from the best source crops (iris-only similarity, gentle luminance, no std-stretch), manual hair work under a forehead-safety rule, S9/S10 half-overlap reconstruction by inverse-shift fill, dense-grid masked tone to lapVar x1.15 with identity gate, pixel-locked LaMa inpainting, identity metrics (tilt/EAR/gaze/geometry), mandatory src|prev|new check sheets with per-seat accept/reject and winner transplant, and strict regression control. Use for any seat that does not look like its person, hairline/part-line/fringe defects, overlap breaks, platform oversharpen, hands/goblets/jug artifacts — without disturbing the rest of the frame.
+description: High-quality refinement of the castle banquet face-swap photo (current final faces_output/castle_table_complete_v38.jpg, 1344x756, main-source lineage faces_input/19_castle_main_source.jpg). Detailed per-seat PP0 face grafting from the best source crops (iris-only similarity, gentle luminance, no std-stretch), manual hair work under a forehead-safety rule, S9/S10 half-overlap reconstruction by inverse-shift fill, dense-grid masked tone to lapVar x1.15 with identity gate, pixel-locked LaMa inpainting, identity metrics (tilt/EAR/gaze/geometry), mandatory src|prev|new check sheets with per-seat accept/reject and winner transplant, and strict regression control. Use for any seat that does not look like its person, hairline/part-line/fringe defects, overlap breaks, platform oversharpen, hands/goblets/jug artifacts — without disturbing the rest of the frame.
 ---
 
 # Castle Photo Refinement Skill (v3)
@@ -15,9 +15,9 @@ Mismatched job/image sizes are refused, never silently applied.
 
 Lineage snapshot (2026-12-25): main source `19_castle_main_source.jpg`
 (1344x756, platform-resized+sharpened export of the v14 master); current final
-**v37** = per-seat selection lineage (stage 8): S1 (v24), S3 (v26), S6 (v29), S7 (v30),
-S8 (v31), S9 (v33 corrected true position, S10 exclusion) redone as plain gentle PP0 regrafts,
-S12-hand crease ticks (v37);
+**v38** = per-seat selection lineage (stage 8): S1 (v24), S3 (v26), S6 (v29), S7 (v30),
+S8 (v31), S9 (v33 corrected-true-position graft, sunk behind neighbours to event-photo
+level in v38) redone as plain gentle PP0 regrafts, S12-hand crease ticks (v37);
 S5 fringe edge softened (v28, six candidates tested);
 S2 (v25) and S4 (v27) checked — no win, kept. Redo proceeding left to right. Per-seat state, defects and next steps:
 `references/seat-dossiers.md`. Approaches that failed, with evidence:
@@ -218,6 +218,16 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    grew. Tell-tale: region detector eyeDist collapses (S9 ed 15.0→12.9) and its
    midpoint biases toward the visible part. Always print region ed before/after;
    ed ≈ graft ed means both eyes visible and position true.
+7. **v38 update — event-photo level (supersedes the dx≈32 goal when the user
+   orders it):** sink the whole S9 layer (head+torso silhouette) behind BOTH
+   neighbours (scale 0.95, shift +22/+14 current px; neighbours restored
+   bit-exact on top) and cover the torso corridor with seamless patches of
+   the neighbours' dresses (`assemble_v38e.py`). Face = clean sliver, torso
+   mostly gone; detector squeeze/irisOff drift is then EXPECTED (legitimate
+   occlusion) — distinguish from the v32 trap by layer pixels being a clean
+   shifted copy with neighbours bit-exact, never a graft at a slot. Rejected
+   en route: inverse-fill ghosting at >15px shifts, face/dress hard clones
+   (duplicates/stripes), elastic torso shifts (smear neighbours + tableware).
 
 ### Stage 6 — Masked tone: dense-grid soften/sharpen to lapVar target
 ```bash
@@ -295,7 +305,7 @@ finals until weights are placed per `models/README.md` and one seat passes sheet
 | noseY/mouthY vs source | identity_metrics | Δ ≤0.06 | >0.10 flag |
 | faceW vs source | identity_metrics | Δ ≤0.10 | >0.15 flag |
 | faceH vs source | identity_metrics | Δ ≤0.12 | >0.20 flag |
-| S9/S10 overlap | stage 5 | dx≈32 ref px, frac≈0.67 | both eyes of S9 visible |
+| S9/S10 overlap | stage 5 | dx≈32 ref px, frac≈0.67 (v33 design) or event-photo sunk level (v38) | smeared/doubled border; torso as separate guest (at event level) |
 
 ## Per-seat quick reference (v23 state; details in references/seat-dossiers.md)
 
@@ -309,7 +319,7 @@ finals until weights are placed per `models/README.md` and one seat passes sheet
 | S6 | 12 | v29 gentle regraft (A) | source crop itself soft — ceiling | OK |
 | S7 | 15 | v30 gentle regraft (A) | mouth/fh flags = crop-15 softness | OK |
 | S8 | 11 | v31 plain PP0 regraft | gazeL −0.13 residual flag | OK |
-| S9 | 07 | v33 graft at true position (945,322) | half-covered by design | OK |
+| S9 | 07 | v33 graft at true position (945,322), sunk behind neighbours (v38) | face sliver by design (event level, user choice) | OK (user) |
 | S10 | 08 | v21 overlap v3 | thin crown part line | P3 |
 | S11 | 09 | v22→v23 | flattened expression; **fused fingers** | P2 / **P1 hands** |
 | S12 | 10 | v21 | **fused fingers**; beard heavy at zoom | **P1 hands** / P3 |
