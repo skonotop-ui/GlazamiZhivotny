@@ -240,7 +240,9 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    `assemble_v38c/e/f.py` (`f820d694…`) is valid ONLY for the v37 base file.
    When branching from a new reference (e.g. S6 work starting from a new base
    export), pass `--input` AND `--expected-md5` explicitly — never run new-base
-   work on the v37 default.
+   work on the v37 default. **v39 remains the canonical final** until external
+   sources `3417.jpg`/`3417_2.jpg` are supplied and pass the same donor rule;
+   S6 diagnostics (`diag_s6_sources.py`) do not alter it (final md5 `5ceb5ac6…`).
 
 ### Stage 6 — Masked tone: dense-grid soften/sharpen to lapVar target
 ```bash

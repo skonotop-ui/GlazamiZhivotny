@@ -99,6 +99,12 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   far sharper (lap128 448) but flags vs orig target (mouth −0.14, fh −0.36) —
   fails the pre-registered geometry rule. **No donor beats crop 12; S6 pixels
   unchanged (v39 frozen).** Revisit only if 3417 crops are supplied.
+  Tilt honesty: donor 12 tilt +9.5° vs orig target +4.9° (Δ+4.6°) — inside the
+  5° flag threshold but NOT ideal geometry; accepted deliberately (PP0 preserves
+  donor tilt, final tilt +8.7°; donors 14/16 share ~+9.4°, only rejected 23 is
+  closer at +2.5° but fails fh/mouth). Layer distinction: donor = crop 12;
+  actual final layer = v29 graft (`assemble_v29.py` variant A) carried bit-exact
+  into v39. Status: **accepted_ceiling**.
 
 ## S7 — bald man, black sweater (716,264,48,48) ← crop 15
 - Best pixels: **v30 gentle regraft variant A** (`assemble_v30.py`:
