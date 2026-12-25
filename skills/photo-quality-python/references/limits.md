@@ -12,6 +12,12 @@
 - **Metrics can be gamed.** Laplacian variance rises with sharpening and with
   hallucinated texture. Always judge on a before|after sheet; report metrics
   as supporting evidence, never as the verdict.
+- **JPEG blockiness masquerades as texture.** On heavily compressed files the
+  8×8 block grid and ringing inflate lapVar while real detail is gone;
+  sharpening then outlines the blocks. Check per-channel clipping and
+  100%-zoom sheet crops before trusting auto parameters on such inputs.
+- **Luma clipping hides channel clipping.** A saturated red channel can clip
+  while mean luma looks fine. Check `clip_by_channel` before/after tone steps.
 - **Screenshots are dead ends for detail.** A photo re-photographed by the
   gallery/docs viewer is scaled and recompressed twice. Its "enhancement"
   ceiling is already spent; request the original camera file.

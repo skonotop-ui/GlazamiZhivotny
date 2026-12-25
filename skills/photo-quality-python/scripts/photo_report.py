@@ -41,9 +41,19 @@ def report(img):
     b, gr, r = [img[:, :, i].astype(np.float64) for i in range(3)]
     rg, yb = r - gr, 0.5 * (r + gr) - b
     colour = float(np.hypot(rg.std(), yb.std()) + 0.3 * np.hypot(rg.mean(), yb.mean()))
+    gx = cv2.Sobel(g, cv2.CV_64F, 1, 0, ksize=3); gy = cv2.Sobel(g, cv2.CV_64F, 0, 1, ksize=3)
+    grad = np.hypot(gx, gy)
+    canny = cv2.Canny(g, 50, 150)
+    clip_ch = {}
+    for i, nm in enumerate(("B", "G", "R")):
+        ch = img[:, :, i]
+        clip_ch[nm] = [round(float((ch <= 2).mean() * 100), 2), round(float((ch >= 253).mean() * 100), 2)]
     return {
         "width": int(img.shape[1]), "height": int(img.shape[0]),
         "laplacian_var": round(lap, 1),
+        "canny_edge_pct": round(float((canny > 0).mean() * 100), 3),
+        "grad_p95": round(float(np.percentile(grad, 95)), 1),
+        "clip_by_channel_pct_B_G_R_lo_hi": clip_ch,
         "noise_sigma_est": round(estimate_noise(g), 2),
         "mean_luma": round(mean, 1),
         "clip_black_pct": round(clip_lo, 2), "clip_white_pct": round(clip_hi, 2),

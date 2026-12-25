@@ -17,7 +17,7 @@ Examples (repo root):
   python3 skills/photo-quality-python/scripts/photo_enhance.py in.jpg --auto --out out.jpg --sheet sheet.jpg
   python3 skills/photo-quality-python/scripts/photo_enhance.py in.png --upscale 2 --sharpen 0.3 --out big.jpg
 """
-import argparse, json, os, sys
+import argparse, hashlib, json, os, sys
 import cv2, numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -47,12 +47,40 @@ def tone(img, clahe_clip, gamma, saturate):
     return out
 
 
-def unsharp(img, amount, sigma=2.0):
+def protection_factor(img):
+    """Per-pixel sharpen factor: soften unsharp in skin areas (dilated) and on
+    the strongest edges, where halos/texture-crunch show first. Returns
+    (factor_map_float32, stats_dict). Skin range is a soft heuristic (YCrCb);
+    it only REDUCES sharpening locally, never adds detail."""
+    ycc = cv2.cvtColor(img, cv2.COLOR_BGR2YCrCb)
+    Y, Cr, Cb = [ycc[:, :, i] for i in range(3)]
+    skin = ((Y >= 90) & (Y <= 225) & (Cr >= 130) & (Cr <= 178) & (Cb >= 72) & (Cb <= 132))
+    skin_d = cv2.dilate(skin.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    gx = cv2.Sobel(g, cv2.CV_64F, 1, 0, ksize=3); gy = cv2.Sobel(g, cv2.CV_64F, 0, 1, ksize=3)
+    grad = np.hypot(gx, gy)
+    strong = grad > np.percentile(grad, 95)
+    factor = np.ones(img.shape[:2], np.float32)
+    factor[strong] = 0.6
+    factor[skin_d] = np.minimum(factor[skin_d], 0.35)
+    stats = {"skin_pct_protected": round(float(skin_d.mean() * 100), 1),
+             "hi_contrast_edge_pct": round(float(strong.mean() * 100), 1)}
+    return factor, stats
+
+
+def unsharp(img, amount, sigma=2.0, protect=True):
     if not amount or amount <= 0:
-        return img
+        return img, {}
     amount = min(float(amount), 0.5)  # hard cap: halos beyond this (project lesson)
     blur = cv2.GaussianBlur(img, (0, 0), float(sigma))
-    return np.clip(img.astype(np.float32) + amount * (img.astype(np.float32) - blur.astype(np.float32)), 0, 255).astype(np.uint8)
+    delta = img.astype(np.float32) - blur.astype(np.float32)
+    stats = {}
+    if protect:
+        factor, stats = protection_factor(img)
+        amt = (amount * factor)[:, :, None]
+    else:
+        amt = amount
+    return np.clip(img.astype(np.float32) + amt * delta, 0, 255).astype(np.uint8), stats
 
 
 def main():
@@ -66,7 +94,8 @@ def main():
     ap.add_argument("--clahe", type=float, default=None, help="CLAHE clipLimit on L (0=off)")
     ap.add_argument("--gamma", type=float, default=None)
     ap.add_argument("--saturate", type=float, default=None)
-    ap.add_argument("--sheet", default=None, help="write before|after sheet jpg")
+    ap.add_argument("--sheet", default=None, help="write before|after sheet jpg (with run-metadata strip)")
+    ap.add_argument("--no-protect", action="store_true", help="disable skin/edge sharpen protection")
     ap.add_argument("--report", default=None, help="write before/after metrics json")
     a = ap.parse_args()
 
@@ -98,7 +127,7 @@ def main():
         w, h = int(round(img.shape[1] * a.upscale)), int(round(img.shape[0] * a.upscale))
         out = cv2.resize(out, (w, h), interpolation=cv2.INTER_LANCZOS4)
     out = tone(out, a.clahe, gamma, a.saturate)
-    out = unsharp(out, sharpen, sigma=max(1.5, 1.5 * (a.upscale or 1.0)))
+    out, protect_stats = unsharp(out, sharpen, sigma=max(1.5, 1.5 * (a.upscale or 1.0)), protect=not a.no_protect)
 
     ext = os.path.splitext(a.out)[1].lower()
     if ext in (".jpg", ".jpeg"):
@@ -112,6 +141,10 @@ def main():
     comp = cv2.resize(out, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA)
     lap_comp = float(cv2.Laplacian(cv2.cvtColor(comp, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var())
     print(f"after : lap={after['laplacian_var']} (at input size: {lap_comp:.1f}) noise={after['noise_sigma_est']} luma={after['mean_luma']} size={after['width']}x{after['height']}")
+    print(f"clipBGR before={before['clip_by_channel_pct_B_G_R_lo_hi']} after={after['clip_by_channel_pct_B_G_R_lo_hi']}")
+    print(f"canny% before={before['canny_edge_pct']} after={after['canny_edge_pct']} grad_p95={before['grad_p95']}")
+    if protect_stats:
+        print(f"sharpen protection: {protect_stats}")
     print("saved", a.out)
 
     if a.sheet:
@@ -127,12 +160,24 @@ def main():
         for x, t in [(8, "BEFORE"), (b_.shape[1] + 8, "AFTER")]:
             cv2.putText(sheet, t, (x, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 4)
             cv2.putText(sheet, t, (x, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+        # run-metadata strip: input identity/size, params, comparable lap pair
+        in_md5 = hashlib.md5(open(a.image, "rb").read()).hexdigest()[:12]
+        strip = np.zeros((136, sheet.shape[1], 3), np.uint8)
+        lines = [
+            f"in={os.path.basename(a.image)} md5={in_md5} {before['width']}x{before['height']}",
+            f"denoise={denoise_h} upscale={a.upscale} sharpen={sharpen} gamma={gamma:.2f} clahe={a.clahe} saturate={a.saturate} protect={not a.no_protect}",
+            f"lap before={before['laplacian_var']} after@inputsize={lap_comp:.1f} | noise {before['noise_sigma_est']}->{after['noise_sigma_est']} | canny% {before['canny_edge_pct']}->{after['canny_edge_pct']}",
+            f"clipBGR before={before['clip_by_channel_pct_B_G_R_lo_hi']} after={after['clip_by_channel_pct_B_G_R_lo_hi']}",
+        ]
+        for i, ln in enumerate(lines):
+            cv2.putText(strip, ln, (10, 24 + i * 32), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (200, 200, 200), 1)
+        sheet = np.vstack([sheet, strip])
         cv2.imwrite(a.sheet, sheet, [cv2.IMWRITE_JPEG_QUALITY, 92])
         print("saved sheet", a.sheet)
     if a.report:
         json.dump({"params": {"denoise_h": denoise_h, "upscale": a.upscale, "sharpen": sharpen,
                                "gamma": gamma, "clahe": a.clahe, "saturate": a.saturate},
-                   "before": before, "after": after}, open(a.report, "w"), indent=1)
+                   "before": before, "after": after, "protect": protect_stats}, open(a.report, "w"), indent=1)
         print("saved report", a.report)
 
 

@@ -36,8 +36,12 @@ python3 skills/photo-quality-python/scripts/photo_report.py <image> --json repor
 ```
 
 Read: resolution, `laplacian_var` (softness), `noise_sigma_est`, mean luma,
-clipped black/white %, colourfulness. The `verdict_hint` is a starting point,
-not a decision.
+clipped black/white % **per channel** (`clip_by_channel_pct_B_G_R_lo_hi` — a
+single-channel clip can hide inside a normal luma mean), `canny_edge_pct` /
+`grad_p95` (how much of the frame is high-contrast edge: hair, rims, text),
+colourfulness. The `verdict_hint` is a starting point, not a decision.
+Compressed JPEGs inflate lapVar with blockiness — treat a high lapVar on a
+low-quality JPEG as "texture?" and confirm on the sheet at 100% zoom.
 
 ## Stage 2 — Enhance
 
@@ -58,6 +62,11 @@ Parameter rules (each earned by a failure in the castle audits):
   (`fastNlMeansDenoisingColored`) first, strength from the noise estimate.
 - **Sharpen amount capped at 0.5** (hard cap in code). Above ~0.6, unsharp
   rings visible halos on edges — especially after upscaling.
+- **Skin/edge protection on by default** (`--no-protect` to disable): unsharp
+  is scaled down (×0.35) in dilated skin areas and (×0.6) on the top-5%
+  gradient edges, where halos and texture-crunch show first (hairlines,
+  nasolabial folds). Auto mode must not "crank sharpen on faces" — the
+  protection stats are printed with every run.
 - **Upscale = Lanczos interpolation only.** It redistributes existing pixels;
   it does not recover detail. State the factor honestly in any report.
 - **Tone gentle:** CLAHE on L only (clip ≤ ~2), gamma auto-limited to
@@ -76,8 +85,10 @@ Open the `--sheet` before|after image. Acceptance checklist:
 - [ ] Report metrics moved the right way **and** the sheet looks better —
       lapVar alone proves nothing (sharpening/hallucination inflate it).
 
-If the sheet regresses, reduce sharpen/denoise and re-run; never ship a
-metrics-only win.
+The sheet carries a run-metadata strip (input name + md5 prefix + size,
+all parameters, lapVar before/after **at input size**, per-channel clipping)
+so sheets from a test series cannot be confused. If the sheet regresses,
+reduce sharpen/denoise and re-run; never ship a metrics-only win.
 
 ## Stage 4 — Report honestly
 
