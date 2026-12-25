@@ -124,6 +124,11 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   and its sharpness is upscaler-synthesized from the tiny group-photo face —
   not recovered detail. **No candidate passes the pre-registered donor rule;
   no grafts made; v39 unchanged (accepted_ceiling stands).**
+- **3129_2 / 3084 status (2026-12-25):** referenced as added to context, but no
+  files with those names exist in the workspace or uploads (find-verified over
+  repo + all 34 uploaded files; no new arrivals this turn). Formal geometry/
+  expression check on those two frames is therefore **pending actual upload**;
+  no transplant-first test branch will be opened before the check. v39 frozen.
 
 ## S7 — bald man, black sweater (716,264,48,48) ← crop 15
 - Best pixels: **v30 gentle regraft variant A** (`assemble_v30.py`:
