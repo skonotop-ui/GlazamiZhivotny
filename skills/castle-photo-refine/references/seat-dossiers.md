@@ -1,9 +1,9 @@
 # Seat dossiers — castle table (state at v23, 2026-12-25)
 
-Current final: `faces_output/castle_table_complete_v38.jpg`
-(md5 `ea7bfeb84c291ec50231bb0fd570fcb1`, 1344x756), built from `19_` lineage:
+Current final: `faces_output/castle_table_complete_v39.jpg`
+(md5 `5ceb5ac649965544f2665e54a1809fa7`, 1344x756), built from `19_` lineage:
 S1 = v24, S3 = v26, S5 = v28 edge-soften, S6 = v29, S7 = v30, S8 = v31 gentle regrafts;
-S9 = v33 graft layer sunk behind S8/S10 to event-photo level in v38; S12 hand ticks v37;
+S9 = v33 graft clean-shift sunk behind S8/S10 (J, v39; no patches); S12 hand ticks v37;
 S2/S4/S11 = v22 grafts (via v23); S10/S12 = v21 pixels.
 Coordinates/shifts: `scripts/seats.json` (reference 1365x768). Metrics below are
 from the v23 quality audit (`identity_metrics.py` deltas + `audit_faces.py` lap).
@@ -139,6 +139,19 @@ Priority legend: **P1** fix next, **P2** polish, **P3** cosmetic, OK = leave alo
   (G/H) — sheets `tests/v38_s9_check_{a,b,c,d,e,f,g,h,i}.jpg`.
   Audit v38: S8/S10 unchanged; S9 box irisOff (+37,+12) expected at this
   occlusion. This supersedes the half-overlap design above.
+- **Fork F vs I resolved (v39-J, 2026-12-25):** corridor zooms
+  (`tests/audit38_corridor_zooms.jpg` upper x4 / lower x3) showed I's torso
+  patch seams emerging at target crop (fur/dress patch edges, smeared plate
+  edge) and a shared hair-tuft wedge at x4. Per the fork rule (patches only
+  if the seam does not emerge), the final is the clean shift: J = F geometry
+  (.95, +22/+14) with mask top-cut on the hair arc (+7px, `assemble_v38f.py`),
+  no patches anywhere. Lower junction is clean F texture; upper tuft reduced
+  to a small hair arc. Trade-off recorded: the rust torso remains visible
+  (clean-shift fork), unlike I where patch seams replaced it. I archived as
+  v38 (`versions/`, md5 `ea7bfeb8…`, reproducible via `assemble_v38e.py` on
+  v37@38fd261). Note on terms: I was a fabric transplant, not a face graft;
+  irisOff proves nothing about this geometry (evidence = layer masks +
+  bit-exact neighbours).
 
 ## S10 — blonde long hair (973,308,59,59, shift −13,0) ← crop 08
 - Best pixels: v21 overlap-v3 lineage KEPT. **v34 redo tested (2026-12-25,

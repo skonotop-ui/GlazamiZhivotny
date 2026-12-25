@@ -1,6 +1,6 @@
 ---
 name: castle-photo-refine
-description: High-quality refinement of the castle banquet face-swap photo (current final faces_output/castle_table_complete_v38.jpg, 1344x756, main-source lineage faces_input/19_castle_main_source.jpg). Detailed per-seat PP0 face grafting from the best source crops (iris-only similarity, gentle luminance, no std-stretch), manual hair work under a forehead-safety rule, S9/S10 half-overlap reconstruction by inverse-shift fill, dense-grid masked tone to lapVar x1.15 with identity gate, pixel-locked LaMa inpainting, identity metrics (tilt/EAR/gaze/geometry), mandatory src|prev|new check sheets with per-seat accept/reject and winner transplant, and strict regression control. Use for any seat that does not look like its person, hairline/part-line/fringe defects, overlap breaks, platform oversharpen, hands/goblets/jug artifacts — without disturbing the rest of the frame.
+description: High-quality refinement of the castle banquet face-swap photo (current final faces_output/castle_table_complete_v39.jpg, 1344x756, main-source lineage faces_input/19_castle_main_source.jpg). Detailed per-seat PP0 face grafting from the best source crops (iris-only similarity, gentle luminance, no std-stretch), manual hair work under a forehead-safety rule, S9/S10 half-overlap reconstruction by inverse-shift fill, dense-grid masked tone to lapVar x1.15 with identity gate, pixel-locked LaMa inpainting, identity metrics (tilt/EAR/gaze/geometry), mandatory src|prev|new check sheets with per-seat accept/reject and winner transplant, and strict regression control. Use for any seat that does not look like its person, hairline/part-line/fringe defects, overlap breaks, platform oversharpen, hands/goblets/jug artifacts — without disturbing the rest of the frame.
 ---
 
 # Castle Photo Refinement Skill (v3)
@@ -15,9 +15,10 @@ Mismatched job/image sizes are refused, never silently applied.
 
 Lineage snapshot (2026-12-25): main source `19_castle_main_source.jpg`
 (1344x756, platform-resized+sharpened export of the v14 master); current final
-**v38** = per-seat selection lineage (stage 8): S1 (v24), S3 (v26), S6 (v29), S7 (v30),
-S8 (v31), S9 (v33 corrected-true-position graft, sunk behind neighbours to event-photo
-level in v38) redone as plain gentle PP0 regrafts, S12-hand crease ticks (v37);
+**v39** = per-seat selection lineage (stage 8): S1 (v24), S3 (v26), S6 (v29), S7 (v30),
+S8 (v31), S9 (v33 corrected-true-position graft, clean-shift sunk behind neighbours
+in v39-J; patch variant I superseded after corridor zooms) redone as plain gentle
+PP0 regrafts, S12-hand crease ticks (v37);
 S5 fringe edge softened (v28, six candidates tested);
 S2 (v25) and S4 (v27) checked — no win, kept. Redo proceeding left to right. Per-seat state, defects and next steps:
 `references/seat-dossiers.md`. Approaches that failed, with evidence:
@@ -228,6 +229,11 @@ the overlap is a user instruction from the event photo, not from `18_`.)
    shifted copy with neighbours bit-exact, never a graft at a slot. Rejected
    en route: inverse-fill ghosting at >15px shifts, face/dress hard clones
    (duplicates/stripes), elastic torso shifts (smear neighbours + tableware).
+   **Fork rule (v39):** seamless torso patches (variant I) only survive if the
+   seam does not emerge on x3/x4 corridor zooms — I's did (fur/dress patch
+   edges, smeared plate edge), so the final is the clean shift with a mask
+   top-cut on the hair arc (J): torso remains visible, textures untouched.
+   Always take x4-upper / x3-lower corridor zooms before promoting a sunk S9.
 
 ### Stage 6 — Masked tone: dense-grid soften/sharpen to lapVar target
 ```bash
@@ -319,7 +325,7 @@ finals until weights are placed per `models/README.md` and one seat passes sheet
 | S6 | 12 | v29 gentle regraft (A) | source crop itself soft — ceiling | OK |
 | S7 | 15 | v30 gentle regraft (A) | mouth/fh flags = crop-15 softness | OK |
 | S8 | 11 | v31 plain PP0 regraft | gazeL −0.13 residual flag | OK |
-| S9 | 07 | v33 graft at true position (945,322), sunk behind neighbours (v38) | face sliver by design (event level, user choice) | OK (user) |
+| S9 | 07 | v33 graft at true position (945,322), clean-shift sunk (v39-J) | face sliver by design; torso visible (clean-shift fork) | OK (user) |
 | S10 | 08 | v21 overlap v3 | thin crown part line | P3 |
 | S11 | 09 | v22→v23 | flattened expression; **fused fingers** | P2 / **P1 hands** |
 | S12 | 10 | v21 | **fused fingers**; beard heavy at zoom | **P1 hands** / P3 |

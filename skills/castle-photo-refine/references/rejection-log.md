@@ -66,6 +66,10 @@ Every entry: what was tried, where (version/script), evidence, lesson.
   smears the neighbours' dresses and nearby tableware/goblets (G/H). Adopted (I):
   clean rigid layer shift/scale behind bit-exact neighbour fronts + small seamless
   dress patches at torso level only (`assemble_v38c.py`, `assemble_v38e.py`).
+  Follow-up corridor zooms (x4 upper / x3 lower, `tests/audit38_corridor_zooms.jpg`)
+  showed I's patch seams DO emerge at target crop — I superseded by clean shift
+  J with mask top-cut (`assemble_v38f.py`, final v39). Rule: no sunk-S9 promotion
+  without corridor zooms.
 
 ## Source selection
 
