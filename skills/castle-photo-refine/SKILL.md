@@ -271,15 +271,21 @@ Before touching a seat, separate DESIGN geometry from degradation:
   judge lap/softness only inside the VISIBLE part — never read an occlusion
   lap drop (S9 0.87x) as edge blur without separating mask geometry first.
   Seats the detector squeezes (fw ratio <0.65 or iris drift >30 refpx) are
-  UNRELIABLE: judge visually, do not score.
+  UNRELIABLE_TERMINAL for that composite: excluded from scoring, judged
+  visually once. Terminal means terminal — it is not a standing red flag
+  and must not trigger a re-measurement loop.
 - **Collar/neck light:** the audit samples left/right mean luma in the collar
   ROI below the chin, orig vs final. Direction flip or >25 grey-level shift =
   light mismatch flag (catches donor light that fights the scene at the
   neck boundary, where grafts usually show). On v39 all reliable seats pass.
 - **Frequency honesty:** `skills/photo-quality-python/scripts/freq_audit.py`
   separates DCT blockiness (8px-grid gradient ratio), sub-Nyquist band shifts
-  and per-channel clipping with hard FAIL thresholds. lapVar alone never
-  accepted as quality evidence (it rises with ringing and blockiness alike).
+  and per-channel clipping. Clipping has two verdicts: absolute thresholds
+  are only the SCENE budget (a dark scene is over budget in orig and final
+  alike); the pass/fail DECISION is baseline-relative (`--baseline <orig>`:
+  hi Δ>0.10pp or lo Δ>1.0pp vs baseline = FAIL_DEGRADATION, else
+  ok_vs_baseline). lapVar alone never accepted as quality evidence (it
+  rises with ringing and blockiness alike).
 - **Blind revision:** `scripts/blind_ab_sheet.py` shuffles PREV/NEW crops
   (X/Y labels, mapping sealed in a key file). Record the pick BEFORE opening
   the key; use it for seam/identity calls that are easy to anchor on.

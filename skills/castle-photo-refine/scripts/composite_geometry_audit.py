@@ -8,7 +8,9 @@ Separates DESIGN geometry from degradation:
   the chin (key-light direction). Sign flip or >25 grey-level mean shift vs
   orig = light mismatch flag.
 Seats whose detector landmarks are unreliable (iris midpoint drift vs orig
->30 ref px, e.g. occluded S9) are marked UNRELIABLE and skipped, not scored.
+>30 ref px, e.g. occluded S9) are marked UNRELIABLE_TERMINAL for this
+composite: excluded from scoring, judged visually ONCE; a terminal label
+does not start a re-measurement loop.
 
 Run: PYTHONPATH=. python3 skills/castle-photo-refine/scripts/composite_geometry_audit.py \
     --image faces_output/castle_table_complete_v39.jpg [--json out.json]
@@ -76,7 +78,7 @@ def main():
         drift = float(np.linalg.norm(mid_f - mid_o))
         fwo0, fho0, _ = fwfh(po_ref); fwf0, fhf0, _ = fwfh(pf)
         if drift > 30 or not (0.65 < fwf0 / fwo0 < 1.4):
-            print(f"S{s:>2} | UNRELIABLE (iris drift {drift:.0f} refpx / fw squeeze {fwf0/fwo0:.2f}, occluded/sunk) — judge visually")
+            print(f"S{s:>2} | UNRELIABLE_TERMINAL (iris drift {drift:.0f} refpx / fw squeeze {fwf0/fwo0:.2f}, occluded/sunk) — excluded from scoring; judge visually once, do not re-audit")
             results[str(s)] = {"detect": True, "unreliable": True, "iris_drift_refpx": round(drift, 1)}
             continue
         fwo, fho, _ = fwfh(po_ref); fwf, fhf, _ = fwfh(pf)

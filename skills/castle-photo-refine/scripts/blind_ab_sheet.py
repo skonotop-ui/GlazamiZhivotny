@@ -10,7 +10,7 @@ Run from repo root:
       --b faces_output/versions/castle_table_complete_v37.jpg \
       --seat 9 --out faces_output/tests/blind_s9.jpg --key faces_output/tests/blind_s9_key.json
 """
-import argparse, hashlib, json, os, random, sys
+import argparse, hashlib, json, os, random, secrets, sys
 import cv2, numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 import swap_faces as sf  # noqa: E402
@@ -28,8 +28,9 @@ def main():
     ap.add_argument("--a", required=True); ap.add_argument("--b", required=True)
     ap.add_argument("--seat", type=int, required=True)
     ap.add_argument("--out", required=True); ap.add_argument("--key", required=True)
-    ap.add_argument("--seed", type=int, default=42); ap.add_argument("--sz", type=int, default=480)
+    ap.add_argument("--seed", type=int, default=None, help="default: fresh random (sealed in key)"); ap.add_argument("--sz", type=int, default=480)
     a = ap.parse_args()
+    if a.seed is None: a.seed = secrets.randbelow(2**31 - 1)
     cfg = json.load(open(os.path.join(HERE, "scripts/seats.json")))
     box = cfg["seats"][str(a.seat)]["box"]
     imgs = {}
