@@ -200,3 +200,11 @@ github.com/pypi.org 200. Priorities 1-4 unchanged; dlib gate operative.
 Hosts re-probed a sixth time: objects/raw.githubusercontent, huggingface,
 cdn-lfs, download.pytorch.org, storage.googleapis.com still HTTP 000;
 github.com/pypi.org 200. Priorities 1-4 unchanged (platform allowlist).
+
+### Artifact-audit fix 2026-12-26 (no host re-probe this pass)
+FG-pair diagonal contour fixed in the seater: quadratic-ease shear
+for p01/p12 (linear shear straightened the outer torso contour;
+edge-line clip proven a no-op for FG by pixel diff), STRIP_CUT FG
+2.15, far-row blur 0.40*OUT_SCALE. Finals rebuilt 1x+2x; 2x gate:
+worst source-vs-costumed 0.944 PASS, worst final p11 0.939.
+See defect-log "artifact-audit fix" entry.

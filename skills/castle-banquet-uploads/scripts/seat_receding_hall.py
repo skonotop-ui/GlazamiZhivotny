@@ -63,6 +63,7 @@ LINES = {
 }
 # slots: (person, face_cx, face_cy, target_faceH, edge, dir)
 # dir: +1 left row (body faces right), -1 right row (faces left), 0 far end
+# FG inward shift (+30px) REJECTED 2026-12-26: covered p02/p11 faces.
 SLOTS = [
     (1, 248, 552, 142, 'L', 1), (2, 375, 562, 114, 'L', 1),
     (3, 485, 574, 94, 'L', 1), (4, 572, 582, 78, 'L', 1),
@@ -78,7 +79,7 @@ ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # side seats now use the frontal seated gens with compression+shear
 # toward the table (see warp defaults below; previewed method).
 WARP = {1: (0.85, 1.15), 12: (0.85, 1.15)}  # FG pair: wider torso, hands further toward table (audit markers 1/8)
-STRIP_CUT = {11: 1.80, 1: 2.0, 12: 2.0}  # gen-strip cutoff only where it would float off the table silhouette (FG pair + p11); mid-side seats clip diagonally by the edge line
+STRIP_CUT = {11: 1.80, 1: 2.15, 12: 2.15}  # gen-strip cutoff only where it would float off the table silhouette (FG pair + p11); mid-side seats clip diagonally by the edge line
 EXT_OV = {11: 0.18}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
 
 
@@ -135,7 +136,15 @@ def main():
         k_w, cap_w = WARP.get(n, (k_def, cap_def))
         depth = np.clip(src_y - chin_s, 0, None)
         if direction != 0:
-            shift = direction * np.minimum(0.30 * depth, cap_w * faceH_t)
+            if n in (1, 12):
+                # FG pair: linear shear straightens the outer torso contour
+                # into a ruler diagonal against open floor (artifact audit
+                # 2026-12-26); quadratic ease keeps the upper-arm contour
+                # on its natural curve, bending mainly at forearm depth.
+                _t = np.clip(depth / (3.0 * faceH_t), 0.0, 1.0)
+                shift = direction * cap_w * faceH_t * _t ** 2
+            else:
+                shift = direction * np.minimum(0.30 * depth, cap_w * faceH_t)
         else:
             shift = np.zeros(h2, np.float32)
         ramp = np.clip(depth / max(1.0, 0.35 * faceH_t), 0, 1)
@@ -155,7 +164,7 @@ def main():
             _dil = max(3, int(round(faceH_t * 0.10))) | 1
             _prot = cv2.dilate(_prot, np.ones((_dil, _dil), np.uint8))
             _prot = cv2.GaussianBlur(_prot, (0, 0), max(1.2, faceH_t * 0.04))
-            _blurred = cv2.GaussianBlur(fig, (0, 0), 0.55 * OUT_SCALE)
+            _blurred = cv2.GaussianBlur(fig, (0, 0), 0.40 * OUT_SCALE)
             fig = np.clip(_blurred * (1 - _prot[:, :, None]) +
                           fig.astype(np.float32) * _prot[:, :, None],
                           0, 255).astype(np.uint8)

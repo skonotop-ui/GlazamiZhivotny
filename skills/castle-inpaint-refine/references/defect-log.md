@@ -457,3 +457,25 @@ defect was the thin dark cluster at x2015–2030.
   i.e. no recognizability loss vs pre-pass worst 0.954 (within noise).
   Remaining naturalness ceiling is bg v3 geometry (audit markers
   1/8/9): FG hands on chair seats + empty foreground tabletop.
+
+## 2026-12-26 — artifact-audit fix: FG diagonal contour (no new crops)
+- Audit on cff4026 flagged a ruler-straight diagonal slicing the FG
+  pair (p01/p12) torsos/forearms against open floor. Root cause was
+  NOT the edge-line clip (disabling it changed zero pixels — verified
+  by diff) but the linear below-chin shear warp: constant-rate shear
+  straightens the outer upper-arm contour into a straight diagonal.
+- Fix: quadratic-ease shear for the FG pair only
+  (shift = cap * clip(depth/(3*faceH))^2): upper-arm contour keeps its
+  natural curve, bending concentrates at forearm depth; hands stay on
+  their planks (crop-verified at 1x A/B and native 2x).
+- Also in this pass: STRIP_CUT FG 2.0 -> 2.15 (strip ends just below
+  the plank edge), far-row figure blur 0.55 -> 0.40 * OUT_SCALE
+  (sharpness step at the p06/p07 boundary reduced; faces protected).
+- Rejected this pass: FG slots inward +30px (covered p02/p11 faces);
+  disabling the edge-line clip for FG (pixel-identical no-op).
+- Gate after pass: worst source-vs-costumed 0.944 PASS; 2x finals
+  p01 .977 ... p11 .939 (worst) ... p12 .955 — no recognizability loss.
+- Remaining known limits unchanged: FG hands rest on the gen-strip
+  plank / bg chair-seat zone west of the bg-v3 table corner
+  (markers 1/8) and the empty near tabletop centre (marker 9) both
+  need a background whose table extends to the FG seats.
