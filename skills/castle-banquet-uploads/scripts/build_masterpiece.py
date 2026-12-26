@@ -90,8 +90,19 @@ def build_faces():
     full9 = os.path.exists(full9_path)
     if full9:
         print('[faces] S09: using mirrored reconstruction person_09_full.png')
+    # Generative restored crop of person_03 (identity-verified geometry vs
+    # the original upload; see castle-inpaint-refine defect-log 2026-12-26).
+    full3_path = os.path.join(UP, 'person_03_restored_gen.png')
+    full3 = os.path.exists(full3_path)
+    if full3:
+        print('[faces] S03: using generative restored crop person_03_restored_gen.png')
     for seat in [1, 2, 3, 4, 5, 6, 7, 9, 8, 10, 11, 12]:
-        src_file = 'person_09_full.png' if (seat == 9 and full9) else f'person_{seat:02d}.png'
+        if seat == 9 and full9:
+            src_file = 'person_09_full.png'
+        elif seat == 3 and full3:
+            src_file = 'person_03_restored_gen.png'
+        else:
+            src_file = f'person_{seat:02d}.png'
         simg = cv2.imread(os.path.join(UP, src_file))
         spts = ft.source_landmarks(simg)
         assert spts is not None, f'person_{seat:02d} landmarks'

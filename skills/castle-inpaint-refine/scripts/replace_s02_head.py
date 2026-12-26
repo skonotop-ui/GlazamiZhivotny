@@ -156,8 +156,9 @@ def main():
     # ear island: restore the (viewer-left) ear + earring cut by the jaw band
     _ear_fb = np.array([scx - 0.45 * fW0, chin_y - 0.26 * fH0])
     _ok = (sov[:, 0].min() - 0.35 * fW0 <= spts[234][0] <= scx
-           and chin_y - 0.52 * fH0 <= spts[234][1] <= chin_y - 0.03 * fH0)
+           and chin_y - 0.58 * fH0 <= spts[234][1] <= chin_y - 0.03 * fH0)
     ear_c = spts[234] if _ok else _ear_fb
+    ear_c_src = ear_c
     ear = np.zeros(src.shape[:2], np.float32)
     cv2.ellipse(ear, (int(ear_c[0]), int(ear_c[1])),
                 (max(8, int(round(0.167 * fW0))), max(8, int(round(0.160 * fH0)))),
@@ -233,12 +234,17 @@ def main():
         cv2.fillPoly(m, [o.astype(np.int32).reshape(-1, 1, 2)], 255)
         return m
 
-    prot = cv2.dilate(oval_filled(1), np.ones((13, 13), np.uint8))
-    prot = cv2.bitwise_or(prot, cv2.dilate(oval_filled(3), np.ones((7, 7), np.uint8)))
-    bb, gg, rr = [castle[:, :, i].astype(np.int16) for i in range(3)]
-    reddish_c = (((rr - bb) > 45) & (rr > 90)).astype(np.uint8) * 255
-    reddish_c[:, :660] = 0
-    prot = cv2.bitwise_or(prot, cv2.erode(reddish_c, np.ones((9, 9), np.uint8)))  # S03 core only
+    prot = np.zeros((H, W), np.uint8)
+    if args.seat - 1 >= 1:
+        prot = cv2.bitwise_or(prot, cv2.dilate(oval_filled(args.seat - 1), np.ones((13, 13), np.uint8)))
+    if args.seat + 1 <= 12:
+        prot = cv2.bitwise_or(prot, cv2.dilate(oval_filled(args.seat + 1), np.ones((7, 7), np.uint8)))
+    if args.seat == 2:
+        # S03's auburn hair core survives the S02 plate (v9 ruling)
+        bb, gg, rr = [castle[:, :, i].astype(np.int16) for i in range(3)]
+        reddish_c = (((rr - bb) > 45) & (rr > 90)).astype(np.uint8) * 255
+        reddish_c[:, :660] = 0
+        prot = cv2.bitwise_or(prot, cv2.erode(reddish_c, np.ones((9, 9), np.uint8)))
     oldhair = np.where((zone > 0) & (prot == 0), 255, 0).astype(np.uint8)
     oldhair = cv2.morphologyEx(oldhair, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
     oldhair = np.where((oldhair > 0) & (prot == 0), 255, 0).astype(np.uint8)
@@ -252,7 +258,9 @@ def main():
     hsv_b = cv2.cvtColor(base, cv2.COLOR_BGR2HSV)
     curl = ((hsv_b[:, :, 2] > 120) & (hsv_b[:, :, 1] < 95)).astype(np.uint8) * 255
     cbox = np.zeros((H, W), np.uint8)
-    cbox[max(0, y_limit - 5):1010, 535:745] = 255
+    _cx0 = int(round(tov[:, 0].min() - 0.40 * tfW)); _cx1 = int(round(tov[:, 0].max() + 0.68 * tfW))
+    _cy0 = max(0, int(round(y_limit - 0.39 * tfH))); _cy1 = int(round(y_limit + 0.76 * tfH))
+    cbox[_cy0:_cy1, _cx0:_cx1] = 255
     cover2 = cv2.dilate((wa > 0.03).astype(np.uint8) * 255, np.ones((9, 9), np.uint8))
     curl = np.where((curl > 0) & (cbox > 0) & (cover2 == 0) & (prot == 0), 255, 0).astype(np.uint8)
     curl = cv2.morphologyEx(curl, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
@@ -261,7 +269,8 @@ def main():
     curl = np.where(np.isin(lab2, keep_ids), 255, 0).astype(np.uint8)
     print(f"[fullhead] dress curls px={int((curl > 0).sum())}")
     if int((curl > 0).sum()) > 150:
-        rx0, ry0, rx1, ry1 = 500, 880, 780, 1030
+        rx0 = max(0, int(round(tov[:, 0].min() - 0.74 * tfW))); ry0 = _cy0
+        rx1 = min(W, int(round(tov[:, 0].max() + 1.03 * tfW))); ry1 = min(H, _cy1 + 20)
         roi = base[ry0:ry1, rx0:rx1].copy()
         filled = exemplar_inpaint(roi, curl[ry0:ry1, rx0:rx1], patch=9, search_radius=140)
         m2 = curl[ry0:ry1, rx0:rx1] > 0
@@ -288,7 +297,7 @@ def main():
     prot_skin = np.zeros((H, W), np.uint8)
     cv2.fillPoly(prot_skin, [oval_t.astype(np.int32).reshape(-1, 1, 2)], 255)
     prot_skin = cv2.dilate(prot_skin, np.ones((19, 19), np.uint8))
-    ear_t = M[:, :2] @ spts[234] + M[:, 2] if 150 <= spts[234][0] <= 300 else np.array([588.0, 878.0])
+    ear_t = M[:, :2] @ ear_c_src + M[:, 2]  # ear centre actually used above
     ear_m = np.zeros((H, W), np.uint8)
     cv2.ellipse(ear_m, (int(ear_t[0]), int(ear_t[1])), (26, 34), 0, 0, 360, 255, -1)
     prot_skin = cv2.bitwise_or(prot_skin, cv2.dilate(ear_m, np.ones((11, 11), np.uint8)))
