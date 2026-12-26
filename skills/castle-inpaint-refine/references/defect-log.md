@@ -217,3 +217,7 @@ defect was the thin dark cluster at x2015–2030.
 - Diagnosis: gens frame hands ~3.1x faceH below face centre (empty headroom above head despite "tight" prompt); cutout mask+ellipses already include hands — placement/clip range was the limiter, not the cutout.
 - Fix in seat_clean_hall.py: vertical compression 0.48 below the chin for seated figures (torso hidden behind table anyway) + seated clip ext 0.62xfaceH (was 0.50). Forearms and hands now visible resting on the tabletop in finals; gen tabletop strip shows as a thin wood panel under the hands (acceptable at full-frame scale, visible seam on close crop).
 - Finals verified: 1x and 2x all slots >=0.916 (dlib centre-pick).
+
+## 2026-12-26 — p06 seated regen: bald restored
+- Tight seated gen for p06 had hallucinated dark hair + serious expression (the generation prompt wrongly described "short black hair"). Regenerated from the costumed gen with explicit bald-head + teeth-smile clauses: seated emb 0.943 (was 0.933), final slot 0.938 (was 0.916).
+- Lesson: never describe hair/face from memory in generation prompts — view the source/costumed image first. (p07 check next in the walkthrough: verify its bald/grey-side-hair description against the source.)
