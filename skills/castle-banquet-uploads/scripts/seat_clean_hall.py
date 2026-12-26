@@ -51,24 +51,26 @@ OUT = os.path.join(ROOT, 'faces_output',
 # 13% of width); clip_y is the table/chair line where alpha ends.
 # Face sizes follow the hall's perspective (wide shot: heads 75-118px).
 SLOTS = [
-    (1, 215, 698, 95, 905),
-    (2, 380, 654, 85, 890),
-    (3, 520, 643, 78, 875),
-    (4, 650, 648, 72, 862),
-    (5, 765, 638, 67, 852),  # R=2.12 interpolated p04/p06; faceH x0.85 fix 2026-12-26
-    (6, 855, 628, 64, 845),
-    (7, 935, 612, 64, 845),
-    (8, 1020, 634, 69, 855),
-    (9, 1110, 666, 74, 872),
-    (10, 1215, 694, 81, 892),
-    (11, 1340, 697, 89, 918),
-    (12, 1480, 644, 100, 950),
+    (1, 215, 613, 95, 905),
+    (2, 380, 614, 85, 890),
+    (3, 520, 612, 78, 875),
+    (4, 650, 609, 72, 862),
+    (5, 765, 606, 67, 852),
+    (6, 855, 601, 64, 845),
+    (7, 935, 592, 64, 845),
+    (8, 1020, 615, 69, 855),
+    (9, 1110, 649, 74, 872),
+    (10, 1215, 677, 81, 892),
+    (11, 1340, 671, 89, 918),
+    (12, 1480, 641, 100, 950),
 ]
 # Table far-edge polyline in the hall background (1x coords, measured on
 # castle_hall_clean.jpg): figures terminate along this line (they sit
 # BEHIND the far edge; tabletop/dishes in front stay visible). Face
-# centres above are placed per-person R*faceH above the edge at their cx
-# (R measured 2026-12-26 on the classroom group photo: crown->tabletop
+# centres above are placed R*faceH above the edge at their cx
+# (R=2.60 anatomical front-seated crown->table edge, set 2026-12-26
+# after classroom-R transfer left side-row seats cut at the chest;
+# originally per-seat classroom R, see defect-log; crown->tabletop
 # in head heights, per seat; head,
 # neck and upper chest above the table, per-person lean jitter included).
 EDGE_PTS = [(0, 838), (200, 814), (500, 778), (800, 742), (950, 725),
@@ -166,7 +168,7 @@ def main():
             chin_s = float(ov[:, 1].max()) * scale
             rsrc = np.arange(h2, dtype=np.float32)
             below = rsrc > chin_s
-            rsrc[below] = chin_s + (rsrc[below] - chin_s) / 0.55
+            rsrc[below] = chin_s + (rsrc[below] - chin_s) / 0.75
             mapy = np.repeat(rsrc[:, None], w2, axis=1)
             # horizontal body-to-head fit below the chin (faces untouched)
             _ocxs = scale * ocx

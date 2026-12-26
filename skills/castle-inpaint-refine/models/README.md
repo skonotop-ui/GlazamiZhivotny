@@ -133,11 +133,11 @@ Models/pipeline (policy blocks, regardless of CDN availability):
   in seat_clean_hall.py (effect measured neutral); 2x render available.
 
 ### LOCK IN — freeze what is measured to work
-- `seat_clean_hall.SLOTS` seating (per-seat classroom-photo R values
-  transferred 2026-12-26, p05/p09 interpolated; faceH then scaled
-  x0.85 same day to match surrounding furniture scale, chair width
+- `seat_clean_hall.SLOTS` seating (uniform anatomical front-seated
+  R=2.60 crown->edge set 2026-12-26, superseding the per-seat
+  classroom-R transfer; faceH x0.85 furniture scale, chair width
   capped by neighbour spacing, per-person below-chin torso fit to
-  shoulder ratio 2.15x faceH) and
+  shoulder ratio 2.15x faceH, vertical compression 0.75) and
   face-centre placement.
 - Guided-filter alpha snap in the seater (benchmarked spill p01
   64.9->51.4, p12 55.2->51.4).
