@@ -78,7 +78,7 @@ ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # side seats now use the frontal seated gens with compression+shear
 # toward the table (see warp defaults below; previewed method).
 WARP = {1: (0.85, 1.15), 12: (0.85, 1.15)}  # FG pair: wider torso, hands further toward table (audit markers 1/8)
-STRIP_CUT = {11: 1.80}  # per-person gen-tabletop strip cutoff (x faceH below chin); default 2.0
+STRIP_CUT = {11: 1.80, 1: 2.0, 12: 2.0}  # gen-strip cutoff only where it would float off the table silhouette (FG pair + p11); mid-side seats clip diagonally by the edge line
 EXT_OV = {11: 0.18}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
 
 
@@ -147,10 +147,22 @@ def main():
                         borderValue=(0, 0, 0))
         alpha = cv2.remap(alpha, mapx, mapy, cv2.INTER_LINEAR,
                           borderValue=0.0)
-        if direction != 0:
-            # cut the gen tabletop strip below the hands (side seats:
+        if n in (5, 6, 7, 8):
+            # depth cue (naturalness pass 2026-12-26): figure-only blur
+            # for the far row, face oval restored sharp (gate-proven)
+            _prot = np.zeros((h2, w2), np.float32)
+            cv2.fillPoly(_prot, [(ov * scale).astype(np.int32)], 1.0)
+            _dil = max(3, int(round(faceH_t * 0.10))) | 1
+            _prot = cv2.dilate(_prot, np.ones((_dil, _dil), np.uint8))
+            _prot = cv2.GaussianBlur(_prot, (0, 0), max(1.2, faceH_t * 0.04))
+            _blurred = cv2.GaussianBlur(fig, (0, 0), 0.55 * OUT_SCALE)
+            fig = np.clip(_blurred * (1 - _prot[:, :, None]) +
+                          fig.astype(np.float32) * _prot[:, :, None],
+                          0, 255).astype(np.uint8)
+        if n in STRIP_CUT:
+            # cut the gen tabletop strip below the hands (FG pair/p11:
             # the strip would float off the table silhouette)
-            _cut = chin_s + STRIP_CUT.get(n, 2.0) * faceH_t
+            _cut = chin_s + STRIP_CUT[n] * faceH_t
             _soft = np.clip(0.5 + (_cut - rows) /
                             max(2.0, faceH_t * 0.15), 0.0, 1.0)
             alpha = alpha * _soft[:, None].astype(np.float32)
@@ -185,10 +197,29 @@ def main():
         figf = fig[fy0:fy1, fx0:fx1].astype(np.float32) * f
         figf[:, :, 0] *= 0.90; figf[:, :, 2] *= 1.07  # candlelight warmth
         figf = np.clip(figf, 0, 255)
+        # soft contact shadow where the figure meets the table edge
+        _dv = Bp - A; _len = max(1e-6, float(np.linalg.norm(_dv))); _dv = _dv / _len
+        _t = float(np.clip(np.dot(np.array([fcx, fcy]) - A, _dv), 0.0, _len))
+        _P = A + _dv * _t
+        _R = int(faceH_t * 1.6) + 8
+        _px0, _py0 = max(0, int(_P[0]) - _R), max(0, int(_P[1]) - _R)
+        _px1, _py1 = min(W, int(_P[0]) + _R + 1), min(H, int(_P[1]) + _R + 1)
+        if _px1 > _px0 and _py1 > _py0:
+            _sm = np.zeros((_py1 - _py0, _px1 - _px0), np.float32)
+            _ang = float(np.degrees(np.arctan2(_dv[1], _dv[0])))
+            cv2.ellipse(_sm, (int(round(_P[0] - _px0)), int(round(_P[1] - _py0))),
+                        (int(faceH_t * 1.15), max(3, int(faceH_t * 0.20))),
+                        _ang, 0, 360, 1.0, -1)
+            _sm = cv2.GaussianBlur(_sm, (0, 0), max(2.0, faceH_t * 0.16))
+            canvas[_py0:_py1, _px0:_px1] *= (1 - 0.24 * _sm[:, :, None])
         a3 = sub_a[:, :, None]
         canvas[ys0:ys1, xs0:xs1] = (canvas[ys0:ys1, xs0:xs1] * (1 - a3) +
                                     figf * a3)
         print(f'[receding] p{n:02d} cx={fcx:.0f} lumF={f:.3f}')
+    # unifying film grain (naturalness: knits figures into the
+    # photographic hall; gate impact measured after adoption)
+    _rng = np.random.default_rng(7)
+    canvas = np.clip(canvas + _rng.normal(0, 3.0, canvas.shape).astype(np.float32), 0, 255)
     cv2.imwrite(OUT, np.clip(canvas, 0, 255).astype(np.uint8),
                 [cv2.IMWRITE_JPEG_QUALITY, 95])
     print('saved', OUT)

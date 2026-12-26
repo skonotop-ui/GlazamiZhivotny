@@ -138,7 +138,7 @@ Models/pipeline (policy blocks, regardless of CDN availability):
   `castle_hall_clean_v3.jpg` (4-4-4 seating after the 2026-12-26
   user-supplied reference photo: big foreground pair, wide far row), three table-edge lines L/R/F with
   signed-distance clip, frontal seated gens for all seats (side-profile gens deleted
-  2026-12-26 per user instruction), final 2x gate worst 0.954, face-centre placement).
+  2026-12-26 per user instruction), final 2x gate worst 0.939 (naturalness pass 2026-12-26), face-centre placement).
   Superseded and removed 2026-12-26: the frontal seater
   `seat_clean_hall.py` (R=2.60 set earlier same day) — git history
   preserves it; do not revive.

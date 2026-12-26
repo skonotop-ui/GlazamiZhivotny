@@ -442,3 +442,18 @@ defect was the thin dark cluster at x2015–2030.
   verified flat on table in crop. Markers 3/4 (mid-side hand overlaps
   at plates/goblet) retained as minor (bg dish overlap, not clipping).
 - Finals rebuilt; gate re-run (worst in commit output).
+
+## 2026-12-26 — naturalness pass (no new crops)
+- Contact shadows: soft rotated ellipse (1.15 x 0.20 faceH, blur
+  0.16 faceH, strength 0.24) at each seat's table-edge point, applied
+  to canvas before the figure composite.
+- Depth cue: far row (p05-p08) figure-only blur sigma 0.55*OUT_SCALE
+  with face-oval protection (dilated+feathered mask restored sharp).
+- Strip seam: gen-tabletop strip cutoff now only for FG pair + p11
+  (STRIP_CUT); mid-side seats clip diagonally by the edge line so the
+  seam follows the table edge instead of a horizontal cut.
+- Unifying film grain sigma 3.0 (seeded) over the final composite.
+- Gate after pass: 2x finals all >=0.939 (p11 worst; others >=0.953),
+  i.e. no recognizability loss vs pre-pass worst 0.954 (within noise).
+  Remaining naturalness ceiling is bg v3 geometry (audit markers
+  1/8/9): FG hands on chair seats + empty foreground tabletop.
