@@ -16,15 +16,22 @@ All in `faces_input/new_20261226/` (copies of the user's chat uploads):
 | File | Role |
 |---|---|
 | `person_01.png` … `person_12.png` | the 12 people; seat N ← person_N (identity order, verified by landmark overlays) |
-| `castle_target_2720x1536.png` | castle photo **with** people at the table (large faces live here) |
-| `castle_empty_hall.jpg` (900×600) | the original empty hall (wide shot) |
+| `faces_input/clean_start/castle_hall_clean_v2.jpg` | current hall background (1792×1184; foreground empty chairs clone-patched out; falls back to `castle_hall_clean.jpg` if absent) |
+| `faces_input/clean_start/chair_back_cutout.png` | generated dark-oak chair back pasted behind every sitter (source: `chair_back_asset.jpg`) |
+| `person_02/03/09_restored_gen.png` | generative identity baselines for occluded crops (used by `identity_embeddings.py`) |
 
 ## Tools
 
-Run from repo root (deps: opencv-python-headless, mediapipe, numpy):
+Run from repo root. Sandbox deps do not persist across sessions —
+bootstrap once with `bash skills/castle-banquet-uploads/scripts/setup_env.sh`
+(installs into /tmp/pylibs + /tmp/idpkgs; export
+PYTHONPATH=/tmp/pylibs:/tmp/idpkgs afterwards):
 
 ```bash
-python3 skills/castle-banquet-uploads/scripts/build_masterpiece.py
+bash skills/castle-banquet-uploads/scripts/setup_env.sh
+PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/seat_clean_hall.py    # 1x
+PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/seat_clean_hall.py 2  # 2x (3584px)
+PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/identity_embeddings.py --final-path faces_output/masterpiece_hall_costumed_2x.jpg
 ```
 
 - `scripts/face_tools.py` — standalone tooling: MediaPipe landmarks (plain,
@@ -35,7 +42,8 @@ python3 skills/castle-banquet-uploads/scripts/build_masterpiece.py
   dead code; git history preserves them).
 - `scripts/reconstruct_mirror_face.py` — REMOVED 2026-12-26 (superseded
   by the identity-checked generative `person_09_restored_gen.png`;
-  its output `person_09_full.png` remains as a builder fallback).
+  its output `person_09_full.png` was deleted 2026-12-26 as a failed
+  mirror ghost — builder fallbacks handle its absence).
   `scripts/seat_hall_chairs.py` likewise removed (superseded by
   `seat_clean_hall.py`). New: `scripts/identity_embeddings.py` —
   dlib 128-d + iris-geometry identity gate for generated busts.
@@ -110,12 +118,10 @@ Outputs:
 ## Known limits (honest)
 
 - `person_09` is occluded in her original crop (~half face covered by
-  the blonde neighbour). The mirrored reconstruction
-  (`person_09_full.png`) restores a complete, identity-consistent face
-  (verify_faces: EAR delta 0.41 → 0.03, nose flag gone; drift 3.0 px),
-  so her seat is now whole — but it remains the softest seat: the
-  source is blurry and the reconstructed half assumes symmetry. A clean
-  frontal portrait would still upgrade it if ever supplied.
+  the blonde neighbour). The identity-checked generative restoration
+  (`person_09_restored_gen.png`, cosine 0.999 vs her costumed bust)
+  supplies the missing half, so her seat is whole. A clean frontal
+  portrait would still upgrade it if ever supplied.
 - Seats 2–3 of the castle PNG: the generated target hair volume (big white /
   red curls) exceeds the sources' hair (dark, pulled back / dark bob);
   excess removal trades halo vs floating-head artefacts — faces stay correct,
