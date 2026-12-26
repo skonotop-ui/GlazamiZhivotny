@@ -355,3 +355,15 @@ defect was the thin dark cluster at x2015–2030.
   on crop; small grey sleeve-cut remnant at the edge line retained
   (documented minor defect). Finals 1x+2x rebuilt, 2x gate re-run.
 - Hosts re-probed (5th time): UNBLOCK 1-4 still HTTP 000; github/pypi 200.
+
+## 2026-12-26 — critical pass #5: p02/p11 hand regens + dead seater removed
+- p02 side gen regenerated (both hands flat ON table; far hand no
+  longer hovering): gate vs source 0.982, geo clean. Verified on crop.
+- p11 side gen regenerated (horizontal forearms, thin strip): gate
+  0.929 vs source (was 0.947 but with wide strip + sleeve remnant);
+  crop shows both hands flat on the tabletop, remnant gone. Kept.
+- seat_clean_hall.py (superseded frontal seater) DELETED; identity
+  verifier --final now defaults to receding SLOTS (--receding flag
+  retained as accepted no-op); SKILL/README/build_masterpiece/
+  face_tools references truth-updated. Git history preserves the file.
+- Hosts re-probed (6th time): UNBLOCK 1-4 still HTTP 000; github/pypi 200.

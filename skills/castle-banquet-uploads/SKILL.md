@@ -48,7 +48,7 @@ PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts
   its output `person_09_full.png` was deleted 2026-12-26 as a failed
   mirror ghost; the live builder no longer references it).
   `scripts/seat_hall_chairs.py` likewise removed (superseded by
-  `seat_clean_hall.py`). New: `scripts/identity_embeddings.py` —
+  `seat_receding_hall.py`). New: `scripts/identity_embeddings.py` —
   dlib 128-d + iris-geometry identity gate for generated busts.
 
 Outputs:
@@ -81,9 +81,9 @@ pair p06/p07, right row p08→p12, as in the classroom photo). Side
 seats use `person_NN_side_gen.jpg` (3/4-profile torso toward the
 table, head to camera; source gate worst 0.945) cut via
 `bust_cutout(n, side_dir=...)`; alpha clipped by signed distance to
-the seat's table-edge line (L/R/F). `seat_clean_hall.py` (frontal-row
-v2 hall, R=2.60 / per-person torso fit / pasted chairs) is SUPERSEDED
-and kept for history — do not ship from it. Identity gate for the
+the seat's table-edge line (L/R/F). The former frontal-row seater `seat_clean_hall.py` (v2 hall, R=2.60 /
+per-person torso fit / pasted chairs) was REMOVED 2026-12-26 — git
+history preserves it; do not revive. Identity gate for the
 receding final: `identity_embeddings.py --receding` (2x worst final
 0.941 at adoption). Steps 1–3 below describe the shared bust/tone
 method; step 2's frontal edge measurements are superseded by the

@@ -17,7 +17,7 @@ Two independent checks per person, source crop vs costumed generation:
      verify_faces.py, which gated the deleted old-hall outputs).
 
 Optional --final: also embeds faces cropped from the seated composite
-at seat_clean_hall.SLOTS (upscaled 3x; far 75px faces may fail the
+at seat_receding_hall.SLOTS (upscaled 3x; far faces may fail the
 dlib frontal detector -> reported NO_DETECT, not a fail).
 
 Run from repo root:
@@ -167,20 +167,14 @@ def main():
     final_img, slots, slotf = None, [], 1.0
     do_final = args.final or args.final_path or args.receding
     if do_final:
-        if args.receding:
-            import seat_receding_hall as srh
-            _path = args.final_path or srh.OUT
-            final_img = cv2.imread(_path)
-            slots = srh.SLOTS
-            assert final_img is not None, _path
-            slotf = final_img.shape[1] / 1792.0
-        else:
-            import seat_clean_hall as sch
-            _path = args.final_path or sch.OUT
-            final_img = cv2.imread(_path)
-            slots = sch.SLOTS
-            assert final_img is not None, _path
-            slotf = final_img.shape[1] / cv2.imread(sch.BG).shape[1]
+        # receding layout is the operative final (2026-12-26); the
+        # frontal seat_clean_hall seater was removed (git history).
+        import seat_receding_hall as srh
+        _path = args.final_path or srh.OUT
+        final_img = cv2.imread(_path)
+        slots = srh.SLOTS
+        assert final_img is not None, _path
+        slotf = final_img.shape[1] / 1792.0
 
     worst = 1.0
     for n in range(1, 13):

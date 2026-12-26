@@ -138,8 +138,9 @@ Models/pipeline (policy blocks, regardless of CDN availability):
   `castle_hall_clean_v3.jpg`, three table-edge lines L/R/F with
   signed-distance clip, side-profile gens gated worst 0.945 vs source,
   final 2x gate `--receding` worst 0.941, face-centre placement).
-  Superseded: the frontal `seat_clean_hall.SLOTS` (R=2.60 set earlier
-  same day) — file kept for history, do not ship from it.
+  Superseded and removed 2026-12-26: the frontal seater
+  `seat_clean_hall.py` (R=2.60 set earlier same day) — git history
+  preserves it; do not revive.
 - Guided-filter alpha snap in the seater (benchmarked spill p01
   64.9->51.4, p12 55.2->51.4).
 - Costume v2 prompts (own hair, no headdresses, same angle/gaze).
@@ -193,3 +194,8 @@ the LOCK IN shipped final remains the frontal v2 hall seating.
 Hosts re-probed a fifth time: objects.githubusercontent.com,
 huggingface.co, cdn-lfs.github.com still HTTP 000 (curl 35);
 github.com/pypi.org 200. Priorities 1-4 unchanged; dlib gate operative.
+
+### Recheck 2026-12-26 (critical-priorities pass #5)
+Hosts re-probed a sixth time: objects/raw.githubusercontent, huggingface,
+cdn-lfs, download.pytorch.org, storage.googleapis.com still HTTP 000;
+github.com/pypi.org 200. Priorities 1-4 unchanged (platform allowlist).

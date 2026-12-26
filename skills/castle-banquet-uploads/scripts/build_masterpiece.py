@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bust cutouts for the clean-hall seating (seat_clean_hall.py).
+"""Bust cutouts for the hall seating (seat_receding_hall.py).
 
 Only bust_cutout() remains from the original masterpiece builder.
 The old-hall builders (build_faces/build_hall, the CENTERS seat map
@@ -14,7 +14,7 @@ person_09_restored_gen.png > person_NN.png.
 The legacy neighbour clips are skipped for costumed busts (plain
 generated backgrounds) and the head ellipse is enlarged for hair.
 
-Run via seat_clean_hall.py from repo root.
+Run via seat_receding_hall.py from repo root.
 """
 import cv2, numpy as np, os, sys
 
