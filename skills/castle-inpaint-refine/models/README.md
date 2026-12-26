@@ -136,7 +136,8 @@ Models/pipeline (policy blocks, regardless of CDN availability):
 - `seat_clean_hall.SLOTS` seating (per-seat classroom-photo R values
   transferred 2026-12-26, p05/p09 interpolated; faceH then scaled
   x0.85 same day to match surrounding furniture scale, chair width
-  capped by neighbour spacing, 12% below-chin torso taper) and
+  capped by neighbour spacing, per-person below-chin torso fit to
+  shoulder ratio 2.15x faceH) and
   face-centre placement.
 - Guided-filter alpha snap in the seater (benchmarked spill p01
   64.9->51.4, p12 55.2->51.4).

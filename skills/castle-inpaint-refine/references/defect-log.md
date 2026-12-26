@@ -283,3 +283,8 @@ defect was the thin dark cluster at x2015–2030.
 - UNBLOCK re-probe: objects/raw.githubusercontent, huggingface, cdn-lfs, download.pytorch.org, storage.googleapis.com still HTTP 000; github.com/pypi.org 200. Platform-side, unchanged (3rd recheck today).
 - Gen-tabletop strip under centre hands: skin-colour mask trim (YCrCb) TESTED AND REJECTED — gen table wood falls inside the classic skin range even at Y>=120 (hand_bottom read 0.95-1.00H, false positives on wood highlights). Do not retry colour-based hand/strip separation on these gens.
 - Adopted instead: seated clip ext 0.70 -> 0.45 (seater). A/B centre+right crops: fingertips intact on all checked seats (p03,p04,p10,p11,p12), strip below hands visibly thinner. Finals reseated 1x+2x.
+
+## 2026-12-26 — bodies fitted to heads (per-person torso taper)
+- User: "Подгони тела под головы". Measured gen shoulder ratios (mask width at chin+0.35*faceH / faceH): 1.74-2.88 across seats; classroom frontal median (p06/p07/p08, facing camera) 2.06-2.21. Side-profile classroom ratios (2.44-3.20) rejected as inflated by torso depth/neighbour overlap.
+- Fix: replaced the uniform 12% below-chin taper with per-person horizontal factors targeting shoulder ratio 2.15 for every seat (factors 0.75-1.15 clamped, ramped from the chin over source depth 0.35*faceH; faces untouched). Left-row bodies widened (were too narrow for their heads), p06/p11 narrowed (were too broad).
+- A/B 1x: no neck seams, hands stay on the tabletop; finals 2x identity re-verified (faces untouched by construction).

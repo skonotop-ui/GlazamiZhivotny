@@ -168,13 +168,19 @@ def main():
             below = rsrc > chin_s
             rsrc[below] = chin_s + (rsrc[below] - chin_s) / 0.55
             mapy = np.repeat(rsrc[:, None], w2, axis=1)
-            # horizontal torso taper below the chin (faces untouched):
-            # source torsoMax/faceH ~3.2 vs chair 2.1 -> squeeze max
-            # 12% by the table line so shoulders sit within the chair
+            # horizontal body-to-head fit below the chin (faces untouched)
             _ocxs = scale * ocx
-            _depth = np.clip((np.arange(h2, dtype=np.float32) - chin_s) /
-                             max(1.0, 0.8 * faceH_t), 0.0, 1.0)
-            _k = (1.0 - 0.12 * _depth)[:, None]
+            # per-person body-to-head fit (2026-12-26): horizontal
+            # factor below the chin so shoulder width at
+            # chin+0.35*faceH (source rows) hits 2.15*faceH for every
+            # seat (classroom frontal median p06/p07/p08 = 2.06-2.21).
+            # Gen ratios were 1.74-2.88 -> factors clamped [0.75,1.15].
+            _TAPER = {1: 1.15, 2: 1.15, 3: 1.14, 4: 1.15, 5: 1.15,
+                      6: 0.78, 7: 0.96, 8: 1.09, 9: 1.15, 10: 0.93,
+                      11: 0.75, 12: 0.89}
+            _depth = np.clip((rsrc - chin_s) /
+                             max(1.0, 0.35 * faceH_t), 0.0, 1.0)
+            _k = (1.0 + (_TAPER.get(n, 1.0) - 1.0) * _depth)[:, None]
             mapx = (_ocxs + (np.arange(w2, dtype=np.float32)[None, :] - _ocxs) / _k).astype(np.float32)
             fig = cv2.remap(fig, mapx, mapy, cv2.INTER_LINEAR,
                             borderValue=(0, 0, 0))
