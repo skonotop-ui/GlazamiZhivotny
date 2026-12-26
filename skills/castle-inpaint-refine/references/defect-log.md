@@ -382,3 +382,17 @@ defect was the thin dark cluster at x2015–2030.
 - Final 2x after pass: worst p11 .935, all others >=.948; faces in
   final are 134-218px from ~850-930px gens (near 1:1, no softening
   lever left in-repo; ArcFace remains the external upgrade path).
+
+## 2026-12-26 — recognizability pass #2: remaining crops attempted, all rejected
+- Dual-ref (source+seated) regens for the remaining seats, gate vs source:
+  p04 .946 (prev .953, profile weaker), p10 .956 (prev .962),
+  p06 .956 (prev seated .968), p07 .947 (prev .961),
+  p01 .966 (prev .973), p03 .974 (prev .973 but frontal torso in dual).
+  ALL REJECTED by keep-if-better; previous gens restored (p06/p07
+  dual side files deleted - far pair keeps seated gens).
+- Conclusion: dual-ref does not beat the seated-ref chain (kept wins
+  last pass: p05/p12 +0.003/+0.004 were noise-level). Current finals
+  stand: all 12 final_emb >=0.935 on 2x, source gates .929-.999.
+  p02 (.982) and p09 (.981) seated-ref regens already at ceiling -
+  not attempted. No further in-repo recognizability lever remains;
+  next level is ArcFace (UNBLOCK hosts) or better source crops.
