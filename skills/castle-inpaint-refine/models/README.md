@@ -50,3 +50,54 @@ python3 ../scripts/download_models.py
   hallucinates face detail — identity drift risk at our face sizes
   outweighs any sharpness gain. The legacy experimental script was
   deleted with `castle-photo-refine` (2026-12-26 cleanup).
+
+## Access policy for maximising refinement of this photo (2026-12-26)
+
+### UNBLOCK — access worth granting
+Already open and proven: `pypi.org` + `files.pythonhosted.org` (dlib-bin /
+face-recognition-models wheels solved the embedding gate; weights bundled,
+no GitHub CDN), `github.com` / `codeload.github.com` / `api.github.com`
+(git clone path, e.g. LaMa split repo), `registry.npmjs.org` (unused here).
+
+Worth adding, in priority order:
+1. `objects.githubusercontent.com` — GitHub release assets (currently
+   curl 35): unblocks `buffalo_s.zip` ArcFace (stronger verifier than
+   dlib) and other release-hosted weights for `download_models.py`.
+2. `huggingface.co` + `cdn-lfs.huggingface.co` — main model-mirror
+   ecosystem: InsightFace ArcFace ONNX (buffalo_l), ESRGAN/CodeFormer
+   weights, inpainting models. Only embeddings are actually needed now.
+3. `raw.githubusercontent.com` — single config/weight files used by
+   many model repos.
+4. `download.pytorch.org` / `storage.googleapis.com` — torch CPU wheels,
+   only if a torch-based model is ever adopted (low priority).
+Tool-side (Arena platform limits, not hosts):
+5. Raise the 10-images-per-turn generation cap, and/or masked inpaint
+   editing + seed control in `generate_image`. Today every costume edit
+   is a whole-bust re-render (identity drift risk, gated afterwards by
+   embeddings); a mask/seed would make edits pixel-locked outside the
+   clothing region.
+
+### BLOCK — keep forbidden for this photo
+Procedural/network:
+- dlib source builds (bundled pybind11 vs modern cmake — failed 3x);
+  wheels only (`dlib-bin`).
+- Retrying buffalo_s.zip / GFPGAN downloads while the release CDN is
+  blocked (futile; superseded by the PyPI dlib path).
+Models/pipeline (policy blocks, regardless of CDN availability):
+- GFPGAN / CodeFormer face restoration and generic AI upscale/sharpen:
+  hallucinated detail drifts identity at 75-118 px faces. Rejected in
+  the GFPGAN section above; do not adopt even if weights become reachable.
+- Ungated generative edits: no generated asset ships without
+  `identity_embeddings.py` cosine >= 0.85 + geometry flags + visual A/B.
+- The deleted old-hall chain (`build_hall`/`build_faces`, CENTERS map,
+  refine/mottle/remove-seat/replace-head/verify_faces scripts): removed
+  2026-12-26; do not restore into the live pipeline from git history.
+- Depth blur sigma 0.35 on faces in `seat_clean_hall.py` (<80 px slots):
+  measured weakest link (final-face cosine p06/p07 = 0.864/0.866 vs
+  >= 0.94 elsewhere). Block blur > 0.15 on faces, or render at 2x.
+
+### LOCK IN — freeze what is measured to work
+- `seat_clean_hall.SLOTS` seating and face-centre placement.
+- Costume v2 prompts (own hair, no headdresses, same angle/gaze).
+- Identity thresholds: embedding PASS >= 0.85, geometry WARN set in
+  `identity_embeddings.py`; source baselines 2/3/9 = restored gens.
