@@ -145,13 +145,29 @@ def main():
             alpha = cv2.warpAffine(alpha, Mrot, (w2, h2),
                                    flags=cv2.INTER_LINEAR,
                                    borderValue=0.0)
+        # seated gens frame hands ~3x faceH below the face centre
+        # (empty headroom above the head); compress below the chin
+        # (torso is hidden behind the table anyway) so forearms and
+        # hands land just below the table edge line, visible
+        if pts is not None and os.path.exists(os.path.join(
+                B.UP, f'person_{n:02d}_seated_gen.jpg')):
+            chin_s = float(ov[:, 1].max()) * scale
+            rsrc = np.arange(h2, dtype=np.float32)
+            below = rsrc > chin_s
+            rsrc[below] = chin_s + (rsrc[below] - chin_s) / 0.48
+            mapy = np.repeat(rsrc[:, None], w2, axis=1)
+            mapx = np.repeat(np.arange(w2, dtype=np.float32)[None, :], h2, axis=0)
+            fig = cv2.remap(fig, mapx, mapy, cv2.INTER_LINEAR,
+                            borderValue=(0, 0, 0))
+            alpha = cv2.remap(alpha, mapx, mapy, cv2.INTER_LINEAR,
+                              borderValue=0.0)
         x0 = int(round(fcx - scale * ocx)); y0 = int(round(fcy - scale * ocy))
         cx = fcx
         # terminate at the table far-edge line (soft clip); seated v3
         # busts extend further (forearms/hands resting on the table)
         seated = os.path.exists(os.path.join(
             B.UP, f'person_{n:02d}_seated_gen.jpg'))
-        ext = faceH_t * (0.50 if seated else 0.10)
+        ext = faceH_t * (0.62 if seated else 0.10)
         bottom_y = edge_y(fcx / OUT_SCALE) * OUT_SCALE + ext
         gxs = (np.arange(w2) + x0) / OUT_SCALE
         yline = edge_y(gxs) * OUT_SCALE + ext

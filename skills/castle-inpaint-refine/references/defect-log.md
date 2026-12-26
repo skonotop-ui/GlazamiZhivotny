@@ -211,3 +211,9 @@ defect was the thin dark cluster at x2015–2030.
 - Seater (`seat_clean_hall.py`): heads behind table far-edge polyline EDGE_PTS, soft edge-line clip (ext 0.50xfaceH for seated gens, 0.10 otherwise), per-figure roll +/-1-2deg, contact shadow at torso/table junction.
 - QA note: gen forearms/hands sit below the edge line and clip out of the composite — visible gain is posture/termination/shadow, arms not shown. To show arms, regen with tighter framing (hands higher in frame) or mask gen table wood.
 - Finals verified: 2x all slots >=0.923 (dlib centre-pick).
+
+## 2026-12-26 — hands on tabletop (tight seated gens + below-chin compression)
+- Regenerated tight-framed seated gens p01-p04, p06, p07, p09-p12 (p05/p08 keep v1 seated): identity vs source 0.933-0.995 PASS. Backups of v1 seated gens in session /tmp only.
+- Diagnosis: gens frame hands ~3.1x faceH below face centre (empty headroom above head despite "tight" prompt); cutout mask+ellipses already include hands — placement/clip range was the limiter, not the cutout.
+- Fix in seat_clean_hall.py: vertical compression 0.48 below the chin for seated figures (torso hidden behind table anyway) + seated clip ext 0.62xfaceH (was 0.50). Forearms and hands now visible resting on the tabletop in finals; gen tabletop strip shows as a thin wood panel under the hands (acceptable at full-frame scale, visible seam on close crop).
+- Finals verified: 1x and 2x all slots >=0.916 (dlib centre-pick).
