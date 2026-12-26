@@ -6,8 +6,9 @@
   (codeload.github.com) works in restricted sandboxes where GitHub
   release-asset CDN (objects.githubusercontent.com) is blocked.
 - buffalo_s ArcFace (optional): attempted via the release URL; if the
-  CDN is blocked the script says so and continues — verify_faces.py
-  falls back to MediaPipe geometry metrics.
+  CDN is blocked the script says so and continues —
+  identity_embeddings.py falls back to MediaPipe geometry metrics
+  (the operative embedding path is PyPI dlib wheels; see models/README).
 
 Weights land in ../models/ (gitignored). Run from repo root:
   python3 skills/castle-inpaint-refine/scripts/download_models.py
@@ -69,7 +70,7 @@ def fetch_buffalo():
         urllib.request.urlretrieve(BUFFALO_URL, zpath)
     except Exception as e:  # release CDN blocked in restricted sandboxes
         print(f'[buffalo_s] download blocked/failed ({e.__class__.__name__}: {e}); '
-              'verify_faces.py will use geometry metrics. In an unrestricted '
+              'identity_embeddings.py will use geometry metrics. In an unrestricted '
               'environment place buffalo_s/ here manually.')
         if os.path.exists(zpath):
             os.remove(zpath)

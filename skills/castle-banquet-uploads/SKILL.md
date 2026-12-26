@@ -42,10 +42,13 @@ python3 skills/castle-banquet-uploads/scripts/build_masterpiece.py
 
 Outputs:
 
-- `faces_output/masterpiece_faces_castle.jpg` — faces+hair on the castle-PNG
-  people (**maximum recognizability**: faces are 3–4× larger than in the hall)
-- `faces_output/masterpiece_faces_sheet.jpg` — per-seat SRC check sheet
-- `faces_output/masterpiece_hall_people.jpg` — people seated in the empty hall
+- `faces_output/masterpiece_hall_clean_start.jpg` — plain-clothes seating
+  in the clean hall (1792×1184)
+- `faces_output/masterpiece_hall_costumed.jpg` — all 12 in 15th-c. costume,
+  no headdresses (1792×1184); `masterpiece_hall_costumed_2x.jpg` — same at
+  3584×2368 (faces 150–236 px)
+- (legacy `masterpiece_faces_castle*` / `masterpiece_hall_people.jpg`
+  outputs were cleared 2026-12-26 — see Pipeline A legacy note)
 
 ## Pipeline A — faces+hair onto castle-PNG people
 
@@ -167,11 +170,11 @@ that is a coverage limit, not an inpainting problem.
 
 ## Refinement pass (inpainting)
 
-After building, run `castle-inpaint-refine` (sibling skill) for the
-controlled second stage: measured Telea spots, graft-seam rings, and
-the S2/S3 wall shave (LaMa ONNX when present — fetch weights with its
-`scripts/download_models.py`). It writes `masterpiece_faces_castle_refined.jpg`,
-verifies identity preservation (`identity_embeddings.py`). (Legacy `castle-photo-refine` and
+For spot cleanup on generated busts use `scripts/clean_skin_spots.py`
+(Telea, pixel-locked); general inpainting (LaMa ONNX via sibling
+`castle-inpaint-refine`, fetch weights with its `scripts/download_models.py`)
+applies to non-face regions. Identity preservation is verified with
+`identity_embeddings.py` (dlib cosine + iris geometry). (Legacy `castle-photo-refine` and
 `photo-quality-python` skills were deleted 2026-12-26 as superseded /
 hindering; see castle-inpaint-refine SKILL.md cleanup section.)
 Standing rule: castle-inpaint-refine's end-of-response revision ritual

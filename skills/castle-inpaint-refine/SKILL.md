@@ -16,10 +16,10 @@ before it ships.
 
 | Path | Role |
 |---|---|
-| `faces_output/masterpiece_faces_castle.jpg` (2720×1536) | input (never modified in place) |
-| `faces_input/new_20261226/castle_target_2720x1536.png`, `person_01..12.png` | reference for silhouettes / landmarks |
-| `faces_output/masterpiece_faces_castle_refined.jpg` | output |
-| `faces_output/masterpiece_refine_sheet.jpg` | before/after sheet (left + right groups) |
+| `faces_output/masterpiece_hall_costumed.jpg` (+ `_2x`) | current final (never modified in place) |
+| `faces_input/new_20261226/person_01..12.png`, `person_*_costumed_gen.jpg` | bust sources / landmarks reference |
+| per-task inpainted candidates via `scripts/inpaint_tools.py` | output, gated by sibling `identity_embeddings.py` |
+| (legacy `masterpiece_faces_castle*.jpg` rows removed — cleared 2026-12-26) | |
 
 Run from repo root (deps: opencv-python-headless, numpy; landmarks reuse
 the sibling skill's `face_tools.py` / `build_masterpiece.py`):
@@ -135,9 +135,10 @@ or the full-resolution A/B visibly removes it without new artifacts.
   castle-banquet-uploads.
 - S2 forehead highlight and the remaining S3 red-curl volume inside
   the source silhouette are coverage limits, not fill defects.
-- The hall wide-shot (`masterpiece_hall_people.jpg`, 900×600) is out
-  of scope for spots/seams (faces ≈30–45 px); `inpaint_tools` applies
-  there only to thin non-face fringes if ever needed.
+- The hall wide-shot (`masterpiece_hall_costumed.jpg`, faces 75–118 px
+  at 1×) is out of scope for spot/seam work on faces; `inpaint_tools`
+  applies there only to thin non-face fringes if ever needed. Bust-level
+  skin spots are handled by sibling `clean_skin_spots.py` instead.
 
 ## Skills/models cleanup (2026-12-26, user request)
 
