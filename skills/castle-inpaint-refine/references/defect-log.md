@@ -174,3 +174,5 @@ defect was the thin dark cluster at x2015–2030.
   md5 35266f929f5cfb1285494adea85dc418). Castle rebuilt+refined from
   that source; refine sheet removed again. Generative S9 integration
   is superseded/rolled back.
+
+- Face mottle cleanup (2026-12-26): clean_face_mottle.py — quadratic-tone flatten (alpha .55/clip 18) + small/large bilateral skin smoothing + oval seam band; features protected; outside-mask gate bit-exact. Stronger tone (0.9/28) and boundary-touching mid pass drew a light ring on S01 — rejected; interior-eroded mid mask shipped. changed 82,117px, outside_diff=0.
