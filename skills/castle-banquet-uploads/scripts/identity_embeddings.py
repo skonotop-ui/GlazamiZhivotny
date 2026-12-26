@@ -147,6 +147,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--final', action='store_true',
                     help='also embed slot faces from the seated composite')
+    ap.add_argument('--receding', action='store_true',
+                    help='use seat_receding_hall SLOTS for --final crops')
+    ap.add_argument('--side-gens', action='store_true',
+                    help='compare source vs side_gen (fallback seated_gen)')
     ap.add_argument('--final-path', default=None,
                     help='composite path to check (implies --final; '
                          'slots auto-scaled by image width vs hall bg)')
@@ -161,18 +165,33 @@ def main():
               f'Install: pip install dlib-bin face-recognition-models')
 
     final_img, slots, slotf = None, [], 1.0
-    if args.final or args.final_path:
-        import seat_clean_hall as sch
-        _path = args.final_path or sch.OUT
-        final_img = cv2.imread(_path)
-        slots = sch.SLOTS
-        assert final_img is not None, _path
-        slotf = final_img.shape[1] / cv2.imread(sch.BG).shape[1]
+    do_final = args.final or args.final_path or args.receding
+    if do_final:
+        if args.receding:
+            import seat_receding_hall as srh
+            _path = args.final_path or srh.OUT
+            final_img = cv2.imread(_path)
+            slots = srh.SLOTS
+            assert final_img is not None, _path
+            slotf = final_img.shape[1] / 1792.0
+        else:
+            import seat_clean_hall as sch
+            _path = args.final_path or sch.OUT
+            final_img = cv2.imread(_path)
+            slots = sch.SLOTS
+            assert final_img is not None, _path
+            slotf = final_img.shape[1] / cv2.imread(sch.BG).shape[1]
 
     worst = 1.0
     for n in range(1, 13):
         sb = cv2.imread(os.path.join(UP, SRC[n]))
-        gb = cv2.imread(os.path.join(UP, f'person_{n:02d}_costumed_gen.jpg'))
+        if args.side_gens:
+            _sp = os.path.join(UP, f'person_{n:02d}_side_gen.jpg')
+            if not os.path.exists(_sp):
+                _sp = os.path.join(UP, f'person_{n:02d}_seated_gen.jpg')
+            gb = cv2.imread(_sp)
+        else:
+            gb = cv2.imread(os.path.join(UP, f'person_{n:02d}_costumed_gen.jpg'))
         assert sb is not None and gb is not None, n
         ps, pg = mesh_full(sb), mesh_full(gb)
         _, flags = geo_flags(ps, pg)
@@ -182,9 +201,9 @@ def main():
             if c is not None:
                 worst = min(worst, c)
         line = f'p{n:02d} emb={c if c is None else round(c, 3)} geo_flags={flags}'
-        if args.final or args.final_path:
+        if do_final:
             s = next(s for s in slots if s[0] == n)
-            _, _fcx, _fcy, _fh, _ = s
+            _, _fcx, _fcy, _fh = s[0], s[1], s[2], s[3]
             fcx, fcy = int(_fcx * slotf), int(_fcy * slotf)
             half = int(_fh * slotf * 1.3)
             _x0, _y0 = max(0, fcx - half), max(0, fcy - half)
@@ -201,7 +220,8 @@ def main():
             line += f' final_emb={cf if cf is None else round(cf, 3)}'
         print(line)
     if emb is not None:
-        print(f'[identity] worst source-vs-costumed cosine = {worst:.3f} '
+        _gl = 'side' if args.side_gens else 'costumed'
+        print(f'[identity] worst source-vs-{_gl} cosine = {worst:.3f} '
               f'(PASS>={EMB_PASS}, REVIEW>={EMB_REVIEW})')
     print('[identity] done')
 

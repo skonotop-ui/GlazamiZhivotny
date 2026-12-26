@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 UP = os.path.join(ROOT, 'faces_input', 'new_20261226')
 
 
-def bust_cutout(n):
+def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
     gen9 = os.path.exists(os.path.join(UP, 'person_09_restored_gen.png'))
     # costumed generative bust (identity-checked vs the source crop)
     # takes precedence for the clean-hall seating; its plain background
@@ -35,8 +35,13 @@ def bust_cutout(n):
     costumed = os.path.exists(os.path.join(UP, f'person_{n:02d}_costumed_gen.jpg'))
     # v3 seated-pose bust (arms on table, chair back behind shoulders)
     seated = os.path.exists(os.path.join(UP, f'person_{n:02d}_seated_gen.jpg'))
-    gen_bust = costumed or seated
-    if seated:
+    side = side_dir != 0 and os.path.exists(os.path.join(
+        UP, f'person_{n:02d}_side_gen.jpg'))
+    pose = seated or side
+    gen_bust = costumed or pose
+    if side:
+        src = f'person_{n:02d}_side_gen.jpg'
+    elif seated:
         src = f'person_{n:02d}_seated_gen.jpg'
     elif costumed:
         src = f'person_{n:02d}_costumed_gen.jpg'
@@ -58,12 +63,13 @@ def bust_cutout(n):
     m = ft.component_containing(m, cx, cy)
     # restrict to head+torso ellipse union (kills neighbours bleeding in)
     ell_h = np.zeros((H, W), np.uint8)
-    exh, eyh = (1.35, 2.00) if seated else (1.15, 2.00) if costumed else (0.72, 0.78)
+    exh, eyh = (1.35, 2.00) if pose else (1.15, 2.00) if costumed else (0.72, 0.78)
     cv2.ellipse(ell_h, (int(cx), int(cy)), (int(exh * faceW), int(eyh * faceH)), 0, 0, 360, 255, -1)
-    torso_cy = chin + (H - chin) * (0.55 if seated else 0.45)
+    torso_cy = chin + (H - chin) * (0.55 if pose else 0.45)
     ell_t = np.zeros((H, W), np.uint8)
-    txf = 1.5 if seated else 1.15 if costumed else (0.80 if n == 9 else 0.95)
-    cv2.ellipse(ell_t, (int(cx), int(torso_cy)), (int(txf * faceW), int((H - chin) * (0.65 if seated else 0.58))), 0, 0, 360, 255, -1)
+    txf = 1.65 if side else 1.5 if seated else 1.15 if costumed else (0.80 if n == 9 else 0.95)
+    _tcx = int(cx + (side_dir * 0.35 * faceW if side else 0))
+    cv2.ellipse(ell_t, (_tcx, int(torso_cy)), (int(txf * faceW), int((H - chin) * (0.65 if pose else 0.58))), 0, 0, 360, 255, -1)
     union = cv2.dilate(np.maximum(ell_h, ell_t), np.ones((15, 15), np.uint8))
     m[union == 0] = 0
     # (v2 costume pass: no headdresses - the p09 white-kruseler

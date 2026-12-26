@@ -133,12 +133,13 @@ Models/pipeline (policy blocks, regardless of CDN availability):
   in seat_clean_hall.py (effect measured neutral); 2x render available.
 
 ### LOCK IN — freeze what is measured to work
-- `seat_clean_hall.SLOTS` seating (uniform anatomical front-seated
-  R=2.60 crown->edge set 2026-12-26, superseding the per-seat
-  classroom-R transfer; faceH x0.85 furniture scale, chair width
-  capped by neighbour spacing, per-person below-chin torso fit to
-  shoulder ratio 2.15x faceH, vertical compression 0.75) and
-  face-centre placement.
+- `seat_receding_hall.SLOTS` seating (adopted 2026-12-26 after the
+  user-approved preview: receding classroom layout on
+  `castle_hall_clean_v3.jpg`, three table-edge lines L/R/F with
+  signed-distance clip, side-profile gens gated worst 0.945 vs source,
+  final 2x gate `--receding` worst 0.941, face-centre placement).
+  Superseded: the frontal `seat_clean_hall.SLOTS` (R=2.60 set earlier
+  same day) — file kept for history, do not ship from it.
 - Guided-filter alpha snap in the seater (benchmarked spill p01
   64.9->51.4, p12 55.2->51.4).
 - Costume v2 prompts (own hair, no headdresses, same angle/gaze).

@@ -1,121 +1,192 @@
 #!/usr/bin/env python3
-"""EXPERIMENTAL receding-hall seating (classroom layout) - PENDING USER APPROVAL.
+"""Seat all 12 people along the receding castle table (classroom layout).
 
-NOT part of the shipped pipeline: seat_clean_hall.py (frontal v2 hall)
-remains the LOCKED final. This script seats the 12 busts along a long
-table receding from the camera on castle_hall_clean_v3.jpg: left row
-p01 near -> p05 far, far-end pair p06/p07, right row p08 far -> p12 near.
-Side seats: below-chin horizontal compression 0.62 + shear toward the
-table so hands land on the tabletop; gen tabletop-strip cutoff at
-chin+2.0*faceH; alpha clipped by signed distance to the seat's table
-edge line (L/R/F). Faces are never warped (placement only); the
-identity verifier still uses the frontal SLOTS, so NO gate has been
-run on this layout - adoption requires a slot-aware verifier plus
-true 3/4 side-profile generations. Writes ONLY
-faces_output/masterpiece_hall_receding_preview.jpg.
-Run from repo root: python3 skills/castle-banquet-uploads/scripts/seat_receding_hall.py
+Adopted 2026-12-26 after user approval of the preview experiment
+(commit e308994). This replaces the frontal-row seat_clean_hall.py as
+the shipped final (that script is kept, superseded): people sit along
+a long table receding from the camera on castle_hall_clean_v3.jpg —
+left row p01 near -> p05 far, far-end pair p06/p07, right row p08 far
+-> p12 near — matching the classroom photo arrangement. Side-seat
+busts come from person_NN_side_gen.jpg (3/4 profile torso toward the
+table, head turned to camera; identity-gated >=0.945 vs source, see
+defect-log); far-end pair uses the frontal seated gens.
+
+Method: bust cutouts (build_masterpiece.bust_cutout, side mode for
+side seats), placed by face-oval centre; alpha clipped per seat by
+signed distance to that seat's table-edge line (L/R/F segments,
+soft clip, ext 0.30*faceH side / 0.45*faceH far-end so hands rest on
+the tabletop); gen tabletop strip below the hands cut at
+chin+2.0*faceH for side seats; below-chin vertical compression 0.75
+with mild horizontal compression/shear toward the table (stronger
+overrides for p04/p09 whose side gens stayed frontal — regeneration
+deferred by the per-turn generation cap, see defect-log); guided-
+filter alpha snap; luminance grade toward local bg + candle warmth.
+Composite order back-to-front (ORDER). Background chairs are part of
+the v3 hall painting (no pasted chairs).
+
+Output: faces_output/masterpiece_hall_costumed.jpg (1x, 1792x1008),
+masterpiece_hall_costumed_2x.jpg with arg 2 (3584x2016).
+Run from repo root:
+  PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/seat_receding_hall.py
+  ... seat_receding_hall.py 2
+Verify: identity_embeddings.py --side-gens (source gate) and
+--receding --final-path faces_output/masterpiece_hall_costumed_2x.jpg
 """
 import cv2, numpy as np, os, sys
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-sys.path.insert(0, os.path.join(ROOT, 'skills/castle-banquet-uploads/scripts'))
+sys.path.insert(0, HERE)
 import build_masterpiece as B
-import face_tools as ft
+import face_tools as ft  # noqa: E402
 
-BG = os.path.join(ROOT, 'faces_input/clean_start/castle_hall_clean_v3.jpg')
-base = cv2.imread(BG)
-base = cv2.resize(base, (1792, 1008), interpolation=cv2.INTER_LANCZOS4)
-H, W = base.shape[:2]
-S = 1792 / 1280.0
-canvas = base.copy().astype(np.float32)
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+BG = os.path.join(ROOT, 'faces_input', 'clean_start',
+                  'castle_hall_clean_v3.jpg')
+_arg = sys.argv[1].rstrip('x') if len(sys.argv) > 1 else '1'
+try:
+    OUT_SCALE = float(_arg)
+except ValueError:  # imported by the identity verifier with its own argv
+    OUT_SCALE = 1.0
+OUT = os.path.join(ROOT, 'faces_output',
+                   'masterpiece_hall_costumed.jpg' if OUT_SCALE == 1 else
+                   f'masterpiece_hall_costumed_{OUT_SCALE:g}x.jpg')
+BASE_W, BASE_H = 1792, 1008
 
-# edge lines in GEN coords -> scaled
+# Table edge segments in 1792x1008 coords (measured on the 1280x720
+# v3 generation, x1.4): L/R long edges, F far short edge. The table
+# side of each line is where hands may rest (ext past the line).
 LINES = {
-    'L': ((375, 655), (565, 465)),   # left long edge, table side = SE
-    'R': ((905, 655), (715, 465)),   # right long edge, table side = SW
-    'F': ((565, 465), (715, 465)),   # far short edge, table side = S
+    'L': ((525, 917), (791, 651)),
+    'R': ((1267, 917), (1001, 651)),
+    'F': ((791, 651), (1001, 651)),
 }
+# slots: (person, face_cx, face_cy, target_faceH, edge, dir)
+# dir: +1 left row (body faces right), -1 right row (faces left), 0 far end
+SLOTS = [
+    (1, 301, 521, 109, 'L', 1), (2, 427, 549, 98, 'L', 1),
+    (3, 525, 567, 88, 'L', 1), (4, 602, 581, 80, 'L', 1),
+    (5, 693, 585, 71, 'L', 1),
+    (6, 840, 585, 67, 'F', 0), (7, 952, 585, 67, 'F', 0),
+    (8, 1099, 585, 71, 'R', -1), (9, 1190, 581, 80, 'R', -1),
+    (10, 1267, 567, 88, 'R', -1), (11, 1365, 549, 98, 'R', -1),
+    (12, 1491, 521, 109, 'R', -1),
+]
+ORDER = [6, 7, 5, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
+# below-chin warp overrides (horiz compression k, shear cap in faceH)
+# for side gens that stayed frontal (p04 fully, p09 mostly)
+WARP = {4: (0.58, 1.10), 9: (0.72, 0.70)}
+
+
 def line_AB(key):
     (x1, y1), (x2, y2) = LINES[key]
-    return np.array([x1 * S, y1 * S]), np.array([x2 * S, y2 * S])
+    return (np.array([x1, y1], float) * OUT_SCALE,
+            np.array([x2, y2], float) * OUT_SCALE)
 
-# slots gen coords: (person, cx, cy, faceH, edge, dir) dir=+1 left row, -1 right, 0 far
-SLOTS = [
-    (1, 215, 372, 78, 'L', 1), (2, 305, 392, 70, 'L', 1), (3, 375, 405, 63, 'L', 1),
-    (4, 430, 415, 57, 'L', 1), (5, 495, 418, 51, 'L', 1),
-    (6, 600, 418, 48, 'F', 0), (7, 680, 418, 48, 'F', 0),
-    (8, 785, 418, 51, 'R', -1), (9, 850, 415, 57, 'R', -1), (10, 905, 405, 63, 'R', -1),
-    (11, 975, 392, 70, 'R', -1), (12, 1065, 372, 78, 'R', -1),
-]
-ORDER = [6, 7, 5, 8, 4, 9, 3, 10, 2, 11, 1, 12]
-slotmap = {s[0]: s for s in SLOTS}
-figs = {n: B.bust_cutout(n) for n in range(1, 13)}
 
-for n in ORDER:
-    _, cx0, cy0, fh0, ekey, direction = slotmap[n]
-    fcx, fcy, faceH_t = cx0 * S, cy0 * S, fh0 * S
-    cut, m = figs[n]
-    pts = ft.source_landmarks(cut)
-    ov = np.array([pts[i] for i in ft.FACE_OVAL], float)
-    fh_cut = float(ov[:, 1].max() - ov[:, 1].min())
-    ocx = float(ov[:, 0].mean()); ocy = float(ov[:, 1].mean())
-    chin = float(ov[:, 1].max())
-    scale = faceH_t / fh_cut
-    h2 = int(round(cut.shape[0] * scale)); w2 = int(round(cut.shape[1] * scale))
-    fig = cv2.resize(cut, (w2, h2), interpolation=cv2.INTER_AREA)
-    alpha = cv2.resize(m, (w2, h2), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
-    alpha = cv2.GaussianBlur(alpha, (0, 0), 1.4)
-    alpha = ft.guided_alpha(fig, alpha, r=6, eps=2e-3)
-    # below-chin warp: vertical compression 0.75; side seats: horizontal
-    # compression 0.62 + shear toward table (hands land on tabletop)
-    chin_s = chin * scale; ocx_s = ocx * scale
-    rows = np.arange(h2, dtype=np.float32)
-    src_y = rows.copy()
-    below = rows > chin_s
-    src_y[below] = chin_s + (rows[below] - chin_s) / 0.75
-    k = 0.62 if direction != 0 else 1.0
-    depth = np.clip(src_y - chin_s, 0, None)
-    shift = direction * np.minimum(0.35 * depth, 1.0 * faceH_t) if direction != 0 else np.zeros(h2, np.float32)
-    ramp = np.clip(depth / max(1.0, 0.35 * faceH_t), 0, 1)
-    kk = (1.0 + (k - 1.0) * ramp)[:, None]
-    sh = shift[:, None]
-    mapx = (ocx_s + (np.arange(w2, dtype=np.float32)[None, :] - ocx_s - sh) / kk).astype(np.float32)
-    mapy = np.repeat(src_y[:, None], w2, axis=1).astype(np.float32)
-    if direction != 0 or True:
-        fig = cv2.remap(fig, mapx, mapy, cv2.INTER_LINEAR, borderValue=(0, 0, 0))
-        alpha = cv2.remap(alpha, mapx, mapy, cv2.INTER_LINEAR, borderValue=0.0)
-    if direction != 0:
-        # cut the gen tabletop strip below the hands (side seats: the
-        # strip would float off the table silhouette over chair/floor)
-        _cut = chin_s + 2.0 * faceH_t
-        _soft = np.clip(0.5 + (_cut - rows) / max(2.0, faceH_t * 0.15), 0.0, 1.0)
-        alpha = alpha * _soft[:, None].astype(np.float32)
-    x0 = int(round(fcx - ocx_s)); y0 = int(round(fcy - ocy * scale))
-    # clip by signed distance to edge line (table side positive)
-    A, Bp = line_AB(ekey)
-    dvec = Bp - A; dvec = dvec / max(1e-6, np.linalg.norm(dvec))
-    nvec = np.array([-dvec[1], dvec[0]])
-    # ensure normal points toward table centre (640,720 gen -> scaled)
-    C = np.array([640 * S, 720 * S])
-    if np.dot(C - A, nvec) < 0:
-        nvec = -nvec
-    xs = (np.arange(w2) + x0).astype(np.float32)
-    ys = (np.arange(h2) + y0).astype(np.float32)
-    dist = ((xs[None, :] - A[0]) * nvec[0] + (ys[:, None] - A[1]) * nvec[1])
-    ext = faceH_t * (0.30 if direction != 0 else 0.45)
-    soft = np.clip(0.5 + (ext - dist) / max(2.0, faceH_t * 0.10), 0.0, 1.0)
-    alpha = alpha * soft.astype(np.float32)
-    xs0, xs1 = max(0, x0), min(W, x0 + w2); ys0, ys1 = max(0, y0), min(H, y0 + h2)
-    if xs1 <= xs0 or ys1 <= ys0:
-        print('skip', n); continue
-    fy0, fy1 = ys0 - y0, ys1 - y0; fx0, fx1 = xs0 - x0, xs1 - x0
-    sub_a = alpha[fy0:fy1, fx0:fx1]
-    figf = fig[fy0:fy1, fx0:fx1].astype(np.float32)
-    figf[:, :, 0] *= 0.90; figf[:, :, 2] *= 1.07
-    figf = np.clip(figf, 0, 255)
-    a3 = sub_a[:, :, None]
-    canvas[ys0:ys1, xs0:xs1] = canvas[ys0:ys1, xs0:xs1] * (1 - a3) + figf * a3
-    print(f'p{n:02d} done')
-OUT = os.path.join(ROOT, 'faces_output', 'masterpiece_hall_receding_preview.jpg')
-cv2.imwrite(OUT, np.clip(canvas, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 92])
-print('saved', OUT)
+def main():
+    base = cv2.imread(BG)
+    assert base is not None, BG
+    base = cv2.resize(base, (int(BASE_W * OUT_SCALE),
+                             int(BASE_H * OUT_SCALE)),
+                      interpolation=cv2.INTER_LANCZOS4)
+    H, W = base.shape[:2]
+    print(f'[receding] bg {W}x{H}')
+    canvas = base.copy().astype(np.float32)
+    slotmap = {s[0]: s for s in SLOTS}
+    figs = {}
+    for n in range(1, 13):
+        figs[n] = B.bust_cutout(n, side_dir=slotmap[n][5])
+        print(f'[receding] p{n:02d} cut {figs[n][0].shape[1]}x{figs[n][0].shape[0]}')
+    for n in ORDER:
+        _, cx0, cy0, fh0, ekey, direction = slotmap[n]
+        fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
+        faceH_t = fh0 * OUT_SCALE
+        cut, m = figs[n]
+        pts = ft.source_landmarks(cut)
+        assert pts is not None, n
+        ov = np.array([pts[i] for i in ft.FACE_OVAL], float)
+        fh_cut = float(ov[:, 1].max() - ov[:, 1].min())
+        ocx = float(ov[:, 0].mean()); ocy = float(ov[:, 1].mean())
+        chin = float(ov[:, 1].max())
+        scale = faceH_t / fh_cut
+        h2 = int(round(cut.shape[0] * scale))
+        w2 = int(round(cut.shape[1] * scale))
+        fig = cv2.resize(cut, (w2, h2), interpolation=cv2.INTER_AREA)
+        alpha = cv2.resize(m, (w2, h2),
+                           interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+        alpha = cv2.GaussianBlur(alpha, (0, 0), 1.4 * OUT_SCALE)
+        alpha = ft.guided_alpha(fig, alpha,
+                                r=max(2, int(round(6 * OUT_SCALE))), eps=2e-3)
+        # below-chin warp: vertical compression 0.75; side seats mild
+        # horizontal compression + shear toward the table (hands onto
+        # the tabletop); faces untouched
+        chin_s = chin * scale; ocx_s = ocx * scale
+        rows = np.arange(h2, dtype=np.float32)
+        src_y = rows.copy()
+        below = rows > chin_s
+        src_y[below] = chin_s + (rows[below] - chin_s) / 0.75
+        k_def, cap_def = (0.88, 0.35) if direction != 0 else (1.0, 0.0)
+        k_w, cap_w = WARP.get(n, (k_def, cap_def))
+        depth = np.clip(src_y - chin_s, 0, None)
+        if direction != 0:
+            shift = direction * np.minimum(0.18 * depth, cap_w * faceH_t)
+        else:
+            shift = np.zeros(h2, np.float32)
+        ramp = np.clip(depth / max(1.0, 0.35 * faceH_t), 0, 1)
+        kk = (1.0 + (k_w - 1.0) * ramp)[:, None]
+        mapx = (ocx_s + (np.arange(w2, dtype=np.float32)[None, :] -
+                         ocx_s - shift[:, None]) / kk).astype(np.float32)
+        mapy = np.repeat(src_y[:, None], w2, axis=1).astype(np.float32)
+        fig = cv2.remap(fig, mapx, mapy, cv2.INTER_LINEAR,
+                        borderValue=(0, 0, 0))
+        alpha = cv2.remap(alpha, mapx, mapy, cv2.INTER_LINEAR,
+                          borderValue=0.0)
+        if direction != 0:
+            # cut the gen tabletop strip below the hands (side seats:
+            # the strip would float off the table silhouette)
+            _cut = chin_s + 2.0 * faceH_t
+            _soft = np.clip(0.5 + (_cut - rows) /
+                            max(2.0, faceH_t * 0.15), 0.0, 1.0)
+            alpha = alpha * _soft[:, None].astype(np.float32)
+        x0 = int(round(fcx - ocx_s)); y0 = int(round(fcy - ocy * scale))
+        # clip by signed distance to the seat's table-edge line
+        A, Bp = line_AB(ekey)
+        dvec = Bp - A; dvec = dvec / max(1e-6, np.linalg.norm(dvec))
+        nvec = np.array([-dvec[1], dvec[0]])
+        C = np.array([896.0, 1008.0]) * OUT_SCALE  # table centre-ish
+        if np.dot(C - A, nvec) < 0:
+            nvec = -nvec
+        xs = (np.arange(w2) + x0).astype(np.float32)
+        ys = (np.arange(h2) + y0).astype(np.float32)
+        dist = ((xs[None, :] - A[0]) * nvec[0] +
+                (ys[:, None] - A[1]) * nvec[1])
+        ext = faceH_t * (0.30 if direction != 0 else 0.45)
+        soft = np.clip(0.5 + (ext - dist) / max(2.0, faceH_t * 0.10),
+                       0.0, 1.0)
+        alpha = alpha * soft.astype(np.float32)
+        xs0, xs1 = max(0, x0), min(W, x0 + w2)
+        ys0, ys1 = max(0, y0), min(H, y0 + h2)
+        if xs1 <= xs0 or ys1 <= ys0:
+            continue
+        fy0, fy1 = ys0 - y0, ys1 - y0; fx0, fx1 = xs0 - x0, xs1 - x0
+        sub_a = alpha[fy0:fy1, fx0:fx1]
+        sel = sub_a > 0.5
+        f = 1.0
+        if sel.sum() > 100:
+            figm = float(fig[fy0:fy1, fx0:fx1][sel].mean())
+            basem = float(canvas[ys0:ys1, xs0:xs1][sel].mean())
+            f = float(np.clip((basem / max(1.0, figm)) ** 0.32, 0.82, 1.02))
+        figf = fig[fy0:fy1, fx0:fx1].astype(np.float32) * f
+        figf[:, :, 0] *= 0.90; figf[:, :, 2] *= 1.07  # candlelight warmth
+        figf = np.clip(figf, 0, 255)
+        a3 = sub_a[:, :, None]
+        canvas[ys0:ys1, xs0:xs1] = (canvas[ys0:ys1, xs0:xs1] * (1 - a3) +
+                                    figf * a3)
+        print(f'[receding] p{n:02d} cx={fcx:.0f} lumF={f:.3f}')
+    cv2.imwrite(OUT, np.clip(canvas, 0, 255).astype(np.uint8),
+                [cv2.IMWRITE_JPEG_QUALITY, 95])
+    print('saved', OUT)
+
+
+if __name__ == '__main__':
+    main()

@@ -313,3 +313,23 @@ defect was the thin dark cluster at x2015–2030.
   frontal SLOTS); far heads ~67px at 1x.
 - Shipped final UNCHANGED (frontal v2, R=2.60). Adoption needs user
   approval + slot-aware identity gate + side-profile generations.
+
+## 2026-12-26 — receding layout ADOPTED as shipped final (user "Да")
+- Side gens person_NN_side_gen.jpg (p01-p05 facing right, p08-p12 facing
+  left; torso profile to table, head to camera): source-vs-side dlib
+  worst 0.945 (p05), all 10 >=0.945 PASS. Montage viewed: poses correct
+  except p04 (frontal torso) and p09 (mostly frontal) — regeneration
+  attempted but blocked by the 10-images/turn cap; seater WARP overrides
+  (p04 k0.58/shear1.1, p09 k0.72/shear0.7) simulate profile meanwhile.
+  Deferred polish: regen p04/p09 next turn with strict-profile prompts.
+- bust_cutout gained side_dir mode (default frontal path unchanged);
+  identity_embeddings gained --receding slots + --side-gens gate.
+- seat_receding_hall.py rewritten as the operative seater (1792x1008
+  slots x1.4 of gen coords, OUT_SCALE, luminance grade + warmth,
+  guided alpha, strip cutoff, ext 0.30/0.45). Finals 1x+2x rebuilt on
+  castle_hall_clean_v3.jpg; preview file removed (superseded).
+  Final 2x identity (--receding): all >=0.941 PASS (worst p12).
+- Known retained defects: p01 hands overlap p02 sleeve; p11 grey strip
+  remnant under left hand; surplus bg chairs read as hall furniture
+  (LaMa chair cleanup skipped — risk/smudge > benefit at this scale);
+  p02 far hand slightly raised. seat_clean_hall.py superseded (history).

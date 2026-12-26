@@ -29,9 +29,9 @@ PYTHONPATH=/tmp/pylibs:/tmp/idpkgs afterwards):
 
 ```bash
 bash skills/castle-banquet-uploads/scripts/setup_env.sh
-PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/seat_clean_hall.py    # 1x
-PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/seat_clean_hall.py 2  # 2x (3584px)
-PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/identity_embeddings.py --final-path faces_output/masterpiece_hall_costumed_2x.jpg
+PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/seat_receding_hall.py    # 1x (1792x1008)
+PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/seat_receding_hall.py 2  # 2x (3584x2016)
+PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/identity_embeddings.py --receding --final-path faces_output/masterpiece_hall_costumed_2x.jpg
 ```
 
 - `scripts/face_tools.py` — standalone tooling: MediaPipe landmarks (plain,
@@ -56,8 +56,8 @@ Outputs:
 - `faces_output/masterpiece_hall_clean_start.jpg` — plain-clothes seating
   in the clean hall (1792×1184)
 - `faces_output/masterpiece_hall_costumed.jpg` — all 12 in 15th-c. costume,
-  no headdresses (1792×1184); `masterpiece_hall_costumed_2x.jpg` — same at
-  3584×2368 (faces 150–236 px)
+  no headdresses, receding classroom layout (1792×1008);
+  `masterpiece_hall_costumed_2x.jpg` — same at 3584×2016 (faces 134–218 px)
 - (legacy `masterpiece_faces_castle*` / `masterpiece_hall_people.jpg`
   outputs were cleared 2026-12-26 — see Pipeline A legacy note)
 
@@ -68,11 +68,26 @@ Outputs:
 > people) and its outputs were cleared; `reconstruct_mirror_face.py`
 > and its output `person_09_full.png` (a failed mirror ghost) were
 > deleted, and the live `bust_cutout()` no longer references them.
-> The current pipeline is `seat_clean_hall.py` (Pipeline B below,
+> The current pipeline is `seat_receding_hall.py` (Pipeline B below,
 > clean hall) + `identity_embeddings.py`. Git history preserves the
 > retired builder for archaeology only.
 
 ## Pipeline B — people into the empty hall
+
+Current seating (adopted 2026-12-26, user-approved preview e308994):
+`seat_receding_hall.py` seats the 12 along a long table receding from
+the camera on `castle_hall_clean_v3.jpg` (left row p01→p05, far-end
+pair p06/p07, right row p08→p12, as in the classroom photo). Side
+seats use `person_NN_side_gen.jpg` (3/4-profile torso toward the
+table, head to camera; source gate worst 0.945) cut via
+`bust_cutout(n, side_dir=...)`; alpha clipped by signed distance to
+the seat's table-edge line (L/R/F). `seat_clean_hall.py` (frontal-row
+v2 hall, R=2.60 / per-person torso fit / pasted chairs) is SUPERSEDED
+and kept for history — do not ship from it. Identity gate for the
+receding final: `identity_embeddings.py --receding` (2x worst final
+0.941 at adoption). Steps 1–3 below describe the shared bust/tone
+method; step 2's frontal edge measurements are superseded by the
+paragraph above.
 
 1. Bust cutouts: selfie-segmentation + component containing the face centre,
    intersected with head+torso ellipses; per-person neighbour trims
