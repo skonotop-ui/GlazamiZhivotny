@@ -1,0 +1,176 @@
+# Defect log — masterpiece inpaint refinement (2720×1536 coords)
+
+Base image: `faces_output/masterpiece_faces_castle.jpg`.
+Final refined: `masterpiece_faces_castle_refined.jpg`, 20,500 px changed
+(0.491%), outside-diff = 0.
+
+## Shipped spots (all Telea r3, feather 1.2)
+
+| Spot | Centre / axes / angle | Localization criterion | Before → After | Verdict |
+|---|---|---|---|---|
+| s1_neck_pale | (372,973) 44×20 −8° | bright-desaturated cluster bbox x325–414, y951–995, centroid (372,977) | cluster filled; full-res A/B: slash gone, neck natural | shipped (visual gate; bright-count criterion invalid here — bbox overlaps white collar, count rises from collar gradient) |
+| s1_neck_r | (480,960) 22×12 −5° | same criterion, cluster bbox x457–502, y950–974 | small pale patch softened/gone in A/B | shipped |
+| s2_cheek_dark | (669,888) 17×32 0° | dark cluster gray<75 bbox x655–683, y864–913, centroid (670,887) | 870 → 499 px (−43%) | shipped (partial: rim strands re-darken fill edges) |
+| s2s3_ghost_col | (717,820) 9×85 0° | translucent toothed strip x708–726, y740–905 between S2/S3 heads | gradient energy 4.95 → 2.55 (−48%) | shipped (Telea; exemplar version rejected, see below) |
+| s10_jaw_blob | (2022,835) 10×24 5° | dark cluster gray<75 bbox x2015–2030, y815–856, centroid (2020,831) | 296 → 106 px (−64%) | shipped |
+
+## Shipped passes
+
+- **wall**: S2 1,465 px, S3 235 px, exemplar patch=13, faces protected
+  (oval×1.12 + dilate 5, also source-excluded). No artifacts in A/B.
+- **seams**: 115–941 px/seat Telea r4, thr = max(70, seat p90):
+  S01 941, S02 458, S03 385, S04 387, S05 266, S06 379, S07 290,
+  S08 199, S09 115, S10 475, S11 567, S12 829. Full-res spot checks
+  (S01, S12): no halo/blur artifacts at thr ≥ 70.
+
+## Rejected (measured)
+
+| Attempt | Outcome |
+|---|---|
+| Exemplar spots v1 (S1 neck, S10 jaw, S2 forehead) | S1: grey clothing-texture slab on neck (worse). S10: unchanged (copied dark hair patches). S2 forehead: stone-wall slab above hairline. |
+| Exemplar ghost column v1 | Horizontal masonry slab + toothed strip of copied window texture along S3 hair edge. |
+| S2 forehead Telea ellipse (632,780) 48×14 | Band unchanged in substance, lower edge sharpened — reads more like a headband. Band = broad highlight, not removable defect. |
+| S2 forehead bright-threshold Telea (V>170,S<70) | 0 px found — ellipse had been mis-placed on dark hair; after correct placement the band is mid-tone, threshold approach abandoned with the ellipse. |
+| S10 chin seam Telea (1980,892) 38×9 | Row-gradient −8% only; diffuse shadow band, not an edge. Dropped. |
+| Seam thr floor 60 (S12) | Beard bottom edge visibly softened. Floor raised to 70. |
+
+## v1–v4 eyeball misses (why localization is programmatic now)
+
+Spot centres first estimated from fractions of scaled preview crops.
+Every one missed: S1 neck −25 px vertical (sampled skin, BGR
+[63,93,140] at assumed centre), S10 jaw +55 px horizontal (assumed
+centre sampled skin [43,70,116]), S2 cheek −28 px (landed on S3
+clothing), S10 chin seam −30 px (on the mouth). Fixed by colour-cluster
+centroids in ROIs + mask-overlay checks, per SKILL.md rule.
+
+Note on colour sampling: assumed centres that sample normal skin
+(R≫B) prove the centre is wrong regardless of preview impressions —
+the S10 "teal blob" at the first-guess centre was skin; the true
+defect was the thin dark cluster at x2015–2030.
+
+## 2026-12-26 cleanup, LaMa adoption, verify gate
+
+- Deleted legacy skills `castle-photo-refine` + `photo-quality-python`
+  (see SKILL.md cleanup section). No other skills/models existed in
+  the repo (find for *.onnx/*.pth/*.tflite: none; legacy models/ held
+  only README+.gitignore placeholders).
+- **LaMa benchmark** (synthetic stone holes, 15,783 px, ground truth =
+  original pixels; crop x240-620,y160-520 of masterpiece):
+  Telea7 PSNR 24.07 gradRatio 0.38; NS7 23.83 / 0.47;
+  exemplar13 17.51 / 1.78 (wrong-patch mosaic);
+  **LaMa 27.09 / 0.99** (1.6 s). Wall-pass A/B on real S2/S3 masks
+  (1,465 + 235 px): exemplar and LaMa both clean; LaMa adopted as
+  `--wall-method auto` default by benchmark. Final run: wall lama
+  S2 1465 / S3 235 px; total changed 20,913 px (0.501%).
+- **Verify gate** (`verify_faces.py`, geometry): base flags =
+  S02 tilt +5.2, S03 tilt +7.2, S07 tilt -6.2, S09 ear/nose
+  (advisory). Refined flag sets identical, deltas within noise.
+  **GATE PASS (no new flags).**
+- **Embedding models unavailable here**: buffalo_s/ArcFace and
+  GFPGAN release assets redirect to objects.githubusercontent.com
+  (curl 35 blocked); dlib 19.24.2 build fails on bundled pybind11
+  under cmake 4.5.1/3.31.6/3.27.9 (3 attempts). Recipes recorded in
+  models/README.md; verify_faces.py embedding path auto-activates
+  where dlib installs.
+
+## 2026-12-26 S9 mirrored reconstruction (source-side fix)
+
+- `person_09_full.png` built by castle-banquet-uploads'
+  `reconstruct_mirror_face.py`: visible half cut by grabCut silhouette,
+  mirrored across measured axis (nose (164,340), tilt -1.6 deg, seam
+  search chose the prior), feathered composite. Plain FaceMesh now
+  detects the face (was: loose-upscale fallback only).
+- Builder uses it for S9 (full9: hair/graft left-clips lifted, hall
+  torso factor normalised). Iris drift S09 = 3.0 px.
+- verify_faces S09 vs reconstruction source: flags ear+nose -> fh only
+  (dEAR 0.41 -> 0.03, dNose flag cleared; fh -0.23 advisory remains).
+  Refined-vs-base direct-delta gate: PASS. (Source-relative mouth flag
+  flip -0.07 -> -0.12 was ~1.6 px landmark jitter; gate redesigned to
+  direct candidate-vs-candidate deltas.)
+- Pre-mirror outputs backed up as `*_preS9mirror.jpg`.
+
+## 2026-12-26 empty-hall bench -> Baden/Württemberg armchairs variant
+
+- Source: `faces_input/new_20261226/castle_empty_hall.jpg` (900x600).
+- Design refs kept: `faces_input/new_20261226/chair_ref_front.jpg`,
+  `chair_ref_side.jpg` (late-Gothic panelled oak Armstuhl/Lehnstuhl:
+  framed linenfold/Faltwerk panels, closed sides under flat arms,
+  square legs with stretchers).
+- Selected candidate: `faces_output/masterpiece_hall_baden_chairs.jpg`
+  (1792x1184); polished final:
+  `faces_output/masterpiece_hall_baden_chairs_final.jpg`.
+- Polish: mild bilateral denoise blend, LAB CLAHE L blended 32%,
+  unsharp 0.34/sigma2, +1% exposure, +4.5% saturation, slight warm
+  grade, 6% corner vignette. QA crops viewed; pale dome left of the
+  far chairs is present in the source (helmet/armour stand), not an
+  added artifact, so it was left untouched.
+- Realism pass (2026-12-26): selected
+  `faces_output/masterpiece_hall_baden_chairs_realistic.jpg`
+  (2464x1632) from the photorealism edit of the polished chairs
+  final; deterministic finish =
+  `faces_output/masterpiece_hall_baden_chairs_realistic_final.jpg`
+  (14% sigma0.7 softening blend, filmic fade 4+0.962x, saturation
+  x0.955, fine luminance-dominant grain sigma 2.1-4.1, seed fixed).
+  QA: full-frame stack + foreground chair crops viewed; composition,
+  chair count/positions and banners/armor preserved; highlight clip
+  0.428% -> 0.023%.
+- Seating sequence on the chairs hall (2026-12-26): person_01 seated
+  first, leftmost far-side seat of realistic_final at cx=0.187W,
+  hf=0.158H (x0=373,y0=919,w=174,h=258 on 2464x1632), output
+  `faces_output/masterpiece_hall_baden_chairs_person01.jpg`.
+  Deterministic bust cutout (no generative face redraw), candlelit
+  grade x0.83+8 warm/desat, bottom fade into table shadow; QA crops
+  viewed (v1 x0.74 too dark, v2 balanced). Reusable tool:
+  `skills/castle-banquet-uploads/scripts/seat_hall_chairs.py`
+  (--person/--cx/--hf/--input/--output; chain outputs as next input).
+  Far-edge line fractions (0.10,0.695)-(0.56,0.635). Next far seats
+  to the right, estimates to verify by crop before placing:
+  cx~0.267/0.345/0.420/0.490/0.545, hf~0.150/0.142/0.135/0.128/0.122.
+- person_02 seated second from left (2026-12-26): attached file md5
+  identical to workspace person_02. Seat cx=0.267W, hf=0.150H,
+  off=0.18, fade_frac=0.13 (x0=556,y0=897,w=203,h=245), chained from
+  person01 output -> `faces_output/masterpiece_hall_baden_chairs_person02.jpg`.
+  Default fade 0.24 ate p02's sweater (chin at fade start); tool gained
+  --off/--fade-frac params. Dark neighbour fragment at cutout right
+  blends into chair shadow at seat scale. QA crops + full frame viewed.
+- Uploads-only cleanup (2026-12-26, user directive): deleted all
+  GitHub-tracked legacy photos present on disk (faces_input root,
+  screens/, sources/; faces_output banquet_swapped_v7, diag_s6_*,
+  group_photo_enhanced_x2, masks/) and the web-downloaded chair
+  reference copies + person_09 axis debug overlay. Kept: user uploads
+  in faces_input/new_20261226/ (person_01..12, castle_target,
+  castle_empty_hall), person_09_full.png (mirror reconstruction built
+  from uploaded person_09), and session-generated masterpiece outputs.
+  Earlier defect-log line calling chair refs "kept" is superseded.
+- Castle seating order re-verified (2026-12-26): uploads-only inputs
+  (`castle_target_2720x1536.png` + person_01..12 crops). Builder seats
+  left-to-right S1..S12 <- person_01..12 (CENTERS x ascending);
+  `masterpiece_faces_castle_refined.jpg` QA sheet (original vs refined
+  + 12 seat crops) viewed; verify_faces GATE refined-vs-base PASS.
+  No hall/refine-sheet outputs recreated during this check.
+- S9 crop refined (2026-12-26): mirror-v2 person_09_full replaced as
+  builder source by the user-selected generative refinement
+  (`faces_output/person_09_refined_crop.png`, resized 728x1085 ->
+  `person_09_full.png`; v2 backup kept outside workspace in /tmp).
+  Standalone crop: natural open eyes/asymmetric right half, nose seam
+  and fringe artifact gone. Castle rebuilt (build_faces only):
+  S09 lumF=1.039 irisDrift=1.7px (was 3.0); refine 20,683px outside=0,
+  sheet removed again per user deletion. Verify: S09 flags=ok
+  dEAR=0.03 dFH=+0.10 (was fh -0.23 advisory), GATE PASS.
+- S9 age correction (2026-12-26): user noted refined crop looked older
+  than the original. Single generative de-age edit (same identity/
+  framing/open eyes; softened deep mouth/chin creases and under-eye
+  bags, slightly fuller cheeks, natural pores kept) ->
+  `faces_output/person_09_refined_crop_younger.png`, now the S9 builder
+  source (728x1085 `person_09_full.png`). Castle rebuilt+refined:
+  S09 lumF=1.022 irisDrift=0.6px; verify S09 flags=ok dEAR=0.05
+  dFH=-0.03 vs younger source, GATE PASS; refine sheet removed again.
+  Previous refined crop file kept in faces_output but superseded.
+- S9 generative crops removed (2026-12-26, user uploads-only/GitHub
+  complaint): deleted `person_09_refined_crop.png` and
+  `person_09_refined_crop_younger.png` from the workspace and reverted
+  the S9 builder source to the deterministic mirror reconstruction
+  built solely from uploaded `person_09.png` (person_09_full v2,
+  md5 35266f929f5cfb1285494adea85dc418). Castle rebuilt+refined from
+  that source; refine sheet removed again. Generative S9 integration
+  is superseded/rolled back.

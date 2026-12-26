@@ -1,0 +1,170 @@
+---
+name: castle-banquet-uploads
+description: Build maximal-quality, maximal-recognizability castle banquet photos purely from the user's uploaded files (person crops + castle photos) — face+hair grafting onto the castle-PNG people and/or seating the 12 people in the empty hall. Use when asked to create/redo the castle banquet masterpiece from those uploads.
+---
+
+# Castle Banquet from Uploads — skill
+
+Produce the castle banquet photo(s) from the user's own files only, with the
+best achievable identity recognizability and clean integration. No repository
+assets (no old portraits, no prior finals) are used as inputs.
+
+## Inputs (exact files)
+
+All in `faces_input/new_20261226/` (copies of the user's chat uploads):
+
+| File | Role |
+|---|---|
+| `person_01.png` … `person_12.png` | the 12 people; seat N ← person_N (identity order, verified by landmark overlays) |
+| `castle_target_2720x1536.png` | castle photo **with** people at the table (large faces live here) |
+| `castle_empty_hall.jpg` (900×600) | the original empty hall (wide shot) |
+
+## Tools
+
+Run from repo root (deps: opencv-python-headless, mediapipe, numpy):
+
+```bash
+python3 skills/castle-banquet-uploads/scripts/build_masterpiece.py
+```
+
+- `scripts/face_tools.py` — standalone tooling: MediaPipe landmarks (plain,
+  tight-ROI multi-face, loose-upscale fallback), selfie-segmentation person
+  masks, oval masks, grabCut silhouette, gentle luminance factor.
+- `scripts/build_masterpiece.py` — both composites + contact sheet.
+- `scripts/reconstruct_mirror_face.py` — rebuild a whole face for
+  person_09 from its visible half (mirror across the measured midline,
+  seam-optimized, grabCut-silhouette region) → `person_09_full.png`.
+
+Outputs:
+
+- `faces_output/masterpiece_faces_castle.jpg` — faces+hair on the castle-PNG
+  people (**maximum recognizability**: faces are 3–4× larger than in the hall)
+- `faces_output/masterpiece_faces_sheet.jpg` — per-seat SRC check sheet
+- `faces_output/masterpiece_hall_people.jpg` — people seated in the empty hall
+
+## Pipeline A — faces+hair onto castle-PNG people
+
+1. Target landmarks per seat: tight MediaPipe ROI around Haar centres
+   (`CENTERS` in the script, measured on the uploaded PNG).
+2. Source landmarks per crop; `person_09` needs the loose-upscale fallback
+   (its face is partly occluded by the neighbouring blonde) — unless
+   `person_09_full.png` exists (mirrored reconstruction, see Tools):
+   then the builder uses it as the S9 source and lifts the S9
+   left-only hair/graft clips below. Rebuild it with
+   `scripts/reconstruct_mirror_face.py` (axis measured on a labelled
+   grid: nose (164,340), tilt –1.6°; mesh axes on this crop are biased
+   +10–27 px by the occluder and must not be trusted).
+3. Warp source by partial-affine (similarity) source-oval → target-oval.
+4. Hair: selfie-segment the source crop, warp the mask with the same affine,
+   subtract the warped face oval, restrict to a head ellipse, keep only side
+   hair below the chin; bald seats (6, 7) get a thin side band at α≤0.55.
+5. Excess target hair (target silhouette minus warped source silhouette,
+   neighbours' faces excluded) is exemplar-inpainted before compositing
+   (see the inpainting study below).
+6. Face graft: mask = warped-oval×1.03 ∩ target-oval×1.06, feathered; gentle
+   scalar luminance `(meanBase/meanSrc)**0.3` clipped to [0.90, 1.08];
+   `seamlessClone`. Seat 9 (occluded crop) is additionally clipped to the left
+   part of the oval. Order: S9 before S8/S10.
+7. **Gate:** view the contact sheet; check iris drift printed per seat.
+   A seat ships only if the face reads as its person on the sheet.
+
+## Pipeline B — people into the empty hall
+
+1. Bust cutouts: selfie-segmentation + component containing the face centre,
+   intersected with head+torso ellipses; per-person neighbour trims
+   (p03 left cheek, p10 bottom forehead, p07 bottom spikes, p01 sleeve);
+   closing + erosion; bbox crop.
+2. Placement (table geometry measured on a 5% grid over the upload):
+   far edge (10%, 71.5%) → (52%, 66%), near-left edge (0, 84.5%) → (17%, 79.5%).
+   Two depth rows along the far edge — back row (p02, p04, p06, p08, p09, p12;
+   p09 sits back because her crop is occluded/blurry — smaller, clip line
+   shifted up 3.7% of H, depth blur σ0.6, p09 σ0.8) and front row (p03, p05,
+   p07, p10, p11, larger, σ0.3) — plus p01 foreground at the
+   near-left end. Bodies clipped at the table-edge lines (table occlusion).
+3. Tone: gentle luminance to local surroundings (clip [0.88, 1.06]) + slight
+   warm candlelight tint (R×1.04, B×0.95); soft contact shadow under each bust.
+
+## Quality rules (hard-won)
+
+- **Recognizability first:** identity comes from the grafted face at seat
+  scale. Never std-stretch colour; luminance scalar only.
+- **Hair follows the real silhouette** (segmentation), never ellipse stamps
+  over the forehead.
+- **Per-seat acceptance:** any seat that doesn't read as its person on the
+  sheet is redone with different parameters or left, never shipped blind.
+- **No fake detail:** don't upscale/sharpen the 900×600 hall to invent faces;
+  wide-shot faces are inherently small (see Limits).
+
+## Known limits (honest)
+
+- `person_09` is occluded in her original crop (~half face covered by
+  the blonde neighbour). The mirrored reconstruction
+  (`person_09_full.png`) restores a complete, identity-consistent face
+  (verify_faces: EAR delta 0.41 → 0.03, nose flag gone; drift 3.0 px),
+  so her seat is now whole — but it remains the softest seat: the
+  source is blurry and the reconstructed half assumes symmetry. A clean
+  frontal portrait would still upgrade it if ever supplied.
+- Seats 2–3 of the castle PNG: the generated target hair volume (big white /
+  red curls) exceeds the sources' hair (dark, pulled back / dark bob);
+  excess removal trades halo vs floating-head artefacts — faces stay correct,
+  hair partially remains the target's.
+- Hall wide shot (900×600): faces ≈30–45 px — recognizable as people/identity
+  at full view, not portrait-sharp. For large faces use Pipeline A.
+
+## Rejected approaches (do not retry)
+
+- Reverse crop→seat mapping (person_13−N): wrong identities (v1 accident).
+- Telea/clone excess-hair removal beyond the silhouette method on S2/S3:
+  halos and "floating heads" (tested three ways).
+- Single row of 11 in the hall: heads merge into a band (spacing < head width).
+- Foreground p11/p12 pair in the hall: head-closeup crops overflow the frame.
+
+## Inpainting study (2026-12-26)
+
+Goal: fill excess-hair zones (target silhouette minus source silhouette)
+behind heads, where the background is mostly stone wall.
+
+Families considered:
+
+- **Diffusion (Telea fast-marching, Navier-Stokes)** — rim-inward weighted
+  averaging / vorticity transport. Good on thin scratches; on large textured
+  holes it smears. Measured locally: error grows ~4x from scratches to a
+  same-size solid block in OpenCV's own comparison.
+- **Exemplar-based (Criminisi et al. 2004)** — patch copy in best-first order
+  P = C·D (confidence × isophote data term): structure propagates first,
+  then texture. Excels on repetitive textures (stone, brick).
+- **PatchMatch (Barnes et al. 2009)** — coherence-propagated approximate
+  nearest-patch search; makes exemplar search orders of magnitude faster
+  (the lineage behind Photoshop Content-Aware Fill). Not needed yet: our
+  ROIs are small (exhaustive masked-SSD search runs 0.2–0.5 s per seat).
+- **LaMa (FFC)** — image-wide receptive field in early layers; strong on
+  repetitive structures and resolution-robust (trained 256², works at
+  1536²), but struggles under strong perspective distortion — which our
+  receding stone walls have. Requires downloading a model; not adopted
+  under the uploads-only rule. Revisit only with an explicit go-ahead.
+
+Local A/B on the real S2/S3 excess masks (Telea vs Navier-Stokes vs
+exemplar-11): zones are thin crescents (0.8–2.6k px, mostly wall/neighbour
+hair edges), so methods are within noise of each other; exemplar keeps
+stone texture instead of smearing and is bit-exact outside the mask.
+
+Adopted: `face_tools.exemplar_inpaint(..., patch=11)` for all excess fills.
+
+Rejected after testing: hair-silhouette-only excess (fill everything outside
+the source *hair*, not the person silhouette) — only +0.6–1.4k px, visually
+marginal, and larger removals historically produced halos / floating heads.
+The remaining S2/S3 target-curl volume lies *inside* the source silhouette;
+that is a coverage limit, not an inpainting problem.
+
+## Refinement pass (inpainting)
+
+After building, run `castle-inpaint-refine` (sibling skill) for the
+controlled second stage: measured Telea spots, graft-seam rings, and
+the S2/S3 wall shave (LaMa ONNX when present — fetch weights with its
+`scripts/download_models.py`). It writes `masterpiece_faces_castle_refined.jpg`,
+verifies identity preservation (`verify_faces.py`). (Legacy `castle-photo-refine` and
+`photo-quality-python` skills were deleted 2026-12-26 as superseded /
+hindering; see castle-inpaint-refine SKILL.md cleanup section.)
+Standing rule: castle-inpaint-refine's end-of-response revision ritual
+(audit skills/models; delete hindering, add critically necessary) applies
+to both skills — see its SKILL.md.

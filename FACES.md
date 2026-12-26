@@ -39,7 +39,7 @@ FACES.md                               этот индекс
 
 | Файл | md5 | Что это |
 |---|---|---|
-| `faces_output/castle_table_complete_v39.jpg` | `5ceb5ac649965544f2665e54a1809fa7` | **ФИНАЛ замка (главная линия от 19_)** (1344×756; S9 чистый слоевой сдвиг за соседей, без патчей) |
+| `faces_output/masterpiece_faces_castle_refined.jpg` | `0201338fe63ca014eff4f2be2022a4fe` | **ФИНАЛ замка (uploads-линия)** (2720×1536; сборка castle-banquet-uploads + inpaint-refine; S9 — зеркальная реконструкция) |
 | `faces_output/versions/castle_table_complete_v38.jpg` | `ea7bfeb84c291ec50231bb0fd570fcb1` | Архив: v38-I (seamless-патчи корпуса S9; шов на ×3 коридора — отклонён по развилке F vs I) |
 | `faces_output/versions/castle_table_complete_v37.jpg` | `f820d6948cf61eb64faa6f6fb4c23e4d` | Архив: v37 (S9 полуприкрытие dx≈34, оба глаза; кисти S12 ticks) |
 | `faces_output/versions/castle_table_complete_v33.jpg` | `513e75226f8e8ad48d438336beaee977` | Архив: v33 (S9 исправленная позиция; все 12 лиц точечно) |
@@ -77,7 +77,7 @@ faces_input/
   sources/                       сырьё кропов: 14_, 16_, 23_bald_man_black_direct,
                                  24_blonde_alt_angle, 25_darkwoman_square
 faces_output/
-  castle_table_complete_v39.jpg   ФИНАЛ главной линии; v38, v37, v33, v32, v31, v30, v29, v28, v26, v24, v23, v21, v18, v17, v16, v15 и v14 — в versions/ (архивы)
+  masterpiece_faces_castle_refined.jpg   ФИНАЛ uploads-линии; v38, v37, v33, v32, v31, v30, v29, v28, v26, v24, v23, v21, v18, v17, v16, v15 и v14 — в versions/ (архивы)
   banquet_swapped_v7.jpg          ФИНАЛ банкета
   masks/        hairmask_crop8.png, hairmask_crop9.png, beardmask_crop10.png
   tests/        листы проверок (gitignored): upload_faces_grid / upload_hands /
