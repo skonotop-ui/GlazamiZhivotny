@@ -16,8 +16,8 @@ All in `faces_input/new_20261226/` (copies of the user's chat uploads):
 | File | Role |
 |---|---|
 | `person_01.png` … `person_12.png` | the 12 people; seat N ← person_N (identity order, verified by landmark overlays) |
-| `faces_input/clean_start/castle_hall_clean_v2.jpg` | current hall background (1792×1184; foreground empty chairs clone-patched out; falls back to `castle_hall_clean.jpg` if absent) |
-| `faces_input/clean_start/chair_back_cutout.png` | generated dark-oak chair back pasted behind every sitter (source: `chair_back_asset.jpg`) |
+| `faces_input/clean_start/castle_hall_clean_v3.jpg` | current hall background (1792×1008 receding long-table hall, telephoto ~2.3×; superseded v1/v2 backgrounds and chair assets deleted 2026-12-26, recoverable from git history) |
+| `person_NN_seated_gen.jpg` / `person_NN_side_gen.jpg` per seat | accepted generated busts: far row uses seated frontal gens; side seats use turned side gens (torso ~45° to table, head to camera) when present (see `bust_cutout` precedence) |
 | `person_02/03/09_restored_gen.png` | generative identity baselines for occluded crops (used by `identity_embeddings.py`) |
 
 ## Tools
