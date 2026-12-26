@@ -628,3 +628,22 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   Residual known defects now: thin pale strips under FG hands at
   100% (corner harvest skipped: redrawn hands/seam risk), far-row
   faces still slightly bright vs fireplace (accepted audit state).
+
+## 2026-12-26 — p01 hand check: fingertip clip ghost fixed; fusion remains
+- User asked to check the back of p01's (left woman #1) right hand
+  at 100% on the 2x final. Found: (1) fingertips semi-transparent —
+  the table-edge line-clip fade (EXT_OV 1.2) crossed the fingers
+  where the hand overhangs the table silhouette; (2) fingers fused
+  at the tips into one rounded mass, thumb not discernible on the
+  near edge; (3) dorsum skin smooth/waxy (minor, gen-inherited).
+- The source side gen's hand is CORRECT (separated fingers, ring
+  visible): fusion arises in the seating chain (gen->slot downscale
+  ~0.5x at 1x + below-chin vertical compression 0.75 + remap).
+  Experiments raising p01's compression to 0.85 failed (hand pushed
+  into the strip-cut fade; grooves did not return) — reverted.
+- Fix kept: EXT_OV p01 1.2->1.45 only (one line). Fingertips now
+  opaque over the table corner; gate unchanged (p01 .971, worst
+  source .944 PASS).
+- Accepted residual: fused fingertips visible only at 2x 100%
+  (invisible at 1x). A real fix needs a bust regen with the hand
+  larger in frame — identity risk not justified for this defect.

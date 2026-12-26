@@ -84,7 +84,7 @@ ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # camera across the table).
 WARP = {1: (0.85, 1.15), 12: (0.74, 1.15)}  # FG pair: p01 wider torso; p12 k=0.74 slims fur collar off p11's jaw (decompression 2026-12-26)
 STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12: 1.78}  # cut just below gen hands on each side seat (measured hand depths); far row unaffected
-EXT_OV = {1: 1.2, 2: 0.9, 3: 0.9, 4: 0.9, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.2}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
+EXT_OV = {1: 1.45, 2: 0.9, 3: 0.9, 4: 0.9, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.2}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
 
 
 def line_AB(key):
