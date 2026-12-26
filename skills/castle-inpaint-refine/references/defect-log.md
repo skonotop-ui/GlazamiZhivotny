@@ -259,3 +259,10 @@ defect was the thin dark cluster at x2015–2030.
 - YuNet detector: same LFS/release block (opencv_zoo) — not addable now; Haar+MediaPipe ROI centre-pick remains operative.
 - Guided-filter alpha refinement ADDED to face_tools.guided_alpha (pure cv2, no new deps): benchmarked p01 spill 64.9->51.4 / halo 0.024->0.013, p12 55.2->51.4 / 0.090->0.090; visual A/B clean. Optional step, NOT seater default pending user visual approval.
 - SAM / BiRefNet matting nets, SR (ESRGAN/CodeFormer/GFPGAN): weights on blocked hosts and/or policy-blocked (hallucinated detail) — not added.
+
+## 2026-12-26 — classroom-photo proportions transferred (user instruction)
+- User supplied the framed classroom group photo (`pir_card.png`, "Наш средневековый пир") and asked to measure head->table distance per person there and transfer to the castle seats.
+- Method: MediaPipe FACE_OVAL crown/chin per head (Haar boxes + mesh_roi); tableY = tabletop surface at torso depth (elbow/forearm level) picked from grid tiles. R = (tableY-crown)/headH: p01 1.70, p02 2.13, p03 2.20, p04 2.06, p05 1.59, p06 2.18, p07 2.30, p08 2.33, p09 2.36 (interpolated: face occluded behind p08/p10, no reliable mesh), p10 2.39, p11 2.31, p12 2.57. Mean 2.16 (castle was uniform ~1.60).
+- Disambiguation on the right side: Haar (1317,663) is the blue-Adidas man (p11, oval cx1363 crown669 headH72), NOT the long-blonde p10; p10 oval from targeted probe cx1335 crown599 headH57. Cup false-positive at (1066,655) excluded.
+- Caveats: p05 face partly hidden behind p04 (headH 48px, R unreliable) — his castle seat consequently sits lower than neighbours (visible dip at centre). Side-view tabletop picks carry ~±0.2-0.3 headH uncertainty.
+- Applied: slot face_cy recomputed per seat as edge(cx) - R*faceH + faceH/2 (shifts -2..-117px). Hands now engage the tabletop edge for most seats; the gen tabletop strip seam under centre hands is more exposed (known residual). Finals 2x identity re-verified: all slots >=0.933 PASS (p11 lowest).

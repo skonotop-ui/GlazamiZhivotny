@@ -51,23 +51,25 @@ OUT = os.path.join(ROOT, 'faces_output',
 # 13% of width); clip_y is the table/chair line where alpha ends.
 # Face sizes follow the hall's perspective (wide shot: heads 75-118px).
 SLOTS = [
-    (1, 215, 693, 112, 905),
-    (2, 380, 679, 100, 890),
-    (3, 520, 677, 92, 875),
-    (4, 650, 663, 85, 862),
-    (5, 765, 662, 79, 852),
-    (6, 855, 654, 75, 845),
-    (7, 935, 643, 75, 845),
-    (8, 1020, 673, 81, 855),
-    (9, 1110, 705, 87, 872),
-    (10, 1215, 746, 95, 892),
-    (11, 1340, 741, 105, 918),
-    (12, 1480, 724, 118, 950),
+    (1, 215, 678, 112, 905),
+    (2, 380, 629, 100, 890),
+    (3, 520, 619, 92, 875),
+    (4, 650, 627, 85, 862),
+    (5, 765, 660, 79, 852),
+    (6, 855, 610, 75, 845),
+    (7, 935, 592, 75, 845),
+    (8, 1020, 612, 81, 855),
+    (9, 1110, 642, 87, 872),
+    (10, 1215, 668, 95, 892),
+    (11, 1340, 668, 105, 918),
+    (12, 1480, 607, 118, 950),
 ]
 # Table far-edge polyline in the hall background (1x coords, measured on
 # castle_hall_clean.jpg): figures terminate along this line (they sit
 # BEHIND the far edge; tabletop/dishes in front stay visible). Face
-# centres above are placed ~1.4*faceH above the edge at their cx (head,
+# centres above are placed per-person R*faceH above the edge at their cx
+# (R measured 2026-12-26 on the classroom group photo: crown->tabletop
+# in head heights, per seat; head,
 # neck and upper chest above the table, per-person lean jitter included).
 EDGE_PTS = [(0, 838), (200, 814), (500, 778), (800, 742), (950, 725),
             (1100, 800), (1250, 862), (1792, 837)]
