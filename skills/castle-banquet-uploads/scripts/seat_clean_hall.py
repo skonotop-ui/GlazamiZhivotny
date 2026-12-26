@@ -47,19 +47,36 @@ OUT = os.path.join(ROOT, 'faces_output',
 # 13% of width); clip_y is the table/chair line where alpha ends.
 # Face sizes follow the hall's perspective (wide shot: heads 75-118px).
 SLOTS = [
-    (1, 215, 705, 112, 905),
-    (2, 380, 695, 100, 890),
-    (3, 520, 685, 92, 875),
-    (4, 650, 678, 85, 862),
-    (5, 765, 672, 79, 852),
-    (6, 855, 668, 75, 845),
-    (7, 935, 668, 75, 845),
-    (8, 1020, 675, 81, 855),
-    (9, 1110, 685, 87, 872),
-    (10, 1215, 700, 95, 892),
-    (11, 1340, 720, 105, 918),
-    (12, 1480, 745, 118, 950),
+    (1, 215, 659, 112, 905),
+    (2, 380, 649, 100, 890),
+    (3, 520, 649, 92, 875),
+    (4, 650, 637, 85, 862),
+    (5, 765, 638, 79, 852),
+    (6, 855, 631, 75, 845),
+    (7, 935, 620, 75, 845),
+    (8, 1020, 649, 81, 855),
+    (9, 1110, 679, 87, 872),
+    (10, 1215, 717, 95, 892),
+    (11, 1340, 709, 105, 918),
+    (12, 1480, 689, 118, 950),
 ]
+# Table far-edge polyline in the hall background (1x coords, measured on
+# castle_hall_clean.jpg): figures terminate along this line (they sit
+# BEHIND the far edge; tabletop/dishes in front stay visible). Face
+# centres above are placed ~1.4*faceH above the edge at their cx (head,
+# neck and upper chest above the table, per-person lean jitter included).
+EDGE_PTS = [(0, 838), (200, 814), (500, 778), (800, 742), (950, 725),
+            (1100, 800), (1250, 862), (1792, 837)]
+# small per-figure roll (degrees, + = counter-clockwise) so the row is
+# not a clone stamp of identical upright busts
+ROT = {1: -2.0, 2: 1.5, 3: -1.0, 4: 2.0, 5: -1.5, 6: 1.0,
+       7: -1.0, 8: 1.5, 9: -2.0, 10: 1.0, 11: -1.5, 12: 2.0}
+
+
+def edge_y(x1):
+    xs = np.array([p[0] for p in EDGE_PTS], float)
+    ys = np.array([p[1] for p in EDGE_PTS], float)
+    return np.interp(x1, xs, ys)
 
 
 def main():
@@ -118,10 +135,30 @@ def main():
                           0, 255).astype(np.uint8)
         alpha = cv2.resize(m, (w2, h2), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
         alpha = cv2.GaussianBlur(alpha, (0, 0), 1.4 * OUT_SCALE)
+        # per-figure roll around the face centre (posture variety)
+        ang = ROT.get(n, 0.0)
+        if abs(ang) > 0.01:
+            Mrot = cv2.getRotationMatrix2D(
+                (scale * ocx, scale * ocy), ang, 1.0)
+            fig = cv2.warpAffine(fig, Mrot, (w2, h2), flags=cv2.INTER_CUBIC,
+                                 borderValue=(0, 0, 0))
+            alpha = cv2.warpAffine(alpha, Mrot, (w2, h2),
+                                   flags=cv2.INTER_LINEAR,
+                                   borderValue=0.0)
         x0 = int(round(fcx - scale * ocx)); y0 = int(round(fcy - scale * ocy))
-        cx = fcx; bottom_y = clip_y
-        # clip at the slot's table/chair line (feathered by the blur above)
-        alpha[(np.arange(h2) + y0) > clip_y + 1.5, :] = 0
+        cx = fcx
+        # terminate at the table far-edge line (soft clip); seated v3
+        # busts extend further (forearms/hands resting on the table)
+        seated = os.path.exists(os.path.join(
+            B.UP, f'person_{n:02d}_seated_gen.jpg'))
+        ext = faceH_t * (0.50 if seated else 0.10)
+        bottom_y = edge_y(fcx / OUT_SCALE) * OUT_SCALE + ext
+        gxs = (np.arange(w2) + x0) / OUT_SCALE
+        yline = edge_y(gxs) * OUT_SCALE + ext
+        rows = (np.arange(h2) + y0)[:, None]
+        soft = np.clip(0.5 + (yline[None, :] - rows) /
+                       max(2.0, faceH_t * 0.10), 0.0, 1.0)
+        alpha = alpha * soft.astype(np.float32)
         xs0, xs1 = max(0, x0), min(W, x0 + w2); ys0, ys1 = max(0, y0), min(H, y0 + h2)
         if xs1 <= xs0 or ys1 <= ys0:
             continue
@@ -138,6 +175,18 @@ def main():
         figf = np.clip(figf, 0, 255)
         sh = cv2.GaussianBlur(sub_a, (0, 0), 5 * OUT_SCALE) * 0.18
         canvas[ys0:ys1, xs0:xs1] *= (1 - sh[:, :, None])
+        # soft contact shadow where the torso meets the table edge
+        _ex = int(round((edge_y(fcx / OUT_SCALE) * OUT_SCALE + ext * 0.4)))
+        _rx, _ry = int(faceH_t * 1.25), max(4, int(faceH_t * 0.30))
+        _pad = int(faceH_t * 0.6) + 8
+        _cx0, _cy0 = max(0, int(fcx) - _rx - _pad), max(0, _ex - _ry - _pad)
+        _cx1 = min(W, int(fcx) + _rx + _pad); _cy1 = min(H, _ex + _ry + _pad)
+        if _cx1 > _cx0 and _cy1 > _cy0:
+            _sm = np.zeros((_cy1 - _cy0, _cx1 - _cx0), np.float32)
+            cv2.ellipse(_sm, (int(fcx) - _cx0, _ex - _cy0), (_rx, _ry),
+                        0, 0, 360, 1.0, -1)
+            _sm = cv2.GaussianBlur(_sm, (0, 0), max(2.0, faceH_t * 0.18))
+            canvas[_cy0:_cy1, _cx0:_cx1] *= (1 - 0.22 * _sm[:, :, None])
         a3 = sub_a[:, :, None]
         canvas[ys0:ys1, xs0:xs1] = canvas[ys0:ys1, xs0:xs1] * (1 - a3) + figf[fy0:fy1, fx0:fx1] * a3
         print(f'[clean-hall] p{n:02d} cx={cx} h={h2} bottom={bottom_y} lumF={f:.3f} blur={blur:.2f}')

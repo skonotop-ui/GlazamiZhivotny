@@ -34,7 +34,12 @@ def bust_cutout(n):
     # has no neighbours, so the legacy neighbour clips are skipped and
     # the head ellipse is enlarged for tall headdresses (haube/kruseler)
     costumed = os.path.exists(os.path.join(UP, f'person_{n:02d}_costumed_gen.jpg'))
-    if costumed:
+    # v3 seated-pose bust (arms on table, chair back behind shoulders)
+    seated = os.path.exists(os.path.join(UP, f'person_{n:02d}_seated_gen.jpg'))
+    gen_bust = costumed or seated
+    if seated:
+        src = f'person_{n:02d}_seated_gen.jpg'
+    elif costumed:
         src = f'person_{n:02d}_costumed_gen.jpg'
     elif n == 9 and gen9:
         # generative completion of the occluded crop (identity-checked
@@ -56,12 +61,12 @@ def bust_cutout(n):
     m = ft.component_containing(m, cx, cy)
     # restrict to head+torso ellipse union (kills neighbours bleeding in)
     ell_h = np.zeros((H, W), np.uint8)
-    exh, eyh = (1.15, 2.00) if costumed else (0.72, 0.78)
+    exh, eyh = (1.35, 2.00) if seated else (1.15, 2.00) if costumed else (0.72, 0.78)
     cv2.ellipse(ell_h, (int(cx), int(cy)), (int(exh * faceW), int(eyh * faceH)), 0, 0, 360, 255, -1)
-    torso_cy = chin + (H - chin) * 0.45
+    torso_cy = chin + (H - chin) * (0.55 if seated else 0.45)
     ell_t = np.zeros((H, W), np.uint8)
-    txf = 1.15 if costumed else (0.80 if (n == 9 and not full9) else 0.95)
-    cv2.ellipse(ell_t, (int(cx), int(torso_cy)), (int(txf * faceW), int((H - chin) * 0.58)), 0, 0, 360, 255, -1)
+    txf = 1.5 if seated else 1.15 if costumed else (0.80 if (n == 9 and not full9) else 0.95)
+    cv2.ellipse(ell_t, (int(cx), int(torso_cy)), (int(txf * faceW), int((H - chin) * (0.65 if seated else 0.58))), 0, 0, 360, 255, -1)
     union = cv2.dilate(np.maximum(ell_h, ell_t), np.ones((15, 15), np.uint8))
     m[union == 0] = 0
     # (v2 costume pass: no headdresses - the p09 white-kruseler
@@ -69,14 +74,14 @@ def bust_cutout(n):
     m = ft.fill_holes(m)
     ys, xs = np.where(m > 0)
     bx0, by0, bh = xs.min(), ys.min(), m.shape[0]
-    if n == 3 and not costumed:  # neighbour cheek at left-bottom
+    if n == 3 and not gen_bust:  # neighbour cheek at left-bottom
         lim = int((ov[:, 0].min() - bx0) - 0.34 * faceW)
         m[:, :max(0, lim)] = 0
-    if n == 10 and not costumed:  # neighbour forehead at bottom centre
+    if n == 10 and not gen_bust:  # neighbour forehead at bottom centre
         m[int(bh * 0.76):, :] = 0
-    if n == 7 and not costumed:
+    if n == 7 and not gen_bust:
         m[int(bh * 0.93):, :] = 0
-    if n == 1 and not costumed:  # sleeve fragment, only below chin row
+    if n == 1 and not gen_bust:  # sleeve fragment, only below chin row
         fcx = ov[:, 0].mean() - bx0
         lim = int(fcx - 0.62 * faceW)
         chin_row = int(ov[:, 1].max() - by0)
