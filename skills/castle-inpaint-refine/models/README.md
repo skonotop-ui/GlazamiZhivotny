@@ -1,10 +1,13 @@
 # Model files (weights NOT committed — download and place here)
 
-Fetch + verify all of these with:
+Fetch + verify the LaMa weights with:
 
 ```bash
 python3 ../scripts/download_models.py
 ```
+
+(`download_models.py` fetches LaMa only; buffalo_s below is a manual
+recipe, intentionally not attempted — see the Access policy BLOCK list.)
 
 (run from this directory, or anywhere — paths are resolved relative to the script)
 
@@ -61,8 +64,10 @@ no GitHub CDN), `github.com` / `codeload.github.com` / `api.github.com`
 
 Worth adding, in priority order:
 1. `objects.githubusercontent.com` — GitHub release assets (currently
-   curl 35): unblocks `buffalo_s.zip` ArcFace (stronger verifier than
-   dlib) and other release-hosted weights for `download_models.py`.
+   curl 35): would allow a manual `buffalo_s.zip` ArcFace fetch
+   (stronger verifier than dlib, recipe above) and other
+   release-hosted weights. `download_models.py` deliberately does not
+   auto-attempt blocked downloads.
 2. `huggingface.co` + `cdn-lfs.huggingface.co` — main model-mirror
    ecosystem: InsightFace ArcFace ONNX (buffalo_l), ESRGAN/CodeFormer
    weights, inpainting models. Only embeddings are actually needed now.
@@ -113,3 +118,14 @@ blocked pending Arena allowlist changes (user-side setting); priority 5
 (generation cap / masked editing / seed) is platform-side. The dlib-via-PyPI
 gate remains operative; GFPGAN/CodeFormer stay policy-blocked regardless
 of availability.
+
+### Recheck 2026-12-26 (hindrance-fix pass)
+Re-probed again: `objects.githubusercontent.com`,
+`raw.githubusercontent.com`, `huggingface.co`,
+`download.pytorch.org`, `storage.googleapis.com` still unreachable
+(HTTP 000 / curl 35); `github.com` and `pypi.org` return 200. Same
+conclusion: priorities 1-4 stay blocked at platform level (Arena
+allowlist, user-side); nothing in-repo can open them. In-repo
+hindrances removed this pass: the buffalo_s auto-download block in
+`download_models.py` (futile CDN retries) is deleted; the script is
+LaMa-only.

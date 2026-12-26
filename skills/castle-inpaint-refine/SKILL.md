@@ -162,9 +162,10 @@ complete pipeline for this photo. `swap_faces.py`/`faces_scripts/`
 (left as legacy archive, not skills/models) untouched.
 
 Models now managed in `models/` (weights gitignored):
-**LaMa ONNX** (required, present, sha256-verified) and optional
-ArcFace/dlib slots documented above. Fetch via
-`scripts/download_models.py`.
+**LaMa ONNX** (required, present, sha256-verified) — the only model
+`scripts/download_models.py` fetches. ArcFace buffalo_s is NOT
+auto-fetched (release CDN blocked; manual recipe + blocker in
+models/README.md); the operative identity gate is PyPI dlib.
 
 ## End-of-response revision ritual (standing rule, 2026-12-26)
 
@@ -208,7 +209,7 @@ revision and report it in the final message:
   gated/edited the cleared old-hall outputs only (git history has
   them). Identity gating superseded by sibling `identity_embeddings.py`.
 - `scripts/download_models.py` — fetch + sha256-verify LaMa weights
-  (and buffalo_s where the CDN allows).
+  (LaMa only; buffalo_s intentionally not attempted — see models/README.md).
 - `models/` — gitignored weights + README (recipes, hashes, blockers).
 - `references/defect-log.md` — per-defect localization criteria,
   coordinates, before/after scores, and the v1–v4 miss history.

@@ -1,26 +1,30 @@
 #!/usr/bin/env python3
 """Download + verify the model weights for castle-inpaint-refine.
 
-- LaMa ONNX (required): git clone the split-part repo from GitHub,
-  concatenate, verify sha256 (refuses mismatch). Git-clone transport
-  (codeload.github.com) works in restricted sandboxes where GitHub
-  release-asset CDN (objects.githubusercontent.com) is blocked.
-- buffalo_s ArcFace (optional): attempted via the release URL; if the
-  CDN is blocked the script says so and continues —
-  identity_embeddings.py falls back to MediaPipe geometry metrics
-  (the operative embedding path is PyPI dlib wheels; see models/README).
+- LaMa ONNX (required, the only auto-fetched model): git clone the
+  split-part repo from GitHub, concatenate, verify sha256 (refuses
+  mismatch). Git-clone transport (codeload.github.com) works in
+  restricted sandboxes where GitHub release-asset CDN
+  (objects.githubusercontent.com) is blocked.
+
+buffalo_s ArcFace is INTENTIONALLY NOT attempted here (removed
+2026-12-26): its release CDN is unreachable from the sandbox and
+retrying blocked downloads is forbidden by the access policy in
+models/README.md. The operative identity gate is PyPI dlib
+(identity_embeddings.py in the sibling skill). If the CDN ever
+unblocks, follow the manual recipe in models/README.md — this script
+stays LaMa-only by design.
 
 Weights land in ../models/ (gitignored). Run from repo root:
   python3 skills/castle-inpaint-refine/scripts/download_models.py
 """
-import hashlib, os, subprocess, sys, tempfile, urllib.request, zipfile
+import hashlib, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(os.path.dirname(HERE), 'models')
 LAMA_NAME = 'lama_wfp16_dyn.onnx'
 LAMA_SHA = '7bb5891e8b9a1628180d7ee5ca1278a9ea2729eee36ea67eb776af14fc1d53c2'
 LAMA_REPO = 'https://github.com/vagenralexx/lama-onnx-fp16-dyn'
-BUFFALO_URL = 'https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_s.zip'
 
 
 def sha256(path):
@@ -59,31 +63,7 @@ def fetch_lama():
     return True
 
 
-def fetch_buffalo():
-    dst_dir = os.path.join(MODELS, 'buffalo_s')
-    if os.path.isdir(dst_dir):
-        print(f'[buffalo_s] present: {dst_dir}')
-        return True
-    os.makedirs(MODELS, exist_ok=True)
-    zpath = os.path.join(MODELS, 'buffalo_s.zip')
-    try:
-        urllib.request.urlretrieve(BUFFALO_URL, zpath)
-    except Exception as e:  # release CDN blocked in restricted sandboxes
-        print(f'[buffalo_s] download blocked/failed ({e.__class__.__name__}: {e}); '
-              'identity_embeddings.py will use geometry metrics. In an unrestricted '
-              'environment place buffalo_s/ here manually.')
-        if os.path.exists(zpath):
-            os.remove(zpath)
-        return False
-    with zipfile.ZipFile(zpath) as z:
-        z.extractall(MODELS)
-    os.remove(zpath)
-    print(f'[buffalo_s] OK: {dst_dir}')
-    return True
-
-
 if __name__ == '__main__':
     ok_lama = fetch_lama()
-    ok_buff = fetch_buffalo()
-    print(f'[summary] lama={"OK" if ok_lama else "MISSING"} buffalo_s={"OK" if ok_buff else "optional-missing"}')
+    print(f'[summary] lama={"OK" if ok_lama else "MISSING"}')
     sys.exit(0 if ok_lama else 1)

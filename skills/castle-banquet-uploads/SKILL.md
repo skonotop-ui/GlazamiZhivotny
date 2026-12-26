@@ -43,7 +43,7 @@ PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts
 - `scripts/reconstruct_mirror_face.py` — REMOVED 2026-12-26 (superseded
   by the identity-checked generative `person_09_restored_gen.png`;
   its output `person_09_full.png` was deleted 2026-12-26 as a failed
-  mirror ghost — builder fallbacks handle its absence).
+  mirror ghost; the live builder no longer references it).
   `scripts/seat_hall_chairs.py` likewise removed (superseded by
   `seat_clean_hall.py`). New: `scripts/identity_embeddings.py` —
   dlib 128-d + iris-geometry identity gate for generated busts.
@@ -60,33 +60,14 @@ Outputs:
 
 ## Pipeline A — faces+hair onto castle-PNG people
 
-> Legacy section (outputs cleared 2026-12-26): the current pipeline is
-> `seat_clean_hall.py` (clean hall, same slots) + `identity_embeddings.py`.
-> The warp/graft details below document the retired builder only.
-
-1. Target landmarks per seat: tight MediaPipe ROI around Haar centres
-   (`CENTERS` in the script, measured on the uploaded PNG).
-2. Source landmarks per crop; `person_09` needs the loose-upscale fallback
-   (its face is partly occluded by the neighbouring blonde) — unless
-   `person_09_full.png` exists (mirrored reconstruction, see Tools):
-   then the builder uses it as the S9 source and lifts the S9
-   left-only hair/graft clips below. Rebuild it with
-   `scripts/reconstruct_mirror_face.py` (axis measured on a labelled
-   grid: nose (164,340), tilt –1.6°; mesh axes on this crop are biased
-   +10–27 px by the occluder and must not be trusted).
-3. Warp source by partial-affine (similarity) source-oval → target-oval.
-4. Hair: selfie-segment the source crop, warp the mask with the same affine,
-   subtract the warped face oval, restrict to a head ellipse, keep only side
-   hair below the chin; bald seats (6, 7) get a thin side band at α≤0.55.
-5. Excess target hair (target silhouette minus warped source silhouette,
-   neighbours' faces excluded) is exemplar-inpainted before compositing
-   (see the inpainting study below).
-6. Face graft: mask = warped-oval×1.03 ∩ target-oval×1.06, feathered; gentle
-   scalar luminance `(meanBase/meanSrc)**0.3` clipped to [0.90, 1.08];
-   `seamlessClone`. Seat 9 (occluded crop) is additionally clipped to the left
-   part of the oval. Order: S9 before S8/S10.
-7. **Gate:** view the contact sheet; check iris drift printed per seat.
-   A seat ships only if the face reads as its person on the sheet.
+> RETIRED 2026-12-26 — do not revive. The old builder (CENTERS seat
+> map, similarity-warp face grafts, hair transfer onto the castle-PNG
+> people) and its outputs were cleared; `reconstruct_mirror_face.py`
+> and its output `person_09_full.png` (a failed mirror ghost) were
+> deleted, and the live `bust_cutout()` no longer references them.
+> The current pipeline is `seat_clean_hall.py` (Pipeline B below,
+> clean hall) + `identity_embeddings.py`. Git history preserves the
+> retired builder for archaeology only.
 
 ## Pipeline B — people into the empty hall
 
@@ -177,7 +158,8 @@ that is a coverage limit, not an inpainting problem.
 ## Refinement pass (inpainting)
 
 For spot cleanup on generated busts use `scripts/clean_skin_spots.py`
-(Telea, pixel-locked); general inpainting (LaMa ONNX via sibling
+(Telea, pixel-locked; optional one-off utility, not in the main
+seating pipeline); general inpainting (LaMa ONNX via sibling
 `castle-inpaint-refine`, fetch weights with its `scripts/download_models.py`)
 applies to non-face regions. Identity preservation is verified with
 `identity_embeddings.py` (dlib cosine + iris geometry). (Legacy `castle-photo-refine` and
