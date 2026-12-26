@@ -84,8 +84,7 @@ table, head to camera; source gate worst 0.945) cut via
 the seat's table-edge line (L/R/F). The former frontal-row seater `seat_clean_hall.py` (v2 hall, R=2.60 /
 per-person torso fit / pasted chairs) was REMOVED 2026-12-26 — git
 history preserves it; do not revive. Identity gate for the
-receding final: `identity_embeddings.py --receding` (2x worst final
-0.933 (2026-12-26 reference-seating adoption)). Steps 1–3 below describe the shared bust/tone
+receding final: `identity_embeddings.py --receding` (2x worst final (frontal scheme, 2026-12-26 - see defect-log)). Steps 1–3 below describe the shared bust/tone
 method; step 2's frontal edge measurements are superseded by the
 paragraph above.
 

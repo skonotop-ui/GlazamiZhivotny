@@ -412,3 +412,19 @@ defect was the thin dark cluster at x2015–2030.
 - Finals 1x+2x rebuilt; 2x gate all >=0.933 PASS (p05 .955, p08 .955
   as far-row frontal; worst p11 .933). Previous 5-2-5 slots in git
   history (commit 9b3e341) for revert.
+
+## 2026-12-26 — frontal scheme per reference photo; side crops deleted (user instruction)
+- User: no new crops; delete the just-created ones; seat per the
+  attached reference photo scheme. Deleted all 10 person_NN_side_gen.jpg
+  (profile crops created for the receding adoption + refreshes; git
+  history preserves them). No new generations made this pass.
+- Seating: 4-4-4 slots from the reference adoption kept (left p01-p04,
+  far p05-p08, right p09-p12, big foreground pair), but ALL seats now
+  use the frontal person_NN_seated_gen.jpg busts facing the camera as in
+  the reference; side seats compress (0.78) + shear toward the table
+  below the chin (A/B vs 0.62 viewed, 0.78 kept) so hands land on the
+  tabletop. bust_cutout side mode falls back to seated gens.
+- Finals 1x+2x rebuilt; 2x identity all >=0.954 PASS (worst p04/p12),
+  better than the profile version (worst .933) - frontal detector
+  prefers the frontal gens. Known minor: p11 forearm slab at bottom
+  right of his seat; p01 hand rests at chair-seat/table corner.

@@ -8,10 +8,10 @@ a long table receding from the camera on castle_hall_clean_v3.jpg —
 left row p01-p04, far-end row p05-p08, right row p09-p12 (4-4-4,
 after the user-supplied reference-photo seating of 2026-12-26:
 big cropped foreground pair, wide far row; our costumes/faces/hall
-unchanged). Side-seat
-busts come from person_NN_side_gen.jpg (3/4 profile torso toward the
-table, head turned to camera; identity-gated >=0.945 vs source, see
-defect-log); far-end pair uses the frontal seated gens.
+unchanged). All busts are the frontal person_NN_seated_gen.jpg crops (side gens
+deleted 2026-12-26 per user instruction - no new crops); side seats
+compress/shear the torso below the chin toward the table so frontal
+figures sit along the table facing the camera, as in the reference.
 
 Method: bust cutouts (build_masterpiece.bust_cutout, side mode for
 side seats), placed by face-oval centre; alpha clipped per seat by
@@ -19,9 +19,8 @@ signed distance to that seat's table-edge line (L/R/F segments,
 soft clip, ext 0.30*faceH side / 0.45*faceH far-end so hands rest on
 the tabletop); gen tabletop strip below the hands cut at
 chin+2.0*faceH for side seats; below-chin vertical compression 0.75
-with mild horizontal compression/shear toward the table (stronger
-overrides for p04/p09 whose side gens stayed frontal — regeneration
-deferred by the per-turn generation cap, see defect-log); guided-
+with horizontal compression 0.62 + shear toward the table for
+side seats; guided-
 filter alpha snap; luminance grade toward local bg + candle warmth.
 Composite order back-to-front (ORDER). Background chairs are part of
 the v3 hall painting (no pasted chairs).
@@ -74,10 +73,11 @@ SLOTS = [
     (11, 1372, 562, 114, 'R', -1), (12, 1525, 552, 142, 'R', -1),
 ]
 ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
-# below-chin warp overrides (horiz compression k, shear cap in faceH)
-# for side gens that stayed frontal (p04 fully, p09 mostly)
-WARP = {1: (0.92, 0.12)}  # p04/p09 overrides removed: true-profile regens done.
-# p01: less shear so her hands stay off p02's sleeve (slot spacing 1.16*faceH)
+# below-chin warp overrides (horiz compression k, shear cap in faceH).
+# Side gens were DELETED 2026-12-26 per user instruction (no new crops):
+# side seats now use the frontal seated gens with compression+shear
+# toward the table (see warp defaults below; previewed method).
+WARP = {}
 STRIP_CUT = {11: 1.80}  # per-person gen-tabletop strip cutoff (x faceH below chin); default 2.0
 
 
@@ -121,19 +121,20 @@ def main():
         alpha = cv2.GaussianBlur(alpha, (0, 0), 1.4 * OUT_SCALE)
         alpha = ft.guided_alpha(fig, alpha,
                                 r=max(2, int(round(6 * OUT_SCALE))), eps=2e-3)
-        # below-chin warp: vertical compression 0.75; side seats mild
-        # horizontal compression + shear toward the table (hands onto
-        # the tabletop); faces untouched
+        # below-chin warp: vertical compression 0.75; frontal seated
+        # busts in side seats: horizontal compression 0.78 + shear
+        # toward the table (rate 0.30, cap 0.85*faceH) so hands land on
+        # the tabletop; faces untouched
         chin_s = chin * scale; ocx_s = ocx * scale
         rows = np.arange(h2, dtype=np.float32)
         src_y = rows.copy()
         below = rows > chin_s
         src_y[below] = chin_s + (rows[below] - chin_s) / 0.75
-        k_def, cap_def = (0.88, 0.35) if direction != 0 else (1.0, 0.0)
+        k_def, cap_def = (0.78, 0.85) if direction != 0 else (1.0, 0.0)
         k_w, cap_w = WARP.get(n, (k_def, cap_def))
         depth = np.clip(src_y - chin_s, 0, None)
         if direction != 0:
-            shift = direction * np.minimum(0.18 * depth, cap_w * faceH_t)
+            shift = direction * np.minimum(0.30 * depth, cap_w * faceH_t)
         else:
             shift = np.zeros(h2, np.float32)
         ramp = np.clip(depth / max(1.0, 0.35 * faceH_t), 0, 1)

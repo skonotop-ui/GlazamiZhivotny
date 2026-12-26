@@ -137,8 +137,8 @@ Models/pipeline (policy blocks, regardless of CDN availability):
   user-approved preview: receding layout on
   `castle_hall_clean_v3.jpg` (4-4-4 seating after the 2026-12-26
   user-supplied reference photo: big foreground pair, wide far row), three table-edge lines L/R/F with
-  signed-distance clip, side-profile gens gated worst 0.929 vs source,
-  final 2x gate worst 0.933 (2026-12-26 reference-seating adoption), face-centre placement).
+  signed-distance clip, frontal seated gens for all seats (side-profile gens deleted
+  2026-12-26 per user instruction), final 2x gate worst 0.954, face-centre placement).
   Superseded and removed 2026-12-26: the frontal seater
   `seat_clean_hall.py` (R=2.60 set earlier same day) — git history
   preserves it; do not revive.
