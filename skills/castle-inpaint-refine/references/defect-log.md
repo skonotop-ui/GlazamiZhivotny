@@ -238,3 +238,8 @@ defect was the thin dark cluster at x2015–2030.
 - Chairs: generated dark-oak ladder-back asset (faces_input/clean_start/chair_back_asset.jpg), cut out via GrabCut intersect colour-distance (selfie segmentation inapplicable to furniture; flood-fill leaked into wood). Pasted behind every sitter in seat_clean_hall.py, occluded at the table far-edge line, luminance/warmth graded like figures, with neighbour-face exclusion ellipses: at dense centre slots a neighbour's chair initially covered the adjacent face edge (p08 final cosine fell to 0.821); exclusion restored it (0.954).
 - Empty foreground near-side chairs in the bg removed: two LaMa attempts smeared or regrew chair shapes; shipped clone-patch instead (flipped table-front/floor tiling from the clean left-bottom, feathered seams) as castle_hall_clean_v2.jpg; seater prefers v2 when present. Original bg kept.
 - Finals 2x: all slots >=0.952.
+
+## 2026-12-26 — body proportions from user reference (proportions only)
+- User supplied a synthetic castle-banquet draft and instructed: take only the body proportions from it, nothing else (no faces/costumes/hall/table/composition). Reference far-side figures show crown-to-tabletop ~= 2.1 head heights; ours was ~=1.6 after the previous slot raise, heads still looming.
+- Fix: slot face_cy -= 0.55xfaceH for all 12 (figures raised, more gen torso visible above the table edge; chairs follow slots). Hands remain visible (clip limit grew with edge distance). No other asset taken from the reference.
+- Finals re-verified after reseat (slots auto-used by verifier).
