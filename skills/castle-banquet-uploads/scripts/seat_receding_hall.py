@@ -64,21 +64,22 @@ LINES = {
 # slots: (person, face_cx, face_cy, target_faceH, edge, dir)
 # dir: +1 left row (body faces right), -1 right row (faces left), 0 far end
 SLOTS = [
-    (1, 215, 552, 142, 'L', 1), (2, 375, 562, 114, 'L', 1),
+    (1, 248, 552, 142, 'L', 1), (2, 375, 562, 114, 'L', 1),
     (3, 485, 574, 94, 'L', 1), (4, 572, 582, 78, 'L', 1),
-    (5, 725, 580, 69, 'F', 0),
-    (6, 838, 584, 67, 'F', 0), (7, 945, 584, 67, 'F', 0),
-    (8, 1042, 580, 69, 'F', 0),
+    (5, 725, 556, 69, 'F', 0),
+    (6, 838, 560, 67, 'F', 0), (7, 945, 560, 67, 'F', 0),
+    (8, 1042, 556, 69, 'F', 0),
     (9, 1152, 582, 78, 'R', -1), (10, 1252, 574, 94, 'R', -1),
-    (11, 1372, 562, 114, 'R', -1), (12, 1525, 552, 142, 'R', -1),
+    (11, 1372, 562, 114, 'R', -1), (12, 1492, 552, 142, 'R', -1),
 ]
 ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # below-chin warp overrides (horiz compression k, shear cap in faceH).
 # Side gens were DELETED 2026-12-26 per user instruction (no new crops):
 # side seats now use the frontal seated gens with compression+shear
 # toward the table (see warp defaults below; previewed method).
-WARP = {}
+WARP = {1: (0.85, 1.15), 12: (0.85, 1.15)}  # FG pair: wider torso, hands further toward table (audit markers 1/8)
 STRIP_CUT = {11: 1.80}  # per-person gen-tabletop strip cutoff (x faceH below chin); default 2.0
+EXT_OV = {11: 0.18}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
 
 
 def line_AB(key):
@@ -165,7 +166,7 @@ def main():
         ys = (np.arange(h2) + y0).astype(np.float32)
         dist = ((xs[None, :] - A[0]) * nvec[0] +
                 (ys[:, None] - A[1]) * nvec[1])
-        ext = faceH_t * (0.30 if direction != 0 else 0.45)
+        ext = faceH_t * EXT_OV.get(n, 0.30 if direction != 0 else 0.90)
         soft = np.clip(0.5 + (ext - dist) / max(2.0, faceH_t * 0.10),
                        0.0, 1.0)
         alpha = alpha * soft.astype(np.float32)

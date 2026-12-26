@@ -428,3 +428,17 @@ defect was the thin dark cluster at x2015–2030.
   better than the profile version (worst .933) - frontal detector
   prefers the frontal gens. Known minor: p11 forearm slab at bottom
   right of his seat; p01 hand rests at chair-seat/table corner.
+
+## 2026-12-26 — audit fixes: far-row hands + FG/p11 (no new crops)
+- Far row (marker 5): cy raised 24px (580/584->556/560; crown->edge
+  ~1.5->1.87 faceH) and clip ext 0.45->0.90 faceH. Crop verified: all
+  four far seats now show hands flat on the far tabletop (p05/p06/p07/p08).
+- FG pair (markers 1/8/2): slots inward +20-33px total, WARP overrides
+  (0.85 torso, shear cap 1.15) accepted into seater. Hands still land
+  on the bg chair-seat plank west of the table near corner: geometric
+  limit of bg v3 (near corner at x=525/1792; FG hands reach ~x400).
+  Documented limitation, needs a bg whose table extends to FG seats.
+- p11 (marker 7): EXT_OV 0.18 + strip 1.80: slab reduced, both hands
+  verified flat on table in crop. Markers 3/4 (mid-side hand overlaps
+  at plates/goblet) retained as minor (bg dish overlap, not clipping).
+- Finals rebuilt; gate re-run (worst in commit output).
