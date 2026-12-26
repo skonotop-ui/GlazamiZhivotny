@@ -39,7 +39,7 @@ python3 ../scripts/download_models.py
   weights bundled in the models wheel (~100 MB), no GitHub needed.
   Operative gate: sibling skill's `identity_embeddings.py`
   (measured source-vs-costumed cosine 0.942..0.999 on the clean-hall
-  costume pass; >=0.864 for faces in the final composite). The old
+  costume pass; >=0.94 for faces in the final composite (centre-pick corrected, see defect-log)). The old
   source-build dlib attempts (pybind11/cmake) are obsolete.
 
 ## GFPGAN — NOT adopted (do not add)
@@ -93,8 +93,10 @@ Models/pipeline (policy blocks, regardless of CDN availability):
   refine/mottle/remove-seat/replace-head/verify_faces scripts): removed
   2026-12-26; do not restore into the live pipeline from git history.
 - Depth blur sigma 0.35 on faces in `seat_clean_hall.py` (<80 px slots):
-  measured weakest link (final-face cosine p06/p07 = 0.864/0.866 vs
-  >= 0.94 elsewhere). Block blur > 0.15 on faces, or render at 2x.
+  earlier 0.864 readings for p06/p07 were a verifier centre-pick bug
+  (neighbour face picked in slot crops); corrected final cosines are
+  >=0.941 at 1x and >=0.940 at 2x for all 12. Blur is now face-protected
+  in seat_clean_hall.py (effect measured neutral); 2x render available.
 
 ### LOCK IN — freeze what is measured to work
 - `seat_clean_hall.SLOTS` seating and face-centre placement.

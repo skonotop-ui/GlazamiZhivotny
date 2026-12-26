@@ -88,7 +88,7 @@ or the full-resolution A/B visibly removes it without new artifacts.
 - `outside-diff=0` printed (nothing outside the union of masks changed).
 - `identity_embeddings.py` gate (sibling skill): refined/costumed
   faces must keep dlib 128-d cosine >=0.85 vs sources (measured
-  0.942..0.999 source-vs-costumed, >=0.864 at final slots, 2026-12-26)
+  0.942..0.999 source-vs-costumed, >=0.94 at final slots, 2026-12-26)
   plus no new iris-geometry flags (tilt/EAR/gaze/nose/mouth/fw/fh).
 - Full-res A/B crop per touched seat viewed; no halos, slabs, teeth
   strips, or beard/hairline blur introduced.

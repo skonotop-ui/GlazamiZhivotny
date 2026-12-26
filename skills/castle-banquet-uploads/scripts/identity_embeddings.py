@@ -147,6 +147,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--final', action='store_true',
                     help='also embed slot faces from the seated composite')
+    ap.add_argument('--final-path', default=None,
+                    help='composite path to check (implies --final; '
+                         'slots auto-scaled by image width vs hall bg)')
     args = ap.parse_args()
 
     try:
@@ -157,12 +160,14 @@ def main():
         print(f'[identity] embeddings OFF ({e}); geometry only. '
               f'Install: pip install dlib-bin face-recognition-models')
 
-    final_img, slots = None, []
-    if args.final:
+    final_img, slots, slotf = None, [], 1.0
+    if args.final or args.final_path:
         import seat_clean_hall as sch
-        final_img = cv2.imread(sch.OUT)
+        _path = args.final_path or sch.OUT
+        final_img = cv2.imread(_path)
         slots = sch.SLOTS
-        assert final_img is not None, sch.OUT
+        assert final_img is not None, _path
+        slotf = final_img.shape[1] / cv2.imread(sch.BG).shape[1]
 
     worst = 1.0
     for n in range(1, 13):
@@ -177,17 +182,22 @@ def main():
             if c is not None:
                 worst = min(worst, c)
         line = f'p{n:02d} emb={c if c is None else round(c, 3)} geo_flags={flags}'
-        if args.final:
+        if args.final or args.final_path:
             s = next(s for s in slots if s[0] == n)
-            _, fcx, fcy, fh, _ = s
-            half = int(fh * 1.3)
-            crop = final_img[max(0, fcy - half):fcy + half,
-                             max(0, fcx - half):fcx + half]
+            _, _fcx, _fcy, _fh, _ = s
+            fcx, fcy = int(_fcx * slotf), int(_fcy * slotf)
+            half = int(_fh * slotf * 1.3)
+            _x0, _y0 = max(0, fcx - half), max(0, fcy - half)
+            crop = final_img[_y0:fcy + half, _x0:fcx + half]
             cf = None
             if emb is not None and crop.size:
-                up = cv2.resize(crop, None, fx=3, fy=3,
+                _fx = 3.0 if _fh * slotf < 120 else 1.0
+                up = cv2.resize(crop, None, fx=_fx, fy=_fx,
                                 interpolation=cv2.INTER_CUBIC)
-                cf = cos(emb.embed(sb, iris_centre(ps)), emb.embed(up))
+                # pick the face nearest the slot centre (crop may include
+                # neighbouring faces at 2x)
+                _ctr = ((fcx - _x0) * _fx, (fcy - _y0) * _fx)
+                cf = cos(emb.embed(sb, iris_centre(ps)), emb.embed(up, _ctr))
             line += f' final_emb={cf if cf is None else round(cf, 3)}'
         print(line)
     if emb is not None:
