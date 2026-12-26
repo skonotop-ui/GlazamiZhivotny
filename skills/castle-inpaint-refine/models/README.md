@@ -134,7 +134,10 @@ Models/pipeline (policy blocks, regardless of CDN availability):
 
 ### LOCK IN — freeze what is measured to work
 - `seat_clean_hall.SLOTS` seating (per-seat classroom-photo R values
-  transferred 2026-12-26, p05/p09 interpolated) and face-centre placement.
+  transferred 2026-12-26, p05/p09 interpolated; faceH then scaled
+  x0.85 same day to match surrounding furniture scale, chair width
+  capped by neighbour spacing, 12% below-chin torso taper) and
+  face-centre placement.
 - Guided-filter alpha snap in the seater (benchmarked spill p01
   64.9->51.4, p12 55.2->51.4).
 - Costume v2 prompts (own hair, no headdresses, same angle/gaze).

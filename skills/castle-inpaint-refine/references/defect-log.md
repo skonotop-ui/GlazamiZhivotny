@@ -272,3 +272,9 @@ defect was the thin dark cluster at x2015–2030.
 - p05 classroom R (1.59) unreliable (face occluded behind p04, headH 48px): replaced by neighbour interpolation R=2.12 (p04 2.06 / p06 2.18), slot cy 660->618. Fixes the centre-row dip.
 - Grey-slab hypothesis TESTED AND REJECTED: holes in pre-fill selfie masks are tiny (p01: 82px; p06: none; p07: 1215/983px max) so fill_holes is not the cause; bg-distance metric inside masks was dominated by genuine skin/cream-garment tones (mask silhouettes vs magenta clean). Flat grey areas behind shoulders in finals are the pasted chair backs + graded hall wall, not leaked gen backgrounds. fill_holes left unchanged.
 - guided_alpha wired into seat_clean_hall.py after the sigma-1.4 blur (r=6*OUT_SCALE, eps=2e-3). Finals reseated + identity re-verified.
+
+## 2026-12-26 — proportion-to-surroundings fix (user: heads/torsos disproportionate to surrounding objects)
+- Measured: source seated gens torsoMax/faceH 2.69-3.62 (yawning forearms+chair) vs pasted chair width 2.1*faceH -> torsos ~50% wider than their chairs; centre slot spacing ~1.1*faceH vs chair 2.1*faceH -> chairs overlapped ~2x (posts/spikes behind heads).
+- Fix (A/B'd on 1x, committed): (1) all slot faceH x0.85 with cy recomputed to preserve classroom R in head units; (2) chair width capped at 1.25x nearest-neighbour slot spacing; (3) horizontal torso taper below chin, max 12% at the table line (faces untouched, same remap as vertical compression).
+- Result: figures sit inside furniture scale (goblets/plates/candelabra ratios coherent), less head-looming. Finals 2x identity all >=0.953 PASS (p11 recovered 0.934->0.960, confirming the dip was verifier centre-pick noise, not image degradation).
+- Residuals unchanged: gen tabletop strip seam at centre hands; p05/p09 interpolated R; faces smaller at 1x (far pair 64px) — compensated at 2x (128px+).

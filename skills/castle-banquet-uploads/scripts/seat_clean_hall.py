@@ -51,18 +51,18 @@ OUT = os.path.join(ROOT, 'faces_output',
 # 13% of width); clip_y is the table/chair line where alpha ends.
 # Face sizes follow the hall's perspective (wide shot: heads 75-118px).
 SLOTS = [
-    (1, 215, 678, 112, 905),
-    (2, 380, 629, 100, 890),
-    (3, 520, 619, 92, 875),
-    (4, 650, 627, 85, 862),
-    (5, 765, 618, 79, 852),  # R=2.12 interpolated p04/p06 (classroom face occluded)
-    (6, 855, 610, 75, 845),
-    (7, 935, 592, 75, 845),
-    (8, 1020, 612, 81, 855),
-    (9, 1110, 642, 87, 872),
-    (10, 1215, 668, 95, 892),
-    (11, 1340, 668, 105, 918),
-    (12, 1480, 607, 118, 950),
+    (1, 215, 698, 95, 905),
+    (2, 380, 654, 85, 890),
+    (3, 520, 643, 78, 875),
+    (4, 650, 648, 72, 862),
+    (5, 765, 638, 67, 852),  # R=2.12 interpolated p04/p06; faceH x0.85 fix 2026-12-26
+    (6, 855, 628, 64, 845),
+    (7, 935, 612, 64, 845),
+    (8, 1020, 634, 69, 855),
+    (9, 1110, 666, 74, 872),
+    (10, 1215, 694, 81, 892),
+    (11, 1340, 697, 89, 918),
+    (12, 1480, 644, 100, 950),
 ]
 # Table far-edge polyline in the hall background (1x coords, measured on
 # castle_hall_clean.jpg): figures terminate along this line (they sit
@@ -168,7 +168,14 @@ def main():
             below = rsrc > chin_s
             rsrc[below] = chin_s + (rsrc[below] - chin_s) / 0.55
             mapy = np.repeat(rsrc[:, None], w2, axis=1)
-            mapx = np.repeat(np.arange(w2, dtype=np.float32)[None, :], h2, axis=0)
+            # horizontal torso taper below the chin (faces untouched):
+            # source torsoMax/faceH ~3.2 vs chair 2.1 -> squeeze max
+            # 12% by the table line so shoulders sit within the chair
+            _ocxs = scale * ocx
+            _depth = np.clip((np.arange(h2, dtype=np.float32) - chin_s) /
+                             max(1.0, 0.8 * faceH_t), 0.0, 1.0)
+            _k = (1.0 - 0.12 * _depth)[:, None]
+            mapx = (_ocxs + (np.arange(w2, dtype=np.float32)[None, :] - _ocxs) / _k).astype(np.float32)
             fig = cv2.remap(fig, mapx, mapy, cv2.INTER_LINEAR,
                             borderValue=(0, 0, 0))
             alpha = cv2.remap(alpha, mapx, mapy, cv2.INTER_LINEAR,
@@ -217,7 +224,8 @@ def main():
             canvas[_cy0:_cy1, _cx0:_cx1] *= (1 - 0.22 * _sm[:, :, None])
         # wooden chair back behind the sitter (12 chairs, one per guest),
         # occluded by the table far-edge line like the bg furniture
-        cw = int(round(faceH_t * 2.1))
+        _sp = min([abs(fcx0 - _ocx) for _m2, _ocx, _ocy2, _of2, _oc2 in SLOTS if _m2 != n] or [9999])
+        cw = int(round(min(faceH_t * 2.1, _sp * OUT_SCALE * 1.25)))
         chh = int(round(cw * chair.shape[0] / chair.shape[1]))
         cres = cv2.resize(chair, (cw, chh), interpolation=cv2.INTER_AREA)
         if blur > 0.05:
