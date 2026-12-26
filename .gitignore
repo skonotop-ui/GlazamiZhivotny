@@ -32,3 +32,10 @@ plan*.csv
 # audit/v313_bundle.zip = выход audit/make_bundle.sh, не коммитится
 audit/v313_bundle.zip
 audit/v312_bundle.zip
+
+# ------------------------------------------------ faces: сгенерированное
+# Промежуточные листы, резервные версии и итерации кропов лежат в подпапках
+# faces_output/ (см. FACES.md); финалы, входы, маски и скрипты не игнорируются.
+faces_output/tests/
+faces_output/versions/
+faces_output/crops/

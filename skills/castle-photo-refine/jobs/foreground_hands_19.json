@@ -1,0 +1,10 @@
+{
+  "image_size": [1344, 756],
+  "feather": 1.5,
+  "note": "Foreground hands on the 19_ main source (1344x756). Masks cover fingers/palm only, cuffs excluded at the top edge so wrist guidance remains. Test-accept per mask (stub risk).",
+  "masks": [
+    {"name": "S12R_hand", "polygon": [[1006,648],[1042,646],[1048,672],[1032,692],[1010,688],[1002,668]]},
+    {"name": "S12L_hand", "polygon": [[1042,664],[1104,662],[1116,678],[1108,702],[1062,708],[1044,692]]},
+    {"name": "S11_hands", "polygon": [[956,568],[998,566],[1002,592],[984,608],[960,600],[952,584]]}
+  ]
+}
