@@ -76,8 +76,8 @@ Outputs:
 
 Current seating (adopted 2026-12-26, user-approved preview e308994):
 `seat_receding_hall.py` seats the 12 along a long table receding from
-the camera on `castle_hall_clean_v3.jpg` (left row p01→p05, far-end
-pair p06/p07, right row p08→p12, as in the classroom photo). Side
+the camera on `castle_hall_clean_v3.jpg` (left row p01-p04, far-end row p05-p08, right row p09-p12
+(4-4-4, after the user-supplied reference-photo seating)). Side
 seats use `person_NN_side_gen.jpg` (3/4-profile torso toward the
 table, head to camera; source gate worst 0.945) cut via
 `bust_cutout(n, side_dir=...)`; alpha clipped by signed distance to
@@ -85,7 +85,7 @@ the seat's table-edge line (L/R/F). The former frontal-row seater `seat_clean_ha
 per-person torso fit / pasted chairs) was REMOVED 2026-12-26 — git
 history preserves it; do not revive. Identity gate for the
 receding final: `identity_embeddings.py --receding` (2x worst final
-0.935 (2026-12-26 recognizability pass)). Steps 1–3 below describe the shared bust/tone
+0.933 (2026-12-26 reference-seating adoption)). Steps 1–3 below describe the shared bust/tone
 method; step 2's frontal edge measurements are superseded by the
 paragraph above.
 

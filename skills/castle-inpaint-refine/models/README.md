@@ -134,10 +134,11 @@ Models/pipeline (policy blocks, regardless of CDN availability):
 
 ### LOCK IN — freeze what is measured to work
 - `seat_receding_hall.SLOTS` seating (adopted 2026-12-26 after the
-  user-approved preview: receding classroom layout on
-  `castle_hall_clean_v3.jpg`, three table-edge lines L/R/F with
+  user-approved preview: receding layout on
+  `castle_hall_clean_v3.jpg` (4-4-4 seating after the 2026-12-26
+  user-supplied reference photo: big foreground pair, wide far row), three table-edge lines L/R/F with
   signed-distance clip, side-profile gens gated worst 0.929 vs source,
-  final 2x gate worst 0.935 (2026-12-26 recognizability pass), face-centre placement).
+  final 2x gate worst 0.933 (2026-12-26 reference-seating adoption), face-centre placement).
   Superseded and removed 2026-12-26: the frontal seater
   `seat_clean_hall.py` (R=2.60 set earlier same day) — git history
   preserves it; do not revive.

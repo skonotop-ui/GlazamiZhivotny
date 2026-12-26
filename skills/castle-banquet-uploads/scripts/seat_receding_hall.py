@@ -5,8 +5,10 @@ Adopted 2026-12-26 after user approval of the preview experiment
 (commit e308994). This replaces the frontal-row seat_clean_hall.py as
 the shipped final (that script is kept, superseded): people sit along
 a long table receding from the camera on castle_hall_clean_v3.jpg —
-left row p01 near -> p05 far, far-end pair p06/p07, right row p08 far
--> p12 near — matching the classroom photo arrangement. Side-seat
+left row p01-p04, far-end row p05-p08, right row p09-p12 (4-4-4,
+after the user-supplied reference-photo seating of 2026-12-26:
+big cropped foreground pair, wide far row; our costumes/faces/hall
+unchanged). Side-seat
 busts come from person_NN_side_gen.jpg (3/4 profile torso toward the
 table, head turned to camera; identity-gated >=0.945 vs source, see
 defect-log); far-end pair uses the frontal seated gens.
@@ -63,15 +65,15 @@ LINES = {
 # slots: (person, face_cx, face_cy, target_faceH, edge, dir)
 # dir: +1 left row (body faces right), -1 right row (faces left), 0 far end
 SLOTS = [
-    (1, 291, 521, 109, 'L', 1), (2, 427, 549, 98, 'L', 1),
-    (3, 525, 567, 88, 'L', 1), (4, 602, 581, 80, 'L', 1),
-    (5, 693, 585, 71, 'L', 1),
-    (6, 840, 585, 67, 'F', 0), (7, 952, 585, 67, 'F', 0),
-    (8, 1099, 585, 71, 'R', -1), (9, 1190, 581, 80, 'R', -1),
-    (10, 1267, 567, 88, 'R', -1), (11, 1365, 549, 98, 'R', -1),
-    (12, 1491, 521, 109, 'R', -1),
+    (1, 215, 552, 142, 'L', 1), (2, 375, 562, 114, 'L', 1),
+    (3, 485, 574, 94, 'L', 1), (4, 572, 582, 78, 'L', 1),
+    (5, 725, 580, 69, 'F', 0),
+    (6, 838, 584, 67, 'F', 0), (7, 945, 584, 67, 'F', 0),
+    (8, 1042, 580, 69, 'F', 0),
+    (9, 1152, 582, 78, 'R', -1), (10, 1252, 574, 94, 'R', -1),
+    (11, 1372, 562, 114, 'R', -1), (12, 1525, 552, 142, 'R', -1),
 ]
-ORDER = [6, 7, 5, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
+ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # below-chin warp overrides (horiz compression k, shear cap in faceH)
 # for side gens that stayed frontal (p04 fully, p09 mostly)
 WARP = {1: (0.92, 0.12)}  # p04/p09 overrides removed: true-profile regens done.

@@ -396,3 +396,19 @@ defect was the thin dark cluster at x2015–2030.
   p02 (.982) and p09 (.981) seated-ref regens already at ceiling -
   not attempted. No further in-repo recognizability lever remains;
   next level is ArcFace (UNBLOCK hosts) or better source crops.
+
+## 2026-12-26 — reference-photo seating adopted (4-4-4)
+- User supplied a synthetic castle-banquet photo and instructed to take
+  its seating as the example. Measured (Haar + visual): 13 heads -
+  left side 4 receding, far row 5 across, right side 4; foreground pair
+  large and cropped by the frame; far heads high (cy ~0.45H) and wide.
+  Per standing synthetic-draft policy: only the seating/proportions
+  taken - our faces, costumes, hall and table unchanged.
+- Adapted to our 12 as 4-4-4 (left p01-p04, far p05-p08 frontal from
+  seated gens, right p09-p12), slots fitted to the v3 table edges/
+  chairs; foreground faceH 109->142 pushed toward frame edges.
+  A/B preview viewed (current 5-2-5 vs reference-style 4-4-4) and
+  adopted same turn per user instruction.
+- Finals 1x+2x rebuilt; 2x gate all >=0.933 PASS (p05 .955, p08 .955
+  as far-row frontal; worst p11 .933). Previous 5-2-5 slots in git
+  history (commit 9b3e341) for revert.
