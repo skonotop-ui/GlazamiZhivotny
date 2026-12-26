@@ -344,3 +344,14 @@ defect was the thin dark cluster at x2015–2030.
 - Removed seat WARP override for p09 (true profile now uses defaults);
   p04 override remains (regen still deferred). Finals 1x+2x rebuilt;
   2x final_emb re-verified (see commit run).
+
+## 2026-12-26 — critical pass #4: p04 true-profile regen + hand fixes
+- p04 side gen regenerated from seated gen (strict profile): torso
+  turned right, head to camera, both hands on table. Gate vs source
+  0.953 (ear/fw geo flags, minor). WARP override for p04 removed.
+- p01: slot cx 301->291, WARP (0.92,0.12) — hands no longer reach
+  across p02's sleeve (verified on crop).
+- p11: STRIP_CUT 2.0->1.80 (per-person dict added); fingertips intact
+  on crop; small grey sleeve-cut remnant at the edge line retained
+  (documented minor defect). Finals 1x+2x rebuilt, 2x gate re-run.
+- Hosts re-probed (5th time): UNBLOCK 1-4 still HTTP 000; github/pypi 200.

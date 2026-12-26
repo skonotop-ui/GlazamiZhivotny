@@ -63,7 +63,7 @@ LINES = {
 # slots: (person, face_cx, face_cy, target_faceH, edge, dir)
 # dir: +1 left row (body faces right), -1 right row (faces left), 0 far end
 SLOTS = [
-    (1, 301, 521, 109, 'L', 1), (2, 427, 549, 98, 'L', 1),
+    (1, 291, 521, 109, 'L', 1), (2, 427, 549, 98, 'L', 1),
     (3, 525, 567, 88, 'L', 1), (4, 602, 581, 80, 'L', 1),
     (5, 693, 585, 71, 'L', 1),
     (6, 840, 585, 67, 'F', 0), (7, 952, 585, 67, 'F', 0),
@@ -74,7 +74,9 @@ SLOTS = [
 ORDER = [6, 7, 5, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # below-chin warp overrides (horiz compression k, shear cap in faceH)
 # for side gens that stayed frontal (p04 fully, p09 mostly)
-WARP = {4: (0.58, 1.10)}  # p09 override removed 2026-12-26: true profile regen (hair fixed)
+WARP = {1: (0.92, 0.12)}  # p04/p09 overrides removed: true-profile regens done.
+# p01: less shear so her hands stay off p02's sleeve (slot spacing 1.16*faceH)
+STRIP_CUT = {11: 1.80}  # per-person gen-tabletop strip cutoff (x faceH below chin); default 2.0
 
 
 def line_AB(key):
@@ -144,7 +146,7 @@ def main():
         if direction != 0:
             # cut the gen tabletop strip below the hands (side seats:
             # the strip would float off the table silhouette)
-            _cut = chin_s + 2.0 * faceH_t
+            _cut = chin_s + STRIP_CUT.get(n, 2.0) * faceH_t
             _soft = np.clip(0.5 + (_cut - rows) /
                             max(2.0, faceH_t * 0.15), 0.0, 1.0)
             alpha = alpha * _soft[:, None].astype(np.float32)

@@ -188,3 +188,8 @@ github.com/pypi.org 200. Priorities 1-4 unchanged. Same pass: receding-hall
 (classroom-layout) candidate background `castle_hall_clean_v3.jpg` +
 experimental seater/preview committed PENDING USER APPROVAL (see defect-log);
 the LOCK IN shipped final remains the frontal v2 hall seating.
+
+### Recheck 2026-12-26 (critical-priorities pass #4)
+Hosts re-probed a fifth time: objects.githubusercontent.com,
+huggingface.co, cdn-lfs.github.com still HTTP 000 (curl 35);
+github.com/pypi.org 200. Priorities 1-4 unchanged; dlib gate operative.
