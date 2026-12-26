@@ -64,14 +64,14 @@ LINES = {
 # slots: (person, face_cx, face_cy, target_faceH, edge, dir)
 # dir: +1 left row (body faces right), -1 right row (faces left), 0 far end
 # FG inward shift (+30px) REJECTED 2026-12-26: covered p02/p11 faces.
-SLOTS = [  # p12 cx=1522 (outward of the old 1492): the source-based p12 bust is wider and covered p11's face at 1492
-    (1, 248, 552, 142, 'L', 1), (2, 375, 562, 114, 'L', 1),
-    (3, 485, 574, 94, 'L', 1), (4, 572, 582, 78, 'L', 1),
+SLOTS = [  # decompressed 2026-12-26 (user: chaos): side rows spread so no neighbour covers a face (p02 389, p04 598, p09 1194, p10 1307, p11 1382, p12 1544); see defect-log
+    (1, 248, 552, 142, 'L', 1), (2, 389, 562, 114, 'L', 1),
+    (3, 485, 574, 94, 'L', 1), (4, 598, 582, 78, 'L', 1),
     (5, 725, 556, 69, 'F', 0),
     (6, 838, 560, 67, 'F', 0), (7, 945, 560, 67, 'F', 0),
     (8, 1042, 556, 69, 'F', 0),
-    (9, 1152, 582, 78, 'R', -1), (10, 1252, 574, 94, 'R', -1),
-    (11, 1372, 562, 114, 'R', -1), (12, 1522, 552, 142, 'R', -1),
+    (9, 1194, 582, 78, 'R', -1), (10, 1307, 574, 94, 'R', -1),
+    (11, 1382, 562, 114, 'R', -1), (12, 1544, 552, 142, 'R', -1),
 ]
 ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # below-chin warp overrides (horiz compression k, shear cap in faceH).
@@ -82,7 +82,7 @@ ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # gens remain as fallback inside bust_cutout if a side file is absent.
 # Far row keeps frontal seated gens (in the original they face the
 # camera across the table).
-WARP = {1: (0.85, 1.15), 12: (0.85, 1.15)}  # FG pair: wider torso, hands further toward table (audit markers 1/8)
+WARP = {1: (0.85, 1.15), 12: (0.74, 1.15)}  # FG pair: p01 wider torso; p12 k=0.74 slims fur collar off p11's jaw (decompression 2026-12-26)
 STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12: 1.78}  # cut just below gen hands on each side seat (measured hand depths); far row unaffected
 EXT_OV = {1: 1.2, 2: 0.9, 3: 0.9, 4: 0.9, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.2}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
 

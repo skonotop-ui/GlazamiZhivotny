@@ -593,3 +593,18 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   still on the table corner.
 - Final gate 2x: p11 final_emb .952 (was .948), p12 .969 (was .947);
   all seats >= .952, source worst .944 PASS.
+
+## 2026-12-26 — decompression: neighbour-covered faces fixed (user: chaos)
+- User flagged chaos on the final: p09's face was ~half hidden
+  behind p10's hair, p04 clipped by p03, p11's jaw/cheek behind
+  p12's fur collar; the right row was compressed toward the centre
+  relative to the left (asymmetric staircase).
+- Fix, A/B-previewed in two passes: p02 375->389, p04 572->598;
+  right row re-spread toward the mirror of the left (p09 1152->1194,
+  p10 1252->1307, p11 1372->1382, p12 1522->1544); p12 below-chin
+  compression k 0.85->0.74 so the fur collar clears p11's jaw.
+  Faces remain untouched by the warp (project invariant kept);
+  slot moves verified visually per pass.
+- Result: every face >=~90% visible, rows read as even descending
+  staircases. Gate 2x: all final_emb >= 0.951 (p02 .986, p09 .987
+  up; p10 .951 within noise), source worst 0.944 PASS.
