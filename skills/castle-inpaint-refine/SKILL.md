@@ -1,6 +1,6 @@
 ---
 name: castle-inpaint-refine
-description: Refine the castle-banquet masterpiece photo (faces_output/masterpiece_faces_castle.jpg) with inpainting — exemplar patch-copy for stone-wall excess hair, Telea diffusion for seam rings and measured skin spots. Use when asked to clean up / retouch / доработать that image with inpainting, remove graft seams, halos, pale/dark patches, or excess target curls, without touching faces' identity. Companion to castle-banquet-uploads (which builds the base image).
+description: Inpainting toolkit (LaMa ONNX, exemplar, Telea) for castle photos — measured, gated content-aware fills without touching faces' identity. Use when asked to remove/repair regions, clean seams/halos/spots, or fill wall areas. Identity verification lives in castle-banquet-uploads (identity_embeddings.py).
 ---
 
 # Castle Inpaint Refine — skill
@@ -25,9 +25,10 @@ Run from repo root (deps: opencv-python-headless, numpy; landmarks reuse
 the sibling skill's `face_tools.py` / `build_masterpiece.py`):
 
 ```bash
-python3 skills/castle-inpaint-refine/scripts/refine_masterpiece.py
-python3 skills/castle-inpaint-refine/scripts/refine_masterpiece.py --passes spots
-python3 skills/castle-inpaint-refine/scripts/refine_masterpiece.py --dry-run   # report + sheet, no refined write
+# refine_masterpiece.py was removed 2026-12-26 (its masterpiece_faces_castle*
+# inputs/outputs were cleared in the workspace reset; old-scene chain).
+# Identity verification for the current clean-hall costume pass:
+python3 skills/castle-banquet-uploads/scripts/identity_embeddings.py --final
 ```
 
 ## Technique (decision rules, measured on this image)
@@ -85,10 +86,10 @@ or the full-resolution A/B visibly removes it without new artifacts.
 ## Quality gates (all must pass)
 
 - `outside-diff=0` printed (nothing outside the union of masks changed).
-- `scripts/verify_faces.py` gate: refined introduces **no new geometry
-  flags** vs the base masterpiece (tilt/EAR/gaze/nose/mouth/fw/fh vs
-  sources; final run PASS — pre-existing base flags S02/S03/S07 tilt
-  and S09 advisory unchanged, deltas within JPEG noise).
+- `identity_embeddings.py` gate (sibling skill): refined/costumed
+  faces must keep dlib 128-d cosine >=0.85 vs sources (measured
+  0.942..0.999 source-vs-costumed, >=0.864 at final slots, 2026-12-26)
+  plus no new iris-geometry flags (tilt/EAR/gaze/nose/mouth/fw/fh).
 - Full-res A/B crop per touched seat viewed; no halos, slabs, teeth
   strips, or beard/hairline blur introduced.
 - Numeric defect scores before/after recorded (see defect log).
@@ -118,12 +119,12 @@ or the full-resolution A/B visibly removes it without new artifacts.
   LaMa, by contrast, was adopted on 2026-12-26: explicit user
   go-ahead + GitHub-clone recipe with sha256
   `7bb5891e…53c2` verified in-sandbox.
-- **ArcFace/dlib embedding gate (for now)** — buffalo_s release asset
-  hits the same CDN block (curl 35); dlib 19.24.2 source build fails
-  on its bundled pybind11 under cmake 4.5.1 / 3.31.6 / 3.27.9
-  (three attempts). Geometry gate above is operative; embedding code
-  path in verify_faces.py activates automatically where dlib installs.
-  Recipes in models/README.md.
+- **Embedding gate ACTIVE (2026-12-26)** — buffalo_s release assets still
+  hit the GitHub CDN block, but dlib works via PyPI wheels
+  (`dlib-bin` + `face-recognition-models`, weights bundled in the
+  wheel): `identity_embeddings.py` in the sibling skill is now the
+  operative identity gate (cosine + iris geometry). Recipes in
+  models/README.md.
 
 ## Known limits
 
@@ -149,7 +150,8 @@ Deleted as hindering this photo's refinement (git history retains them):
   stage actively misdirect work on the 2720×1536 uploads masterpiece.
   Salvaged before deletion: LaMa model recipe + sha256 and the
   pixel-lock composite logic (now `inpaint_tools.lama_inpaint`), and
-  identity-metric thresholds (now `scripts/verify_faces.py`).
+  identity-metric thresholds (now sibling `identity_embeddings.py`,
+  which also ports the iris props/gate from the retired verify_faces.py).
 - `skills/photo-quality-python/` — generic OpenCV/PIL enhancement
   (PIL not even installed here); unused by this pipeline, its
   upscale/sharpen defaults contradict the no-fake-detail rule.
@@ -199,9 +201,11 @@ revision and report it in the final message:
 - `scripts/inpaint_tools.py` — exemplar (windowed search, source
   exclusion), Telea/NS wrappers, thickness router, mask cleaning,
   feather blend, bit-exact verifier. cv2/numpy only.
-- `scripts/refine_masterpiece.py` — the three passes, SPOTS table,
-  report + before/after sheet. Reuses sibling-skill landmarks/silhouettes.
-- `scripts/verify_faces.py` — identity geometry gate (base vs refined).
+- `scripts/refine_masterpiece.py`, `scripts/verify_faces.py`,
+  `scripts/clean_face_mottle.py`, `scripts/remove_seat_head.py`,
+  `scripts/replace_s02_head.py` — REMOVED 2026-12-26 revision: they
+  gated/edited the cleared old-hall outputs only (git history has
+  them). Identity gating superseded by sibling `identity_embeddings.py`.
 - `scripts/download_models.py` — fetch + sha256-verify LaMa weights
   (and buffalo_s where the CDN allows).
 - `models/` — gitignored weights + README (recipes, hashes, blockers).

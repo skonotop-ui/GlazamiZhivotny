@@ -30,10 +30,15 @@ python3 skills/castle-banquet-uploads/scripts/build_masterpiece.py
 - `scripts/face_tools.py` — standalone tooling: MediaPipe landmarks (plain,
   tight-ROI multi-face, loose-upscale fallback), selfie-segmentation person
   masks, oval masks, grabCut silhouette, gentle luminance factor.
-- `scripts/build_masterpiece.py` — both composites + contact sheet.
-- `scripts/reconstruct_mirror_face.py` — rebuild a whole face for
-  person_09 from its visible half (mirror across the measured midline,
-  seam-optimized, grabCut-silhouette region) → `person_09_full.png`.
+- `scripts/build_masterpiece.py` — `bust_cutout()` only (the old-hall
+  builders + CENTERS seat map were removed 2026-12-26 as hindering
+  dead code; git history preserves them).
+- `scripts/reconstruct_mirror_face.py` — REMOVED 2026-12-26 (superseded
+  by the identity-checked generative `person_09_restored_gen.png`;
+  its output `person_09_full.png` remains as a builder fallback).
+  `scripts/seat_hall_chairs.py` likewise removed (superseded by
+  `seat_clean_hall.py`). New: `scripts/identity_embeddings.py` —
+  dlib 128-d + iris-geometry identity gate for generated busts.
 
 Outputs:
 
@@ -43,6 +48,10 @@ Outputs:
 - `faces_output/masterpiece_hall_people.jpg` — people seated in the empty hall
 
 ## Pipeline A — faces+hair onto castle-PNG people
+
+> Legacy section (outputs cleared 2026-12-26): the current pipeline is
+> `seat_clean_hall.py` (clean hall, same slots) + `identity_embeddings.py`.
+> The warp/graft details below document the retired builder only.
 
 1. Target landmarks per seat: tight MediaPipe ROI around Haar centres
    (`CENTERS` in the script, measured on the uploaded PNG).
@@ -162,7 +171,7 @@ After building, run `castle-inpaint-refine` (sibling skill) for the
 controlled second stage: measured Telea spots, graft-seam rings, and
 the S2/S3 wall shave (LaMa ONNX when present — fetch weights with its
 `scripts/download_models.py`). It writes `masterpiece_faces_castle_refined.jpg`,
-verifies identity preservation (`verify_faces.py`). (Legacy `castle-photo-refine` and
+verifies identity preservation (`identity_embeddings.py`). (Legacy `castle-photo-refine` and
 `photo-quality-python` skills were deleted 2026-12-26 as superseded /
 hindering; see castle-inpaint-refine SKILL.md cleanup section.)
 Standing rule: castle-inpaint-refine's end-of-response revision ritual

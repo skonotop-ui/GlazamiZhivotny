@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Identity gate for the clean-hall costume pass (2026-12-26).
+
+Two independent checks per person, source crop vs costumed generation:
+  1. dlib 128-d face-recognition embedding cosine (identity texture).
+     Install from PyPI (wheels bundle the model weights - no GitHub
+     CDN needed, which is blocked in this sandbox):
+       pip install dlib-bin face-recognition-models
+     Sandbox alternative used here:
+       pip install --target /tmp/idpkgs dlib-bin face-recognition-models
+       PYTHONPATH=/tmp/idpkgs python3 ... (script also tries /tmp/idpkgs)
+     Thresholds (cosine): >=0.85 strong PASS, 0.70-0.85 REVIEW,
+     <0.70 FAIL. Measured 2026-12-26 on the 12 costumed busts:
+     0.942..0.999 (all PASS).
+  2. MediaPipe iris-refined geometry deltas (tilt/EAR/gaze/nose/mouth/
+     fw/fh in eye units; thresholds ported from the retired
+     verify_faces.py, which gated the deleted old-hall outputs).
+
+Optional --final: also embeds faces cropped from the seated composite
+at seat_clean_hall.SLOTS (upscaled 3x; far 75px faces may fail the
+dlib frontal detector -> reported NO_DETECT, not a fail).
+
+Run from repo root:
+  python3 skills/castle-banquet-uploads/scripts/identity_embeddings.py
+  python3 skills/castle-banquet-uploads/scripts/identity_embeddings.py --final
+"""
+import argparse, os, sys
+import cv2, numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+UP = os.path.join(ROOT, 'faces_input', 'new_20261226')
+
+# generation baselines of the costume pass (2/3/9 from restored gens)
+SRC = {n: f'person_{n:02d}.png' for n in range(1, 13)}
+SRC[2] = 'person_02_restored_gen.png'
+SRC[3] = 'person_03_restored_gen.png'
+SRC[9] = 'person_09_restored_gen.png'
+
+WARN = {'tilt': 5.0, 'ear': 0.08, 'gaze': 0.12, 'nose': 0.10, 'mouth': 0.10,
+        'fw': 0.15, 'fh': 0.20}
+EAR_R = [33, 160, 158, 133, 153, 144]
+EAR_L = [362, 385, 387, 263, 373, 380]
+EMB_PASS, EMB_REVIEW = 0.85, 0.70
+
+
+def mesh_full(img):
+    """Full-frame FaceMesh (refine -> iris landmarks 468/473), Nx2 px."""
+    import mediapipe as mp
+    rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    h, w = img.shape[:2]
+    with mp.solutions.face_mesh.FaceMesh(
+            static_image_mode=True, max_num_faces=1,
+            refine_landmarks=True, min_detection_confidence=0.3) as fm:
+        r = fm.process(rgb)
+    if not r.multi_face_landmarks:
+        return None
+    lm = r.multi_face_landmarks[0].landmark
+    return np.array([(p.x * w, p.y * h) for p in lm], float)
+
+
+def props(p):
+    if p is None or len(p) < 478:
+        return None
+    a, b = p[468], p[473]
+    mid = (a + b) / 2
+    ed = float(np.hypot(*(b - a)))
+    if ed < 1e-6:
+        return None
+
+    def ear(idx):
+        q = [p[i] for i in idx]
+        return float((np.hypot(*(q[1] - q[5])) + np.hypot(*(q[2] - q[4]))) /
+                     (2 * np.hypot(*(q[0] - q[3]))))
+
+    def gaze(idx, iris_i):
+        c0, c1, ir = p[idx[0]], p[idx[3]], p[iris_i]
+        v = c1 - c0
+        return float(np.dot(ir - c0, v) / max(1e-9, float(np.dot(v, v))))
+
+    mouth = (p[13] + p[14]) / 2
+    return {
+        'tilt': float(np.degrees(np.arctan2((b - a)[1], (b - a)[0]))),
+        'ear_r': ear(EAR_R), 'ear_l': ear(EAR_L),
+        'gaze': (gaze(EAR_R, 468) + gaze(EAR_L, 473)) / 2,
+        'nose': float((p[1][1] - mid[1]) / ed),
+        'mouth': float((mouth[1] - mid[1]) / ed),
+        'fw': float(np.hypot(*(p[234] - p[454])) / ed),
+        'fh': float(np.hypot(*(p[10] - p[152])) / ed),
+    }
+
+
+def geo_flags(ps, pg):
+    a, b = props(ps), props(pg)
+    if a is None or b is None:
+        return None, ['MESH_FAIL']
+    d = {'tilt': b['tilt'] - a['tilt'],
+         'ear': max(abs(b['ear_r'] - a['ear_r']), abs(b['ear_l'] - a['ear_l'])),
+         'gaze': b['gaze'] - a['gaze'], 'nose': b['nose'] - a['nose'],
+         'mouth': b['mouth'] - a['mouth'], 'fw': b['fw'] - a['fw'],
+         'fh': b['fh'] - a['fh']}
+    return d, [k for k in WARN if abs(d[k]) > WARN[k]]
+
+
+class Embedder:
+    def __init__(self):
+        try:
+            import dlib  # noqa
+        except ImportError:
+            sys.path.insert(0, '/tmp/idpkgs')  # sandbox --target install
+            import dlib  # noqa
+        import face_recognition_models as frm
+        self.det = dlib.get_frontal_face_detector()
+        self.pred = dlib.shape_predictor(frm.pose_predictor_model_location())
+        self.enc = dlib.face_recognition_model_v1(
+            frm.face_recognition_model_location())
+
+    def embed(self, img_bgr, centre=None):
+        rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+        rects = self.det(rgb, 1)
+        if not rects:
+            return None
+        if centre is not None:
+            c = np.asarray(centre, float)
+            rect = min(rects, key=lambda r:
+                       ((r.left() + r.right()) / 2 - c[0]) ** 2 +
+                       ((r.top() + r.bottom()) / 2 - c[1]) ** 2)
+        else:
+            rect = max(rects, key=lambda r: (r.right() - r.left()) *
+                       (r.bottom() - r.top()))
+        sh = self.pred(rgb, rect)
+        return np.array(self.enc.compute_face_descriptor(rgb, sh), float)
+
+
+def cos(a, b):
+    if a is None or b is None:
+        return None
+    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-12))
+
+
+def iris_centre(pts):
+    return (pts[468] + pts[473]) / 2 if pts is not None and len(pts) > 473 else None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--final', action='store_true',
+                    help='also embed slot faces from the seated composite')
+    args = ap.parse_args()
+
+    try:
+        emb = Embedder()
+        print('[identity] dlib embeddings ON')
+    except Exception as e:
+        emb = None
+        print(f'[identity] embeddings OFF ({e}); geometry only. '
+              f'Install: pip install dlib-bin face-recognition-models')
+
+    final_img, slots = None, []
+    if args.final:
+        import seat_clean_hall as sch
+        final_img = cv2.imread(sch.OUT)
+        slots = sch.SLOTS
+        assert final_img is not None, sch.OUT
+
+    worst = 1.0
+    for n in range(1, 13):
+        sb = cv2.imread(os.path.join(UP, SRC[n]))
+        gb = cv2.imread(os.path.join(UP, f'person_{n:02d}_costumed_gen.jpg'))
+        assert sb is not None and gb is not None, n
+        ps, pg = mesh_full(sb), mesh_full(gb)
+        _, flags = geo_flags(ps, pg)
+        c = None
+        if emb is not None:
+            c = cos(emb.embed(sb, iris_centre(ps)), emb.embed(gb, iris_centre(pg)))
+            if c is not None:
+                worst = min(worst, c)
+        line = f'p{n:02d} emb={c if c is None else round(c, 3)} geo_flags={flags}'
+        if args.final:
+            s = next(s for s in slots if s[0] == n)
+            _, fcx, fcy, fh, _ = s
+            half = int(fh * 1.3)
+            crop = final_img[max(0, fcy - half):fcy + half,
+                             max(0, fcx - half):fcx + half]
+            cf = None
+            if emb is not None and crop.size:
+                up = cv2.resize(crop, None, fx=3, fy=3,
+                                interpolation=cv2.INTER_CUBIC)
+                cf = cos(emb.embed(sb, iris_centre(ps)), emb.embed(up))
+            line += f' final_emb={cf if cf is None else round(cf, 3)}'
+        print(line)
+    if emb is not None:
+        print(f'[identity] worst source-vs-costumed cosine = {worst:.3f} '
+              f'(PASS>={EMB_PASS}, REVIEW>={EMB_REVIEW})')
+    print('[identity] done')
+
+
+if __name__ == '__main__':
+    main()

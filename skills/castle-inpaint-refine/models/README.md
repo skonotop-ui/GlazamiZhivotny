@@ -33,18 +33,14 @@ python3 ../scripts/download_models.py
 
 - InsightFace `buffalo_s.zip` (det_500m + w600k_mcb ArcFace embeddings)
   from `https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_s.zip`.
-- **Blocked in this sandbox**: GitHub release assets redirect to
-  `objects.githubusercontent.com`, which returns curl exit 35.
-  `scripts/verify_faces.py` therefore gates on MediaPipe geometry
-  metrics by default and uses dlib 128-d embeddings only if that
-  optional install succeeded. In an unrestricted environment, place
-  the unzipped `buffalo_s/` here and the download script will use it.
-  dlib 128-d embeddings were also attempted 2026-12-26 (cmake 4.5.1,
-  3.31.6 and 3.27.9 via PyPI): dlib 19.24.2's bundled pybind11 fails
-  CMake configure in this sandbox (three attempts), so no embedding
-  model is installed here; `verify_faces.py` geometry gate is the
-  operative identity check, the embedding code path is ready to
-  activate where dlib installs cleanly.
+- **buffalo_s download blocked here** (GitHub release CDN, curl 35),
+  but dlib embeddings WORK via PyPI (2026-12-26):
+  `pip install dlib-bin face-recognition-models` — prebuilt wheel +
+  weights bundled in the models wheel (~100 MB), no GitHub needed.
+  Operative gate: sibling skill's `identity_embeddings.py`
+  (measured source-vs-costumed cosine 0.942..0.999 on the clean-hall
+  costume pass; >=0.864 for faces in the final composite). The old
+  source-build dlib attempts (pybind11/cmake) are obsolete.
 
 ## GFPGAN — NOT adopted (do not add)
 
