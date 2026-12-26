@@ -227,3 +227,8 @@ defect was the thin dark cluster at x2015–2030.
 - Fix in seat_clean_hall.py: slot face_cy raised +0.30xfaceH (more chest/neck above the table edge), compression eased 0.48->0.55, seated ext 0.62->0.70. Faces keep pixel size; hands remain on the tabletop; proportions read natural in QA.
 - One-step seated regens directly from source for p05 (seated emb 0.930->0.953) and p10 (0.940->0.958): single generation avoids two-step drift; gated against previous seated cosines, old files backed up then removed.
 - Finals 2x after reseat: all slots >=0.941 (previously >=0.916).
+
+## 2026-12-26 — critical priorities pass
+- Re-probed UNBLOCK hosts (see models/README.md recheck): priorities 1-4 still unreachable from the sandbox; ArcFace buffalo blocked, dlib PyPI gate operative. GFPGAN/CodeFormer remain policy-blocked by design.
+- Sandbox-side critical work: one-step seated regens directly from source for p06 (seated emb 0.943->0.968), p08 (0.950->0.951 plus tight framing), p11 (0.941->0.959), each gated against the previous seated cosine. p05/p10 were done the previous pass.
+- Finals 2x after reseat: all slots >=0.953 (worst p08/p12); p06 final 0.967.

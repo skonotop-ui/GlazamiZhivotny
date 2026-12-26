@@ -103,3 +103,13 @@ Models/pipeline (policy blocks, regardless of CDN availability):
 - Costume v2 prompts (own hair, no headdresses, same angle/gaze).
 - Identity thresholds: embedding PASS >= 0.85, geometry WARN set in
   `identity_embeddings.py`; source baselines 2/3/9 = restored gens.
+
+### Recheck 2026-12-26 (later same day)
+Re-probed the UNBLOCK list from the sandbox: `objects.githubusercontent.com`,
+`raw.githubusercontent.com`, `huggingface.co`, `download.pytorch.org` and
+`storage.googleapis.com` still fail (curl 35); `cdn-lfs.huggingface.co`
+DNS-fails. `github.com` and `pypi.org` still open. Priorities 1-4 remain
+blocked pending Arena allowlist changes (user-side setting); priority 5
+(generation cap / masked editing / seed) is platform-side. The dlib-via-PyPI
+gate remains operative; GFPGAN/CodeFormer stay policy-blocked regardless
+of availability.
