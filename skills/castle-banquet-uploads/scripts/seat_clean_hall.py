@@ -186,7 +186,7 @@ def main():
         # busts extend further (forearms/hands resting on the table)
         seated = os.path.exists(os.path.join(
             B.UP, f'person_{n:02d}_seated_gen.jpg'))
-        ext = faceH_t * (0.70 if seated else 0.10)
+        ext = faceH_t * (0.45 if seated else 0.10)
         bottom_y = edge_y(fcx / OUT_SCALE) * OUT_SCALE + ext
         gxs = (np.arange(w2) + x0) / OUT_SCALE
         yline = edge_y(gxs) * OUT_SCALE + ext

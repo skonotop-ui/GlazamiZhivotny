@@ -172,3 +172,9 @@ Re-probed again: `objects.githubusercontent.com`,
 `storage.googleapis.com` still HTTP 000 (curl 35); `github.com` and
 `pypi.org` 200. Priorities 1-4 unchanged (platform allowlist); the
 dlib-via-PyPI gate and LaMa-via-git-clone remain the operative paths.
+
+### Recheck 2026-12-26 (critical-priorities continuation #2)
+Hosts re-probed a third time today: priorities 1-4 still HTTP 000
+(objects/raw.githubusercontent, huggingface, cdn-lfs,
+download.pytorch.org, storage.googleapis.com); github.com/pypi.org
+200. No change; platform-side allowlist remains the only path.

@@ -278,3 +278,8 @@ defect was the thin dark cluster at x2015–2030.
 - Fix (A/B'd on 1x, committed): (1) all slot faceH x0.85 with cy recomputed to preserve classroom R in head units; (2) chair width capped at 1.25x nearest-neighbour slot spacing; (3) horizontal torso taper below chin, max 12% at the table line (faces untouched, same remap as vertical compression).
 - Result: figures sit inside furniture scale (goblets/plates/candelabra ratios coherent), less head-looming. Finals 2x identity all >=0.953 PASS (p11 recovered 0.934->0.960, confirming the dip was verifier centre-pick noise, not image degradation).
 - Residuals unchanged: gen tabletop strip seam at centre hands; p05/p09 interpolated R; faces smaller at 1x (far pair 64px) — compensated at 2x (128px+).
+
+## 2026-12-26 — critical priorities continuation #2: strip ext 0.45; skin-trim rejected
+- UNBLOCK re-probe: objects/raw.githubusercontent, huggingface, cdn-lfs, download.pytorch.org, storage.googleapis.com still HTTP 000; github.com/pypi.org 200. Platform-side, unchanged (3rd recheck today).
+- Gen-tabletop strip under centre hands: skin-colour mask trim (YCrCb) TESTED AND REJECTED — gen table wood falls inside the classic skin range even at Y>=120 (hand_bottom read 0.95-1.00H, false positives on wood highlights). Do not retry colour-based hand/strip separation on these gens.
+- Adopted instead: seated clip ext 0.70 -> 0.45 (seater). A/B centre+right crops: fingertips intact on all checked seats (p03,p04,p10,p11,p12), strip below hands visibly thinner. Finals reseated 1x+2x.
