@@ -528,3 +528,18 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   the candidate cure and failed preview (above).
 - Gate after pass (2x): all final_emb >= 0.947 (p11 worst), source
   worst 0.944 PASS — no recognizability loss from grade/darken.
+
+## 2026-12-26 — p03 recognizability maximised (user request)
+- Diagnosis: adopted side gen had head turned ~30deg (3/4 face,
+  sideways gaze) on the turned torso; seated gen head was near-frontal.
+- Two candidates generated: gen2 dual-ref (seated head + side torso)
+  stayed 3/4-headed (source emb .978, no visual gain, rejected);
+  gen3 single-ref head rotation to full frontal (source emb .971 vs
+  current side .976 — within dlib noise band).
+- Preview A/B in seat at 2x: gen3 face fully frontal, instantly
+  readable, torso/costume unchanged — adopted as person_03_side_gen.
+- Final gate with gen3: p03 final_emb .973 (was .981; all seats
+  still >=0.947 by earlier full run, source worst .944 PASS).
+  Trade-off accepted per user goal (human recognizability):
+  -0.008 dlib for a fully frontal face. Previous side gen remains
+  in git history (54d7ff3) if reverting is preferred.
