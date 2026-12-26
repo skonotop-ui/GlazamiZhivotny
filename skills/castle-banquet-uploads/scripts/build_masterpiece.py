@@ -197,7 +197,15 @@ def build_faces():
 
 def bust_cutout(n):
     full9 = os.path.exists(os.path.join(UP, 'person_09_full.png'))
-    src = 'person_09_full.png' if (n == 9 and full9) else f'person_{n:02d}.png'
+    gen9 = os.path.exists(os.path.join(UP, 'person_09_restored_gen.png'))
+    if n == 9 and gen9:
+        # generative completion of the occluded crop (identity-checked
+        # vs the mirror reconstruction's visible-half proportions)
+        src = 'person_09_restored_gen.png'
+    elif n == 9 and full9:
+        src = 'person_09_full.png'
+    else:
+        src = f'person_{n:02d}.png'
     im = cv2.imread(os.path.join(UP, src))
     H, W = im.shape[:2]
     pts = ft.source_landmarks(im)
