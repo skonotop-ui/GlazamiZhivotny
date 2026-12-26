@@ -57,7 +57,10 @@ Outputs:
   in the clean hall (1792×1184)
 - `faces_output/masterpiece_hall_costumed.jpg` — all 12 in 15th-c. costume,
   no headdresses, receding classroom layout (1792×1008);
-  `masterpiece_hall_costumed_2x.jpg` — same at 3584×2016 (faces 134–218 px)
+  `masterpiece_hall_costumed_2x.jpg` — same at 3584×2016 (faces 134–218 px).
+  Finals = `seat_receding_hall.py` output + tabletop polish blend
+  (`polish_tabletop.py`, source `faces_input/clean_start/polish_tabletop_source.jpg`;
+  master prompt in castle-inpaint-refine/references/final-polish-prompt.md)
 - (legacy `masterpiece_faces_castle*` / `masterpiece_hall_people.jpg`
   outputs were cleared 2026-12-26 — see Pipeline A legacy note)
 

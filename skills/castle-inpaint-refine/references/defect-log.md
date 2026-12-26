@@ -608,3 +608,23 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
 - Result: every face >=~90% visible, rows read as even descending
   staircases. Gate 2x: all final_emb >= 0.951 (p02 .986, p09 .987
   up; p10 .951 within noise), source worst 0.944 PASS.
+
+## 2026-12-26 — final polish prompt; tabletop dressed via harvest blend
+- User asked for a maximally effective refinement prompt. Written
+  and saved: references/final-polish-prompt.md (identity lock +
+  enumerated environment fixes + framing lock; patch variant too).
+- Master prompt applied to the 1x composite: tabletop dressed and
+  FG corner strips removed visually, BUT faces drifted at the gate
+  (p05 -.029, p03/p06/p08 -.020, p09 -.017 vs seater final; the
+  prompt's own far-end-softening clause contributed) and output is
+  only 1365x768. Full-frame candidate REJECTED as a final.
+- Harvest route instead: only the faceless dressed-tabletop centre
+  of the polish edit is blended into both seater finals
+  (polish_tabletop.py; feathered polygon hugging below the hands,
+  grain-matched). Seams verified at 100% (props intact, no hand
+  ghosting; right plate edge feathers into the table — acceptable).
+- Gate after blend: unchanged within noise (all final_emb >= .951,
+  source worst .944 PASS) — faces pixel-identical to cb3227f.
+  Residual known defects now: thin pale strips under FG hands at
+  100% (corner harvest skipped: redrawn hands/seam risk), far-row
+  faces still slightly bright vs fireplace (accepted audit state).
