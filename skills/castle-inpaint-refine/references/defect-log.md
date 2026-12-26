@@ -176,3 +176,5 @@ defect was the thin dark cluster at x2015–2030.
   is superseded/rolled back.
 
 - Face mottle cleanup (2026-12-26): clean_face_mottle.py — quadratic-tone flatten (alpha .55/clip 18) + small/large bilateral skin smoothing + oval seam band; features protected; outside-mask gate bit-exact. Stronger tone (0.9/28) and boundary-touching mid pass drew a light ring on S01 — rejected; interior-eroded mid mask shipped. changed 82,117px, outside_diff=0.
+
+- S02 head/hairline fix (2026-12-26): fix_s02_head.py — hairline strip rebuilt as hair->skin gradient (pale band + dark arc gone), halo contour and left-temple edge softened; changed 11,236px, outside_diff=0, GATE PASS. S03-ghost strands on S02 hair right side DEFERRED: exemplar v1 mosaic and Telea v2 smear both rejected on QA (solid overlap mass, not thin strands); stage kept behind --ghost flag.
