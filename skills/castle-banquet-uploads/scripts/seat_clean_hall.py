@@ -15,7 +15,8 @@ the local background + warm candlelight gains, depth blur for far
 slots, soft contact shadow, alpha clipped at each slot's table line.
 Composite order back-to-front (ascending bottom_y).
 
-Output: faces_output/masterpiece_hall_clean_start.jpg
+Output: faces_output/masterpiece_hall_costumed.jpg (costumed pass;
+the plain-clothes seating remains masterpiece_hall_clean_start.jpg)
 Run from repo root:
   python3 skills/castle-banquet-uploads/scripts/seat_clean_hall.py
 """
@@ -28,7 +29,7 @@ import face_tools as ft  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 BG = os.path.join(ROOT, 'faces_input', 'clean_start', 'castle_hall_clean.jpg')
-OUT = os.path.join(ROOT, 'faces_output', 'masterpiece_hall_clean_start.jpg')
+OUT = os.path.join(ROOT, 'faces_output', 'masterpiece_hall_costumed.jpg')
 
 # slots: (person, face_cx, face_cy, target_faceH_px, clip_y) — faces are
 # placed by their oval centres (bust-cut centres are off-face by up to

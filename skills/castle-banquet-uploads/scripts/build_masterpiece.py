@@ -198,7 +198,14 @@ def build_faces():
 def bust_cutout(n):
     full9 = os.path.exists(os.path.join(UP, 'person_09_full.png'))
     gen9 = os.path.exists(os.path.join(UP, 'person_09_restored_gen.png'))
-    if n == 9 and gen9:
+    # costumed generative bust (identity-checked vs the source crop)
+    # takes precedence for the clean-hall seating; its plain background
+    # has no neighbours, so the legacy neighbour clips are skipped and
+    # the head ellipse is enlarged for tall headdresses (haube/kruseler)
+    costumed = os.path.exists(os.path.join(UP, f'person_{n:02d}_costumed_gen.jpg'))
+    if costumed:
+        src = f'person_{n:02d}_costumed_gen.jpg'
+    elif n == 9 and gen9:
         # generative completion of the occluded crop (identity-checked
         # vs the mirror reconstruction's visible-half proportions)
         src = 'person_09_restored_gen.png'
@@ -218,23 +225,32 @@ def bust_cutout(n):
     m = ft.component_containing(m, cx, cy)
     # restrict to head+torso ellipse union (kills neighbours bleeding in)
     ell_h = np.zeros((H, W), np.uint8)
-    cv2.ellipse(ell_h, (int(cx), int(cy)), (int(0.72 * faceW), int(0.78 * faceH)), 0, 0, 360, 255, -1)
+    exh, eyh = (1.15, 2.00) if costumed else (0.72, 0.78)
+    cv2.ellipse(ell_h, (int(cx), int(cy)), (int(exh * faceW), int(eyh * faceH)), 0, 0, 360, 255, -1)
     torso_cy = chin + (H - chin) * 0.45
     ell_t = np.zeros((H, W), np.uint8)
-    cv2.ellipse(ell_t, (int(cx), int(torso_cy)), (int((0.80 if (n == 9 and not full9) else 0.95) * faceW), int((H - chin) * 0.58)), 0, 0, 360, 255, -1)
+    txf = 1.15 if costumed else (0.80 if (n == 9 and not full9) else 0.95)
+    cv2.ellipse(ell_t, (int(cx), int(torso_cy)), (int(txf * faceW), int((H - chin) * 0.58)), 0, 0, 360, 255, -1)
     union = cv2.dilate(np.maximum(ell_h, ell_t), np.ones((15, 15), np.uint8))
     m[union == 0] = 0
+    if costumed and n == 9:
+        # selfie-seg drops the white kruseler horns against the pale
+        # generated backdrop; add back bright near-white pixels inside
+        # the head ellipse above the chin (headdress zone only)
+        white = (im.min(axis=2) > 215) & (union > 0)
+        white[int(chin):, :] = False
+        m[white] = 255
     m = ft.fill_holes(m)
     ys, xs = np.where(m > 0)
     bx0, by0, bh = xs.min(), ys.min(), m.shape[0]
-    if n == 3:  # neighbour cheek at left-bottom
+    if n == 3 and not costumed:  # neighbour cheek at left-bottom
         lim = int((ov[:, 0].min() - bx0) - 0.34 * faceW)
         m[:, :max(0, lim)] = 0
-    if n == 10:  # neighbour forehead at bottom centre
+    if n == 10 and not costumed:  # neighbour forehead at bottom centre
         m[int(bh * 0.76):, :] = 0
-    if n == 7:
+    if n == 7 and not costumed:
         m[int(bh * 0.93):, :] = 0
-    if n == 1:  # sleeve fragment, only below chin row
+    if n == 1 and not costumed:  # sleeve fragment, only below chin row
         fcx = ov[:, 0].mean() - bx0
         lim = int(fcx - 0.62 * faceW)
         chin_row = int(ov[:, 1].max() - by0)
