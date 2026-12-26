@@ -208,3 +208,11 @@ edge-line clip proven a no-op for FG by pixel diff), STRIP_CUT FG
 2.15, far-row blur 0.40*OUT_SCALE. Finals rebuilt 1x+2x; 2x gate:
 worst source-vs-costumed 0.944 PASS, worst final p11 0.939.
 See defect-log "artifact-audit fix" entry.
+
+### Turned-bust seating adoption 2026-12-26
+Side seats now use generated three-quarter-turned busts
+(person_NN_side_gen.jpg for p01,p02,p03,p04,p09,p10,p11,p12;
+dual-reference pose transfer from the seated gens, head to camera).
+Source<->turned gate >=0.942 all seats; rebuilt 2x final gate all
+final_emb >=0.946 (worst p11). BG candidate v4 (table edge-to-edge)
+deferred pending slot re-measure approval. See defect-log entry.

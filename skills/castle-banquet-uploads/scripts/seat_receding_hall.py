@@ -75,9 +75,13 @@ SLOTS = [
 ]
 ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # below-chin warp overrides (horiz compression k, shear cap in faceH).
-# Side gens were DELETED 2026-12-26 per user instruction (no new crops):
-# side seats now use the frontal seated gens with compression+shear
-# toward the table (see warp defaults below; previewed method).
+# Side seats use TURNED busts (person_NN_side_gen.jpg, generated
+# 2026-12-26 after the user lifted the no-new-crops ban: torso turned
+# ~45deg toward the table centre, head to camera, dual-reference
+# pose transfer, gate >=0.942, A/B-previewed in seat). Frontal seated
+# gens remain as fallback inside bust_cutout if a side file is absent.
+# Far row keeps frontal seated gens (in the original they face the
+# camera across the table).
 WARP = {1: (0.85, 1.15), 12: (0.85, 1.15)}  # FG pair: wider torso, hands further toward table (audit markers 1/8)
 STRIP_CUT = {11: 1.80, 1: 2.15, 12: 2.15}  # gen-strip cutoff only where it would float off the table silhouette (FG pair + p11); mid-side seats clip diagonally by the edge line
 EXT_OV = {11: 0.18}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30

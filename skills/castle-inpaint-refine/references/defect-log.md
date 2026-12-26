@@ -479,3 +479,28 @@ defect was the thin dark cluster at x2015–2030.
   plank / bg chair-seat zone west of the bg-v3 table corner
   (markers 1/8) and the empty near tabletop centre (marker 9) both
   need a background whose table extends to the FG seats.
+
+## 2026-12-26 — turned busts adopted for all side seats (user lifted crop ban)
+- User lifted the no-new-crops ban ("Снимаю запрет...") and then
+  directed: refine the seating. Test pair p01/p12 first (A/B shown,
+  improved), then the remaining side seats p02,p03,p04,p09,p10,p11.
+- Generation recipe that worked: dual reference (own frontal seated
+  gen for identity/costume + p01 turned gen for pose), torso ~45deg
+  toward table centre, head to camera, near forearm diagonal on the
+  tabletop, hands inside frame. p04/p09 needed a strengthened
+  single-ref retry (first attempts stayed frontal); p12 needed a
+  dual-ref retry (first attempt too frontal, hand at frame edge).
+- Gate source<->turned: p01 .972, p02 .985, p03 .976, p04 .956,
+  p09 .988, p10 .953, p11 .942, p12 .952 (all PASS; p10 -0.009 vs
+  seated, within noise; geometry flags flip with head turn, gate on
+  cosines). Adopted files are person_NN_side_gen.jpg (p01,p02,p03,
+  p04,p09,p10,p11,p12); rejected first attempts deleted.
+- Seater unchanged (existing warp on turned busts previewed OK);
+  far row p05-p08 keeps frontal seated gens (original: across-table
+  sitters face camera). Finals rebuilt 1x+2x; 2x final gate: all
+  final_emb >= 0.946 (p11 worst), source worst 0.944 PASS.
+- BG candidate v4 (castle_hall_candidate_v4.jpg, table spans the
+  full bottom width) NOT adopted: stronger perspective than v3,
+  needs slot re-measure + approval preview. FG hands on gen-strip
+  plank / bg chair zone (markers 1/8) and empty near tabletop
+  (marker 9) remain bg-v3 limits.
