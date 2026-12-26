@@ -45,6 +45,35 @@ recipe, intentionally not attempted — see the Access policy BLOCK list.)
   costume pass; >=0.94 for faces in the final composite (centre-pick corrected, see defect-log)). The old
   source-build dlib attempts (pybind11/cmake) are obsolete.
 
+### Preferred ArcFace route (added 2026-12-26): onnx/models LResNet100E-IR-int8
+
+- Model: `arcfaceresnet100-11-int8.onnx` (opset 11, 512-d embeddings),
+  LFW 99.80% per the ONNX Model Zoo card — a much stronger verifier
+  than dlib 128-d, exactly the upgrade needed to gate regenerations
+  of the weakest far seats (p06/p07 at 75 px).
+- Source: `github.com/onnx/models` ->
+  `validated/vision/body_analysis/arcface/model/arcfaceresnet100-11-int8.onnx`,
+  stored as Git LFS. Verified pointer (2026-12-26): oid sha256
+  `c625ca68a422418c48aa84f73341337e0a92b111f327909005d1eec07c95f936`,
+  size 65,764,892 bytes.
+- **Fetch blocked here**: LFS objects come from cdn-lfs.github.com /
+  objects.githubusercontent.com (both HTTP 000 / curl 35, re-probed
+  2026-12-26); the plain git clone only yields the 133-byte pointer.
+  Untrusted hobby-repo mirrors of ArcFace weights were deliberately
+  NOT adopted (unknown provenance; sha256 must match the publisher
+  oid above).
+- One-command fetch once UNBLOCK #1 opens:
+  `git clone --filter=blob:none --sparse https://github.com/onnx/models`
+  then sparse-checkout `validated/vision/body_analysis/arcface/model`,
+  `git lfs pull`, and verify sha256 == the oid above. Place the file
+  in this `models/` dir (gitignored) as `arcfaceresnet100-11-int8.onnx`.
+- Integration contract (do not skip): 5-point alignment from
+  MediaPipe landmarks (eyes/nose/mouth corners) via similarity
+  transform to the standard 112x112 ArcFace template; calibrate
+  thresholds on the 12 known source-vs-costumed pairs + impostor
+  separation BEFORE replacing/complementing the dlib 0.85 gate.
+  ArcFace cosines are NOT comparable to dlib cosines.
+
 ## GFPGAN — NOT adopted (do not add)
 
 - `gfpgan-v1.3.onnx` (340 MB, clibdev/GFPGAN-onnxruntime-demo release

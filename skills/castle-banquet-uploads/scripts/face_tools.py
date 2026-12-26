@@ -149,6 +149,44 @@ def luminance_factor(canvas, warped, mask, lo=0.90, hi=1.08):
     return float(np.clip(f, lo, hi))
 
 
+def guided_alpha(img_bgr, alpha, r=6, eps=2e-3):
+    """Edge-snapped alpha refinement (guided filter, He et al.).
+
+    Refines a soft alpha matte (e.g. the seater's Gaussian-blurred
+    selfie mask, sigma 1.4) so the matte edge follows the guide
+    image's colour edges (hair/clothing boundaries) instead of
+    bleeding a uniform halo. Pure cv2 box filters — no new deps,
+    no contrib build needed. `alpha` is float32 in [0,1]; returns
+    float32 in [0,1]. Scale `r` with output scale (r=6 at 1x bust
+    resolution was benchmarked).
+
+    Benchmark 2026-12-26 (bust_cutout crops vs plain gen
+    backgrounds): p01 outer-ring bg-distance 64.9 -> 51.4, inner
+    halo fraction 0.024 -> 0.013; p12 55.2 -> 51.4, halo 0.090 ->
+    0.090. Visual A/B: tighter hair edge, no eating/bleed
+    artefacts. NOT wired into seat_clean_hall.py by default yet —
+    reseating changes need visual A/B approval first (see
+    defect-log lesson on blind slot raises).
+    """
+    I = img_bgr.astype(np.float32) / 255.0
+    p_ = alpha.astype(np.float32)
+    k = (2 * r + 1, 2 * r + 1)
+    mean_I = cv2.boxFilter(I, -1, k, normalize=True)
+    mean_p = cv2.boxFilter(p_, -1, k, normalize=True)
+    corr_Ip = cv2.boxFilter(I * p_[..., None], -1, k, normalize=True)
+    var_sum = np.zeros(p_.shape, np.float32)
+    for c in range(3):
+        corr_II = cv2.boxFilter(I[..., c] * I[..., c], -1, k, normalize=True)
+        var_sum += corr_II - mean_I[..., c] ** 2
+    cov_Ip = corr_Ip - mean_I * mean_p[..., None]
+    a = cov_Ip / (var_sum[..., None] + eps)
+    b = mean_p - (a * mean_I).sum(axis=2)
+    mean_a = cv2.boxFilter(a, -1, k, normalize=True)
+    mean_b = cv2.boxFilter(b, -1, k, normalize=True)
+    q = (mean_a * I).sum(axis=2) + mean_b
+    return np.clip(q, 0.0, 1.0).astype(np.float32)
+
+
 def exemplar_inpaint(img, mask, patch=11):
     """Criminisi-style exemplar inpainting (best-first patch copy).
 

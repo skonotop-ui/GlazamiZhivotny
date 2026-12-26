@@ -36,7 +36,9 @@ PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts
 
 - `scripts/face_tools.py` — standalone tooling: MediaPipe landmarks (plain,
   tight-ROI multi-face, loose-upscale fallback), selfie-segmentation person
-  masks, oval masks, grabCut silhouette, gentle luminance factor.
+  masks, oval masks, grabCut silhouette, gentle luminance factor,
+  guided-filter alpha refinement (`guided_alpha`, added 2026-12-26,
+  benchmarked on bust edges; optional, not yet the seater default).
 - `scripts/build_masterpiece.py` — `bust_cutout()` only (the old-hall
   builders + CENTERS seat map were removed 2026-12-26 as hindering
   dead code; git history preserves them).
