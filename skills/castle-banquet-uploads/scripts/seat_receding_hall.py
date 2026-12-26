@@ -4,7 +4,7 @@
 Adopted 2026-12-26 after user approval of the preview experiment
 (commit e308994). This replaces the frontal-row seat_clean_hall.py as
 the shipped final (that script is kept, superseded): people sit along
-a long table receding from the camera on castle_hall_clean_v3.jpg —
+a long table receding from the camera on castle_hall_clean_v6.jpg —
 left row p01-p04, far-end row p05-p08, right row p09-p12 (4-4-4,
 after the user-supplied reference-photo seating of 2026-12-26:
 big cropped foreground pair, wide far row; our costumes/faces/hall
@@ -42,7 +42,7 @@ import face_tools as ft  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 BG = os.path.join(ROOT, 'faces_input', 'clean_start',
-                  'castle_hall_clean_v3.jpg')
+                  'castle_hall_clean_v6.jpg')
 _arg = sys.argv[1].rstrip('x') if len(sys.argv) > 1 else '1'
 try:
     OUT_SCALE = float(_arg)
@@ -57,9 +57,9 @@ BASE_W, BASE_H = 1792, 1008
 # v3 generation, x1.4): L/R long edges, F far short edge. The table
 # side of each line is where hands may rest (ext past the line).
 LINES = {
-    'L': ((525, 917), (791, 651)),
-    'R': ((1267, 917), (1001, 651)),
-    'F': ((791, 651), (1001, 651)),
+    'L': ((415, 875), (715, 645)),
+    'R': ((1377, 875), (1077, 645)),
+    'F': ((715, 645), (1077, 645)),
 }
 # slots: (person, face_cx, face_cy, target_faceH, edge, dir)
 # dir: +1 left row (body faces right), -1 right row (faces left), 0 far end
@@ -83,8 +83,8 @@ ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # Far row keeps frontal seated gens (in the original they face the
 # camera across the table).
 WARP = {1: (0.85, 1.15), 12: (0.85, 1.15)}  # FG pair: wider torso, hands further toward table (audit markers 1/8)
-STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.95, 10: 1.95, 11: 1.88, 12: 1.98}  # cut just below gen hands on ALL side seats (audit defects 1/3: floating light-oak patches); far row unaffected  # gen-strip cutoff only where it would float off the table silhouette (FG pair + p11); mid-side seats clip diagonally by the edge line
-EXT_OV = {11: 0.18}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
+STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12: 1.78}  # cut just below gen hands on each side seat (measured hand depths); far row unaffected
+EXT_OV = {1: 1.2, 2: 0.9, 3: 0.9, 4: 0.9, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.2}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
 
 
 def line_AB(key):

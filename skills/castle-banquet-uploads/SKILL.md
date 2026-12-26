@@ -16,7 +16,7 @@ All in `faces_input/new_20261226/` (copies of the user's chat uploads):
 | File | Role |
 |---|---|
 | `person_01.png` … `person_12.png` | the 12 people; seat N ← person_N (identity order, verified by landmark overlays) |
-| `faces_input/clean_start/castle_hall_clean_v3.jpg` | current hall background (1792×1008 receding long-table hall, telephoto ~2.3×; superseded v1/v2 backgrounds and chair assets deleted 2026-12-26, recoverable from git history) |
+| `faces_input/clean_start/castle_hall_clean_v6.jpg` | current hall background (1792×1008 receding long-table hall, telephoto ~2.3×; v6 = v3 edited to widen only the near table end, ~18% side margins; near corners (415,875)/(1377,875), far edge y=645 x715–1077 on the 1792-grid; superseded v1/v2/v3 backgrounds and chair assets recoverable from git history) |
 | `person_NN_seated_gen.jpg` / `person_NN_side_gen.jpg` per seat | accepted generated busts: far row uses seated frontal gens; side seats use turned side gens (torso ~45° to table, head to camera) when present (see `bust_cutout` precedence) |
 | `person_02/03/09_restored_gen.png` | generative identity baselines for occluded crops (used by `identity_embeddings.py`) |
 
@@ -76,7 +76,7 @@ Outputs:
 
 Current seating (adopted 2026-12-26, user-approved preview e308994):
 `seat_receding_hall.py` seats the 12 along a long table receding from
-the camera on `castle_hall_clean_v3.jpg` (left row p01-p04, far-end row p05-p08, right row p09-p12
+the camera on `castle_hall_clean_v6.jpg` (left row p01-p04, far-end row p05-p08, right row p09-p12
 (4-4-4, after the user-supplied reference-photo seating)). Side
 seats use `person_NN_side_gen.jpg` (3/4-profile torso toward the
 table, head to camera; source gate worst 0.945) cut via

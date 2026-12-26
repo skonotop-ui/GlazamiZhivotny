@@ -556,3 +556,24 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
 - Gate: source<->gen .968 (was .971, noise-level), final p03 .970
   (was .973). In-seat A/B at 2x verified: fuller cheeks/shoulders,
   frontal face and turned torso preserved.
+
+## 2026-12-26 — background v6 adopted (near table end widened); max-face candidates rejected
+- User lifted the background-change ban. Text-only BG gens (v5a/v5b)
+  ignored telephoto prompts (wide-angle, edge-to-edge near table) —
+  rejected/deleted. Minimal edit of the working v3 worked: widened
+  only the near table end (~18% side margins; walls/fireplace kept).
+  Strong widen (v6b) added side chair rows + edge-to-edge table —
+  rejected/deleted. Adopted as castle_hall_clean_v6.jpg; seater
+  LINES/EXT_OV re-measured on the 1792-grid (near (415,875)/(1377,875),
+  far y=645 x715-1077); SLOTS unchanged. FG hands now land on the true
+  tabletop corners; STRIP_CUT tightened for p09/p10/p12 by measured
+  hand depths (1.85/1.82/1.78). Residual: a thin pale gen-tabletop
+  strip remains under p01/p02 hands at 100% (cutting higher would
+  amputate fingers).
+- Gate on rebuilt 2x: all final_emb >= 0.947, source worst 0.944 PASS
+  — the BG swap costs no identity.
+- Max-recognizability face candidates (user-directed prism) all
+  rejected keep-if-better: p05 dual-ref parity .954 vs .953 with no
+  visual gain; p11 fuller-face edits .916/.919 vs current .942 and
+  both lost the torso turn; p12 fuller-beard edits .944/.948 vs .952
+  with the beard overgrown past the source. Existing gens kept.
