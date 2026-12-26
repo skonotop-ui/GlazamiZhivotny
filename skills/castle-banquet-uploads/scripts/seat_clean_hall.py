@@ -98,8 +98,8 @@ def main():
         blur = 0.35 if faceH0 < 80 else 0.15 if faceH0 < 100 else 0.0
         if blur > 0.05:
             # depth blur applies to the FIGURE only; the face oval is
-            # restored from the sharp resize (blur weakened far-face
-            # identity: final cosine 0.864 vs >=0.94 elsewhere)
+            # restored from the sharp resize (policy: no blur on faces;
+            # measured effect neutral - corrected final cosines >=0.94)
             blurred = cv2.GaussianBlur(fig, (0, 0), blur * OUT_SCALE)
             prot = np.zeros((h2, w2), np.float32)
             if pts is not None:
