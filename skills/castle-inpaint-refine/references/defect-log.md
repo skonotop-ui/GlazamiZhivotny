@@ -232,3 +232,9 @@ defect was the thin dark cluster at x2015–2030.
 - Re-probed UNBLOCK hosts (see models/README.md recheck): priorities 1-4 still unreachable from the sandbox; ArcFace buffalo blocked, dlib PyPI gate operative. GFPGAN/CodeFormer remain policy-blocked by design.
 - Sandbox-side critical work: one-step seated regens directly from source for p06 (seated emb 0.943->0.968), p08 (0.950->0.951 plus tight framing), p11 (0.941->0.959), each gated against the previous seated cosine. p05/p10 were done the previous pass.
 - Finals 2x after reseat: all slots >=0.953 (worst p08/p12); p06 final 0.967.
+
+## 2026-12-26 — 12 chairs + order per reference photo
+- Reference = original Dec-18 group photo (uploads). Left-to-right order = persons 1..12, matching current slots (verified against the photo).
+- Chairs: generated dark-oak ladder-back asset (faces_input/clean_start/chair_back_asset.jpg), cut out via GrabCut intersect colour-distance (selfie segmentation inapplicable to furniture; flood-fill leaked into wood). Pasted behind every sitter in seat_clean_hall.py, occluded at the table far-edge line, luminance/warmth graded like figures, with neighbour-face exclusion ellipses: at dense centre slots a neighbour's chair initially covered the adjacent face edge (p08 final cosine fell to 0.821); exclusion restored it (0.954).
+- Empty foreground near-side chairs in the bg removed: two LaMa attempts smeared or regrew chair shapes; shipped clone-patch instead (flipped table-front/floor tiling from the clean left-bottom, feathered seams) as castle_hall_clean_v2.jpg; seater prefers v2 when present. Original bg kept.
+- Finals 2x: all slots >=0.952.

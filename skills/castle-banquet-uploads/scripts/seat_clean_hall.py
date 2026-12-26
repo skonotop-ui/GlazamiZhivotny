@@ -33,6 +33,10 @@ import face_tools as ft  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 BG = os.path.join(ROOT, 'faces_input', 'clean_start', 'castle_hall_clean.jpg')
+BG_V2 = os.path.join(ROOT, 'faces_input', 'clean_start', 'castle_hall_clean_v2.jpg')
+if os.path.exists(BG_V2):
+    BG = BG_V2
+CHAIR_PNG = os.path.join(ROOT, 'faces_input', 'clean_start', 'chair_back_cutout.png')
 _arg = sys.argv[1].rstrip('x') if len(sys.argv) > 1 else '1'
 try:
     OUT_SCALE = float(_arg)
@@ -88,6 +92,8 @@ def main():
     H, W = base.shape[:2]
     print(f'[clean-hall] bg {W}x{H}')
     canvas = base.copy().astype(np.float32)
+    chair = cv2.imread(CHAIR_PNG, cv2.IMREAD_UNCHANGED)
+    assert chair is not None and chair.ndim == 3 and chair.shape[2] == 4, CHAIR_PNG
     figs = {}
     for n in range(1, 13):
         figs[n] = B.bust_cutout(n)
@@ -203,6 +209,47 @@ def main():
                         0, 0, 360, 1.0, -1)
             _sm = cv2.GaussianBlur(_sm, (0, 0), max(2.0, faceH_t * 0.18))
             canvas[_cy0:_cy1, _cx0:_cx1] *= (1 - 0.22 * _sm[:, :, None])
+        # wooden chair back behind the sitter (12 chairs, one per guest),
+        # occluded by the table far-edge line like the bg furniture
+        cw = int(round(faceH_t * 2.1))
+        chh = int(round(cw * chair.shape[0] / chair.shape[1]))
+        cres = cv2.resize(chair, (cw, chh), interpolation=cv2.INTER_AREA)
+        if blur > 0.05:
+            cres = cv2.GaussianBlur(cres, (0, 0), blur * OUT_SCALE)
+        cx0 = int(round(fcx - cw / 2))
+        cy0c = int(round(fcy - faceH_t * 0.60))
+        ca = cres[:, :, 3].astype(np.float32) / 255.0
+        grows = (np.arange(chh) + cy0c)[:, None]
+        cgx = (np.arange(cw) + cx0) / OUT_SCALE
+        cline = edge_y(cgx) * OUT_SCALE
+        csoft = np.clip(0.5 + (cline[None, :] - grows) / max(2.0, faceH_t * 0.10), 0.0, 1.0)
+        ca = ca * csoft.astype(np.float32)
+        ca = cv2.GaussianBlur(ca, (0, 0), 1.2 * OUT_SCALE)
+        # never paint chair wood over a neighbour's face (dense centre
+        # slots: chair width exceeds slot spacing)
+        for _m, _mcx0, _mcy0, _mfh0, _ in SLOTS:
+            if _m == n:
+                continue
+            _ex = int(round(_mcx0 * OUT_SCALE - cx0)); _ey = int(round(_mcy0 * OUT_SCALE - cy0c))
+            _erx = int(round(_mfh0 * OUT_SCALE * 0.66)); _ery = int(round(_mfh0 * OUT_SCALE * 0.80))
+            cv2.ellipse(ca, (_ex, _ey), (_erx, _ery), 0, 0, 360, 0.0, -1)
+        xs0c, xs1c = max(0, cx0), min(W, cx0 + cw)
+        ys0c, ys1c = max(0, cy0c), min(H, cy0c + chh)
+        if xs1c > xs0c and ys1c > ys0c:
+            fy0c, fy1c = ys0c - cy0c, ys1c - cy0c
+            fx0c, fx1c = xs0c - cx0, xs1c - cx0
+            sub_c = ca[fy0c:fy1c, fx0c:fx1c]
+            selc = sub_c > 0.5
+            fc = 1.0
+            if selc.sum() > 100:
+                cm = float(cres[fy0c:fy1c, fx0c:fx1c][selc].mean())
+                bm = float(canvas[ys0c:ys1c, xs0c:xs1c][selc].mean())
+                fc = float(np.clip((bm / max(1.0, cm)) ** 0.32, 0.60, 1.08))
+            chf = cres[fy0c:fy1c, fx0c:fx1c][:, :, :3].astype(np.float32) * fc
+            chf[:, :, 0] *= 0.90; chf[:, :, 2] *= 1.07
+            chf = np.clip(chf, 0, 255)
+            a3c = sub_c[:, :, None]
+            canvas[ys0c:ys1c, xs0c:xs1c] = canvas[ys0c:ys1c, xs0c:xs1c] * (1 - a3c) + chf * a3c
         a3 = sub_a[:, :, None]
         canvas[ys0:ys1, xs0:xs1] = canvas[ys0:ys1, xs0:xs1] * (1 - a3) + figf[fy0:fy1, fx0:fx1] * a3
         print(f'[clean-hall] p{n:02d} cx={cx} h={h2} bottom={bottom_y} lumF={f:.3f} blur={blur:.2f}')
