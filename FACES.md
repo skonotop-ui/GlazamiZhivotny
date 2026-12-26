@@ -65,18 +65,16 @@ FACES.md                               этот индекс
 ```
 faces_input/
   00_banquet_original.jpg        оригинал банкета (= 13_, см. алиасы)
-  01_group_table.jpg             старый групповой кадр (= sources/old_01_)
+  01_group_table.jpg             старый групповой кадр
   02..11_*.jpg                   портреты 864×1152 (источники мест замка и банкета)
   12_man_bald_grey_hoodie.jpg    ГЛАВНЫЙ кроп 12 (50% RL + 50% FSRCNN)
   15_man_black_sweater.jpg       финальный кроп 15 (Lanczos → V4 clarity)
   18_castle_banquet.jpg          база замка 1365×768 (AI-основа, анатомия вшита в пиксели)
   19_castle_main_source.jpg      НОВОЕ ОСНОВНОЕ исходное фото (загрузка 2026-12-25,
                                  1344×756, платформенно обработанное — см. журнал)
-  screens/                       скриншоты поз: 21_, 22_(= pose_original_screenshot),
-                                 scr_*.jpg, pose_original_screenshot,
+  screens/                       скриншоты поз: 21_, 22_, scr_*.jpg,
                                  pose_wide_table, pose_redwoman_zoom
-  sources/                       сырьё кропов: 14_, 16_, 17_(=02), 19_(=04), 20_(=05),
-                                 old_01_(=01), 23_bald_man_black_direct,
+  sources/                       сырьё кропов: 14_, 16_, 23_bald_man_black_direct,
                                  24_blonde_alt_angle, 25_darkwoman_square
 faces_output/
   castle_table_complete_v39.jpg   ФИНАЛ главной линии; v38, v37, v33, v32, v31, v30, v29, v28, v26, v24, v23, v21, v18, v17, v16, v15 и v14 — в versions/ (архивы)
@@ -107,11 +105,11 @@ skills/castle-photo-refine/
 | md5 | Файлы | Почему оба |
 |---|---|---|
 | `a9c659a8…` | `faces_input/00_banquet_original.jpg` = `13_group_table_original.jpg` | 00 — `GROUP` в `swap_faces.py`; 13 — источник кистей/рук |
-| `cab9f241…` | `faces_input/01_group_table.jpg` = `sources/old_01_group_table.jpg` | рабочий вход + архивная копия в sources |
-| `a4f65c60…` | `faces_input/02_woman_blue_scarf.jpg` = `sources/17_woman_first_left_source.jpg` | финальный кроп + его сырьё |
-| `d7559859…` | `faces_input/04_woman_dark_hair_brown.jpg` = `sources/19_woman_seat3_source.jpg` | то же |
-| `7a211800…` | `faces_input/05_blonde_curly_nike.jpg` = `sources/20_blonde_seat4_source.jpg` | то же |
-| `b657898f…` | `faces_input/screens/22_original_right_people.jpg` = `screens/pose_original_screenshot.jpg` | нумерованный + именованный референс позы |
+| `cab9f241…` | `faces_input/01_group_table.jpg` | рабочий вход; байт-идентичная копия `sources/old_01_group_table.jpg` удалена 2026-12-26 |
+| `a4f65c60…` | `faces_input/02_woman_blue_scarf.jpg` | финальный кроп; байт-идентичная копия `sources/17_...` удалена 2026-12-26 |
+| `d7559859…` | `faces_input/04_woman_dark_hair_brown.jpg` | байт-идентичная копия `sources/19_...` удалена 2026-12-26 |
+| `7a211800…` | `faces_input/05_blonde_curly_nike.jpg` | байт-идентичная копия `sources/20_...` удалена 2026-12-26 |
+| `b657898f…` | `faces_input/screens/22_original_right_people.jpg` | референс позы; байт-идентичная копия `pose_original_screenshot.jpg` удалена 2026-12-26 |
 
 ### Примечание о gitignored-архивах (важно)
 Каталоги `faces_output/versions/`, `crops/` и прежнее содержимое `tests/`
