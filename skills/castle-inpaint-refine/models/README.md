@@ -179,3 +179,11 @@ Hosts re-probed a third time today: priorities 1-4 still HTTP 000
 (objects/raw.githubusercontent, huggingface, cdn-lfs,
 download.pytorch.org, storage.googleapis.com); github.com/pypi.org
 200. No change; platform-side allowlist remains the only path.
+
+### Recheck 2026-12-26 (critical-priorities pass #3, receding-hall experiment)
+Hosts re-probed a fourth time: objects/raw.githubusercontent, huggingface,
+cdn-lfs, download.pytorch.org, storage.googleapis.com still HTTP 000;
+github.com/pypi.org 200. Priorities 1-4 unchanged. Same pass: receding-hall
+(classroom-layout) candidate background `castle_hall_clean_v3.jpg` +
+experimental seater/preview committed PENDING USER APPROVAL (see defect-log);
+the LOCK IN shipped final remains the frontal v2 hall seating.

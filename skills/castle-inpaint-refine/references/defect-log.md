@@ -293,3 +293,23 @@ defect was the thin dark cluster at x2015–2030.
 - Diagnosis: classroom per-seat R came from side-view tabletop picks for the left/right rows; transferred to front-view far-edge occlusion it left side-row seats cut at the upper chest (edge only 0.7*faceH below chin for p01). Vertical compression 0.55 further squashed the visible torso segment.
 - Fix: uniform anatomical front-seated R=2.60 (crown->far-edge, in oval faceH units; ~2.2 true heads... crown above tabletop ~61cm at standard table/seat heights) for all seats + below-chin compression eased 0.55->0.75 so the visible torso stretches naturally. Hands land ~0.1*faceH past the edge (within ext 0.45 clip) — verified on A/B 1x, fingertips intact.
 - Supersedes per-seat classroom R (kept in git history + this log). Finals 2x identity re-verified.
+
+## 2026-12-26 — receding-hall (classroom layout) experiment, PENDING APPROVAL
+- Generated candidates 1-2 REJECTED: perspective ratio ~3.7x near-to-far
+  chair paint (far heads would be ~16px in-gen, unreadable/ungateable).
+  Gen 3 (telephoto-compressed, ratio ~2.3) adopted as candidate
+  faces_input/clean_start/castle_hall_clean_v3.jpg.
+- Experimental skills/.../scripts/seat_receding_hall.py (NOT pipeline):
+  three table-edge lines (L/R/F) with signed-distance alpha clip, side
+  seats get below-chin horizontal compression 0.62 + shear toward the
+  table (hands land on tabletop), gen-tabletop-strip cutoff at
+  chin+2.0*faceH, ext 0.30 side / 0.45 far-end. Faces never warped.
+- Preview faces_output/masterpiece_hall_receding_preview.jpg viewed:
+  classroom order/depth reads correctly (left row recedes, far pair
+  centre, right row advances); fingertips intact p03/p04. Known defects:
+  torsos are sheared frontal busts (no true 3/4 side-profile gens yet),
+  strip remnant under p01 hands, p05 partially occluded by p04, surplus
+  bg chairs between seats. NO identity gate run (verifier slots are the
+  frontal SLOTS); far heads ~67px at 1x.
+- Shipped final UNCHANGED (frontal v2, R=2.60). Adoption needs user
+  approval + slot-aware identity gate + side-profile generations.
