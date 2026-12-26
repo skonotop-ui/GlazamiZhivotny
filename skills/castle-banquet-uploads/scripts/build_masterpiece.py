@@ -233,13 +233,8 @@ def bust_cutout(n):
     cv2.ellipse(ell_t, (int(cx), int(torso_cy)), (int(txf * faceW), int((H - chin) * 0.58)), 0, 0, 360, 255, -1)
     union = cv2.dilate(np.maximum(ell_h, ell_t), np.ones((15, 15), np.uint8))
     m[union == 0] = 0
-    if costumed and n == 9:
-        # selfie-seg drops the white kruseler horns against the pale
-        # generated backdrop; add back bright near-white pixels inside
-        # the head ellipse above the chin (headdress zone only)
-        white = (im.min(axis=2) > 215) & (union > 0)
-        white[int(chin):, :] = False
-        m[white] = 255
+    # (v2 costume pass: no headdresses - the p09 white-kruseler
+    # add-back from v1 is removed; own hair restored in generation)
     m = ft.fill_holes(m)
     ys, xs = np.where(m > 0)
     bx0, by0, bh = xs.min(), ys.min(), m.shape[0]
