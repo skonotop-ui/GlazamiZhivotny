@@ -180,6 +180,26 @@ def main():
     print(f"[fullhead] skin src={s_skin.round(0)} tgt={t_skin.round(0)} "
           f"lum={lum:.3f} factor={factor:.3f}")
 
+    # --- de-fringe: semi-transparent wisps at the hair edge carry light
+    # source-bg bleed and read as white hair (crown blob QA).  Pull fringe
+    # luminance to the hair-interior field; solid interior and the
+    # below-eye-line fringe (jaw/neck) untouched.
+    gray_w = cv2.cvtColor(np.clip(graded, 0, 255).astype(np.uint8),
+                          cv2.COLOR_BGR2GRAY).astype(np.float32)
+    known_h = ((wa > 0.95) & (gray_w < 110)).astype(np.float32)
+    num_h = cv2.GaussianBlur(gray_w * known_h, (0, 0), 10)
+    den_h = cv2.GaussianBlur(known_h, (0, 0), 10)
+    field_h = np.where(den_h > 0.05, num_h / np.maximum(den_h, 1e-6), 45.0)
+    field_h = np.clip(field_h, 25.0, 85.0)
+    fringe = ((wa > 0.04) & (wa < 0.92)).astype(np.float32)
+    a_h = np.clip((gray_w - field_h - 10.0) / 40.0, 0, 1) * fringe
+    a_h = np.clip(cv2.GaussianBlur(a_h, (0, 0), 1.5), 0, 1)
+    a_h[wa >= 0.97] = 0.0
+    a_h[int(t_mid[1]) + 10:, :] = 0.0
+    ratio_h = np.clip((field_h + 6.0) / np.maximum(gray_w, 1.0), 0.15, 1.0)
+    graded = np.clip(graded * (1 - a_h + a_h * ratio_h)[:, :, None], 0, 255)
+    print(f"[fullhead] defringe px={int((a_h > 0.03).sum())}")
+
     # --- plate first: inpaint the WHOLE old-head ellipse (minus neighbour
     # protections) so LaMa context holds no platinum hair to continue
     # (ring-fill regrew it in v3/v4 QA).  New head composites over the plate.
@@ -188,7 +208,7 @@ def main():
     tfH = float(tov[:, 1].max() - tov[:, 1].min())
     ec = (float(tov[:, 0].mean()), float(tov[:, 1].mean()) - 0.14 * tfH)
     zone = np.zeros((H, W), np.uint8)
-    cv2.ellipse(zone, (int(ec[0]), int(ec[1])), (int(1.22 * tfW), int(1.42 * tfH)),
+    cv2.ellipse(zone, (int(ec[0]), int(ec[1])), (int(1.30 * tfW), int(1.48 * tfH)),
                 0, 0, 360, 255, -1)
     y_limit = int(tov[:, 1].max() + 0.10 * tfH)
     zone[y_limit:, :] = 0  # plate stops at the chin: neck/dress stay original
@@ -205,7 +225,7 @@ def main():
     bb, gg, rr = [castle[:, :, i].astype(np.int16) for i in range(3)]
     reddish_c = (((rr - bb) > 45) & (rr > 90)).astype(np.uint8) * 255
     reddish_c[:, :660] = 0
-    prot = cv2.bitwise_or(prot, cv2.dilate(reddish_c, np.ones((3, 3), np.uint8)))
+    prot = cv2.bitwise_or(prot, cv2.erode(reddish_c, np.ones((9, 9), np.uint8)))  # S03 core only
     oldhair = np.where((zone > 0) & (prot == 0), 255, 0).astype(np.uint8)
     oldhair = cv2.morphologyEx(oldhair, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
     oldhair = np.where((oldhair > 0) & (prot == 0), 255, 0).astype(np.uint8)
@@ -240,7 +260,36 @@ def main():
     out = base.astype(np.float32) * (1 - wa[:, :, None]) + graded * wa[:, :, None]
     out = np.rint(np.clip(out, 0, 255)).astype(np.uint8)
 
-    allowed = cv2.dilate(((wa > 0.02) | (oldhair > 0)).astype(np.uint8) * 255,
+    # --- hair-zone de-light: bright source-bg gaps inside flyaway clusters
+    # (solid alpha; the crop's light background shows between strands) read
+    # as white hair.  Pull every pixel in the hair zone (wa dilated 12px,
+    # face oval + ear protected) that is brighter than the hair field down
+    # to it.  Skin/ear/window-safe by construction of the zone.
+    gray_o = cv2.cvtColor(out, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    known_o = ((wa > 0.95) & (gray_o < 110)).astype(np.float32)
+    num_o = cv2.GaussianBlur(gray_o * known_o, (0, 0), 10)
+    den_o = cv2.GaussianBlur(known_o, (0, 0), 10)
+    field_o = np.where(den_o > 0.05, num_o / np.maximum(den_o, 1e-6), 45.0)
+    field_o = np.clip(field_o, 25.0, 85.0)
+    oval_t = np.array([tpts[i] for i in ft.FACE_OVAL], float)
+    prot_skin = np.zeros((H, W), np.uint8)
+    cv2.fillPoly(prot_skin, [oval_t.astype(np.int32).reshape(-1, 1, 2)], 255)
+    prot_skin = cv2.dilate(prot_skin, np.ones((19, 19), np.uint8))
+    ear_t = M[:, :2] @ spts[234] + M[:, 2] if 150 <= spts[234][0] <= 300 else np.array([588.0, 878.0])
+    ear_m = np.zeros((H, W), np.uint8)
+    cv2.ellipse(ear_m, (int(ear_t[0]), int(ear_t[1])), (26, 34), 0, 0, 360, 255, -1)
+    prot_skin = cv2.bitwise_or(prot_skin, cv2.dilate(ear_m, np.ones((11, 11), np.uint8)))
+    hair_zone = cv2.dilate((wa > 0.5).astype(np.uint8) * 255, np.ones((51, 51), np.uint8))
+    hair_zone = np.where((hair_zone > 0) & (prot_skin == 0), 255, 0).astype(np.uint8)
+    a_o = np.clip((gray_o - field_o - 12.0) / 45.0, 0, 1) * (hair_zone > 0)
+    a_o = np.clip(cv2.GaussianBlur(a_o, (0, 0), 2.0), 0, 1)
+    a_o[prot_skin > 0] = 0.0
+    ratio_o = np.clip((field_o + 6.0) / np.maximum(gray_o, 1.0), 0.15, 1.0)
+    out = np.rint(np.clip(out.astype(np.float32)
+                          * (1 - a_o + a_o * ratio_o)[:, :, None], 0, 255)).astype(np.uint8)
+    print(f"[fullhead] hair-zone delight px={int((a_o > 0.03).sum())} ear_t={ear_t.round(0)}")
+
+    allowed = cv2.dilate(((wa > 0.02) | (oldhair > 0) | (hair_zone > 0)).astype(np.uint8) * 255,
                          np.ones((31, 31), np.uint8))
     outside = verify_outside(castle, out, allowed)
     changed = int((np.abs(out.astype(int) - castle.astype(int)).max(axis=2) > 0).sum())
