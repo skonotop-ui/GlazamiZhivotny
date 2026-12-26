@@ -221,3 +221,9 @@ defect was the thin dark cluster at x2015–2030.
 ## 2026-12-26 — p06 seated regen: bald restored
 - Tight seated gen for p06 had hallucinated dark hair + serious expression (the generation prompt wrongly described "short black hair"). Regenerated from the costumed gen with explicit bald-head + teeth-smile clauses: seated emb 0.943 (was 0.933), final slot 0.938 (was 0.916).
 - Lesson: never describe hair/face from memory in generation prompts — view the source/costumed image first. (p07 check next in the walkthrough: verify its bald/grey-side-hair description against the source.)
+
+## 2026-12-26 — proportion + recognizability pass
+- User: faces weakly recognisable in the hall photo, heads disproportionate to bodies. Diagnosis: below-chin compression (0.48) plus low face centres left short visible torsos, so heads loomed.
+- Fix in seat_clean_hall.py: slot face_cy raised +0.30xfaceH (more chest/neck above the table edge), compression eased 0.48->0.55, seated ext 0.62->0.70. Faces keep pixel size; hands remain on the tabletop; proportions read natural in QA.
+- One-step seated regens directly from source for p05 (seated emb 0.930->0.953) and p10 (0.940->0.958): single generation avoids two-step drift; gated against previous seated cosines, old files backed up then removed.
+- Finals 2x after reseat: all slots >=0.941 (previously >=0.916).

@@ -47,18 +47,18 @@ OUT = os.path.join(ROOT, 'faces_output',
 # 13% of width); clip_y is the table/chair line where alpha ends.
 # Face sizes follow the hall's perspective (wide shot: heads 75-118px).
 SLOTS = [
-    (1, 215, 659, 112, 905),
-    (2, 380, 649, 100, 890),
-    (3, 520, 649, 92, 875),
-    (4, 650, 637, 85, 862),
-    (5, 765, 638, 79, 852),
-    (6, 855, 631, 75, 845),
-    (7, 935, 620, 75, 845),
-    (8, 1020, 649, 81, 855),
-    (9, 1110, 679, 87, 872),
-    (10, 1215, 717, 95, 892),
-    (11, 1340, 709, 105, 918),
-    (12, 1480, 689, 118, 950),
+    (1, 215, 693, 112, 905),
+    (2, 380, 679, 100, 890),
+    (3, 520, 677, 92, 875),
+    (4, 650, 663, 85, 862),
+    (5, 765, 662, 79, 852),
+    (6, 855, 654, 75, 845),
+    (7, 935, 643, 75, 845),
+    (8, 1020, 673, 81, 855),
+    (9, 1110, 705, 87, 872),
+    (10, 1215, 746, 95, 892),
+    (11, 1340, 741, 105, 918),
+    (12, 1480, 724, 118, 950),
 ]
 # Table far-edge polyline in the hall background (1x coords, measured on
 # castle_hall_clean.jpg): figures terminate along this line (they sit
@@ -154,7 +154,7 @@ def main():
             chin_s = float(ov[:, 1].max()) * scale
             rsrc = np.arange(h2, dtype=np.float32)
             below = rsrc > chin_s
-            rsrc[below] = chin_s + (rsrc[below] - chin_s) / 0.48
+            rsrc[below] = chin_s + (rsrc[below] - chin_s) / 0.55
             mapy = np.repeat(rsrc[:, None], w2, axis=1)
             mapx = np.repeat(np.arange(w2, dtype=np.float32)[None, :], h2, axis=0)
             fig = cv2.remap(fig, mapx, mapy, cv2.INTER_LINEAR,
@@ -167,7 +167,7 @@ def main():
         # busts extend further (forearms/hands resting on the table)
         seated = os.path.exists(os.path.join(
             B.UP, f'person_{n:02d}_seated_gen.jpg'))
-        ext = faceH_t * (0.62 if seated else 0.10)
+        ext = faceH_t * (0.70 if seated else 0.10)
         bottom_y = edge_y(fcx / OUT_SCALE) * OUT_SCALE + ext
         gxs = (np.arange(w2) + x0) / OUT_SCALE
         yline = edge_y(gxs) * OUT_SCALE + ext
