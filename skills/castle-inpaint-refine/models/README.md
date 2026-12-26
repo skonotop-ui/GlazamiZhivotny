@@ -133,7 +133,10 @@ Models/pipeline (policy blocks, regardless of CDN availability):
   in seat_clean_hall.py (effect measured neutral); 2x render available.
 
 ### LOCK IN — freeze what is measured to work
-- `seat_clean_hall.SLOTS` seating and face-centre placement.
+- `seat_clean_hall.SLOTS` seating (per-seat classroom-photo R values
+  transferred 2026-12-26, p05/p09 interpolated) and face-centre placement.
+- Guided-filter alpha snap in the seater (benchmarked spill p01
+  64.9->51.4, p12 55.2->51.4).
 - Costume v2 prompts (own hair, no headdresses, same angle/gaze).
 - Identity thresholds: embedding PASS >= 0.85, geometry WARN set in
   `identity_embeddings.py`; source baselines 2/3/9 = restored gens.
@@ -158,3 +161,11 @@ allowlist, user-side); nothing in-repo can open them. In-repo
 hindrances removed this pass: the buffalo_s auto-download block in
 `download_models.py` (futile CDN retries) is deleted; the script is
 LaMa-only.
+
+### Recheck 2026-12-26 (critical-priorities continuation)
+Re-probed again: `objects.githubusercontent.com`,
+`raw.githubusercontent.com`, `huggingface.co`,
+`cdn-lfs.github.com`, `download.pytorch.org`,
+`storage.googleapis.com` still HTTP 000 (curl 35); `github.com` and
+`pypi.org` 200. Priorities 1-4 unchanged (platform allowlist); the
+dlib-via-PyPI gate and LaMa-via-git-clone remain the operative paths.

@@ -38,7 +38,8 @@ PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts
   tight-ROI multi-face, loose-upscale fallback), selfie-segmentation person
   masks, oval masks, grabCut silhouette, gentle luminance factor,
   guided-filter alpha refinement (`guided_alpha`, added 2026-12-26,
-  benchmarked on bust edges; optional, not yet the seater default).
+  benchmarked on bust edges; wired into the seater after the
+  sigma-1.4 alpha blur).
 - `scripts/build_masterpiece.py` — `bust_cutout()` only (the old-hall
   builders + CENTERS seat map were removed 2026-12-26 as hindering
   dead code; git history preserves them).

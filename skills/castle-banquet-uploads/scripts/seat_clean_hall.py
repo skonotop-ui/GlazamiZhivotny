@@ -55,7 +55,7 @@ SLOTS = [
     (2, 380, 629, 100, 890),
     (3, 520, 619, 92, 875),
     (4, 650, 627, 85, 862),
-    (5, 765, 660, 79, 852),
+    (5, 765, 618, 79, 852),  # R=2.12 interpolated p04/p06 (classroom face occluded)
     (6, 855, 610, 75, 845),
     (7, 935, 592, 75, 845),
     (8, 1020, 612, 81, 855),
@@ -143,6 +143,10 @@ def main():
                           0, 255).astype(np.uint8)
         alpha = cv2.resize(m, (w2, h2), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
         alpha = cv2.GaussianBlur(alpha, (0, 0), 1.4 * OUT_SCALE)
+        # guided-filter edge snap (benchmarked 2026-12-26: outer-ring
+        # spill p01 64.9->51.4, p12 55.2->51.4; no artefacts)
+        alpha = ft.guided_alpha(fig, alpha,
+                                r=max(2, int(round(6 * OUT_SCALE))), eps=2e-3)
         # per-figure roll around the face centre (posture variety)
         ang = ROT.get(n, 0.0)
         if abs(ang) > 0.01:

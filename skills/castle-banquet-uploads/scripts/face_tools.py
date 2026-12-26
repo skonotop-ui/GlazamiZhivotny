@@ -164,9 +164,8 @@ def guided_alpha(img_bgr, alpha, r=6, eps=2e-3):
     backgrounds): p01 outer-ring bg-distance 64.9 -> 51.4, inner
     halo fraction 0.024 -> 0.013; p12 55.2 -> 51.4, halo 0.090 ->
     0.090. Visual A/B: tighter hair edge, no eating/bleed
-    artefacts. NOT wired into seat_clean_hall.py by default yet —
-    reseating changes need visual A/B approval first (see
-    defect-log lesson on blind slot raises).
+    artefacts. Wired into seat_clean_hall.py 2026-12-26 (critical
+    pass) right after the sigma-1.4 alpha blur, r=6*OUT_SCALE.
     """
     I = img_bgr.astype(np.float32) / 255.0
     p_ = alpha.astype(np.float32)

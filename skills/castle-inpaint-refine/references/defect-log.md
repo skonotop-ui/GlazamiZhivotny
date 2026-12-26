@@ -266,3 +266,9 @@ defect was the thin dark cluster at x2015–2030.
 - Disambiguation on the right side: Haar (1317,663) is the blue-Adidas man (p11, oval cx1363 crown669 headH72), NOT the long-blonde p10; p10 oval from targeted probe cx1335 crown599 headH57. Cup false-positive at (1066,655) excluded.
 - Caveats: p05 face partly hidden behind p04 (headH 48px, R unreliable) — his castle seat consequently sits lower than neighbours (visible dip at centre). Side-view tabletop picks carry ~±0.2-0.3 headH uncertainty.
 - Applied: slot face_cy recomputed per seat as edge(cx) - R*faceH + faceH/2 (shifts -2..-117px). Hands now engage the tabletop edge for most seats; the gen tabletop strip seam under centre hands is more exposed (known residual). Finals 2x identity re-verified: all slots >=0.933 PASS (p11 lowest).
+
+## 2026-12-26 — critical priorities continuation: p05 interp, guided_alpha wired, grey-slab hypothesis rejected
+- UNBLOCK re-probe: hosts 1-4 still HTTP 000; github/pypi 200. Platform-side, unchanged.
+- p05 classroom R (1.59) unreliable (face occluded behind p04, headH 48px): replaced by neighbour interpolation R=2.12 (p04 2.06 / p06 2.18), slot cy 660->618. Fixes the centre-row dip.
+- Grey-slab hypothesis TESTED AND REJECTED: holes in pre-fill selfie masks are tiny (p01: 82px; p06: none; p07: 1215/983px max) so fill_holes is not the cause; bg-distance metric inside masks was dominated by genuine skin/cream-garment tones (mask silhouettes vs magenta clean). Flat grey areas behind shoulders in finals are the pasted chair backs + graded hall wall, not leaked gen backgrounds. fill_holes left unchanged.
+- guided_alpha wired into seat_clean_hall.py after the sigma-1.4 blur (r=6*OUT_SCALE, eps=2e-3). Finals reseated + identity re-verified.
