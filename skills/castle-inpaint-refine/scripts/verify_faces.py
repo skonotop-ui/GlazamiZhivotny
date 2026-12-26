@@ -134,6 +134,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--images', nargs='+', default=None)
     ap.add_argument('--json', default=None)
+    # Intentional content edits (e.g. a head removed at user request) move
+    # that seat's metrics by design: exclude it from the direct-delta gate.
+    ap.add_argument('--exclude-seats', nargs='*', type=int, default=[])
     args = ap.parse_args()
     paths = args.images or [p for p in DEF_IMAGES if os.path.exists(p)]
     if not paths:
@@ -189,6 +192,8 @@ def main():
             prev = cand_by_image.get(prev_name, {}) if prev_name else {}
             moved = []
             for seat in range(1, 13):
+                if seat in args.exclude_seats:
+                    continue
                 c0 = prev.get(seat); c1 = cand_by_image[name].get(seat)
                 if c0 is None or c1 is None:
                     continue
