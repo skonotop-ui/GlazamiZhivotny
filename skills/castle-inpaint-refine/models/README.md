@@ -216,3 +216,11 @@ dual-reference pose transfer from the seated gens, head to camera).
 Source<->turned gate >=0.942 all seats; rebuilt 2x final gate all
 final_emb >=0.946 (worst p11). BG candidate v4 (table edge-to-edge)
 deferred pending slot re-measure approval. See defect-log entry.
+
+### Naturalness-audit fix pass 2026-12-26
+BG v4 candidate previewed with re-measured slots and REJECTED
+(edge lines amputate torsos; bare tabletop dominates) — shipped BG
+remains castle_hall_clean_v3.jpg. On v3: strip cut at hand depth for
+all side seats + strip tone darkening (patches removed at 100%),
+far-row alpha steepening (halo), stronger candlelight grade
+(exp 0.42). 2x gate all final_emb >= 0.947. See defect-log entry.

@@ -504,3 +504,27 @@ defect was the thin dark cluster at x2015–2030.
   needs slot re-measure + approval preview. FG hands on gen-strip
   plank / bg chair zone (markers 1/8) and empty near tabletop
   (marker 9) remain bg-v3 limits.
+
+## 2026-12-26 — naturalness-audit fixes (user: "fix what you listed")
+Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
+- BG candidate v4 (table edge-to-edge) PREVIEWED with re-measured
+  slots (far edge y545, ladder to fh53) and REJECTED: its edge lines
+  amputate side torsos diagonally and the bare tabletop fills half
+  the frame — worse than v3. Candidate file kept uncommitted.
+- Defects 1/3 (floating light-oak gen-strip patches, FG planks):
+  STRIP_CUT extended to ALL side seats just below gen hands
+  (1.95 mids, 1.98 FG, 1.88 p11) + strip darkened toward hall-table
+  tone (gradient from chin+1.50fh, max -38%). Mid-seat patches gone
+  at 100% (hands now lie on the dark bg tabletop); FG plank thinner
+  and shadowed but still over the bg chair zone (v3 geometry limit).
+- Defect 2 (diagonal shadow wedge on p12 plank): reduced with the
+  strip cut/darkening; faint remnant in the gen strip shading.
+- Defect 6 (far halos + studio-bright faces): far-row alpha steepened
+  (x1.3-0.15) before compositing; luminance grade strengthened
+  (exp 0.32->0.42, clip 0.80) and warmth B x0.86 / R x1.09.
+- Defects 4/5/7 (no FG laps/chairs, empty near tabletop, mechanical
+  symmetry): residual by construction — v3 table ends at x525/1267
+  and the seat ladder is the user-chosen reference scheme; v4 was
+  the candidate cure and failed preview (above).
+- Gate after pass (2x): all final_emb >= 0.947 (p11 worst), source
+  worst 0.944 PASS — no recognizability loss from grade/darken.

@@ -83,7 +83,7 @@ ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # Far row keeps frontal seated gens (in the original they face the
 # camera across the table).
 WARP = {1: (0.85, 1.15), 12: (0.85, 1.15)}  # FG pair: wider torso, hands further toward table (audit markers 1/8)
-STRIP_CUT = {11: 1.80, 1: 2.15, 12: 2.15}  # gen-strip cutoff only where it would float off the table silhouette (FG pair + p11); mid-side seats clip diagonally by the edge line
+STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.95, 10: 1.95, 11: 1.88, 12: 1.98}  # cut just below gen hands on ALL side seats (audit defects 1/3: floating light-oak patches); far row unaffected  # gen-strip cutoff only where it would float off the table silhouette (FG pair + p11); mid-side seats clip diagonally by the edge line
 EXT_OV = {11: 0.18}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
 
 
@@ -127,6 +127,10 @@ def main():
         alpha = cv2.GaussianBlur(alpha, (0, 0), 1.4 * OUT_SCALE)
         alpha = ft.guided_alpha(fig, alpha,
                                 r=max(2, int(round(6 * OUT_SCALE))), eps=2e-3)
+        if n in (5, 6, 7, 8):
+            # steepen far-row alpha: suppress cutout halo fringing
+            # against the dark fireplace (audit defect 6)
+            alpha = np.clip(alpha * 1.3 - 0.15, 0.0, 1.0)
         # below-chin warp: vertical compression 0.75; frontal seated
         # busts in side seats: horizontal compression 0.78 + shear
         # toward the table (rate 0.30, cap 0.85*faceH) so hands land on
@@ -179,6 +183,13 @@ def main():
             _soft = np.clip(0.5 + (_cut - rows) /
                             max(2.0, faceH_t * 0.15), 0.0, 1.0)
             alpha = alpha * _soft[:, None].astype(np.float32)
+        if direction != 0:
+            # darken the remaining gen-tabletop strip toward the dark
+            # hall-table tone (audit defects 1/3: light-oak patches)
+            _g = np.clip((rows - (chin_s + 1.50 * faceH_t)) /
+                         (0.55 * faceH_t), 0.0, 1.0)
+            fig = np.clip(fig.astype(np.float32) *
+                          (1.0 - 0.38 * _g[:, None, None]), 0, 255).astype(np.uint8)
         x0 = int(round(fcx - ocx_s)); y0 = int(round(fcy - ocy * scale))
         # clip by signed distance to the seat's table-edge line
         A, Bp = line_AB(ekey)
@@ -206,9 +217,9 @@ def main():
         if sel.sum() > 100:
             figm = float(fig[fy0:fy1, fx0:fx1][sel].mean())
             basem = float(canvas[ys0:ys1, xs0:xs1][sel].mean())
-            f = float(np.clip((basem / max(1.0, figm)) ** 0.32, 0.82, 1.02))
+            f = float(np.clip((basem / max(1.0, figm)) ** 0.42, 0.80, 1.02))
         figf = fig[fy0:fy1, fx0:fx1].astype(np.float32) * f
-        figf[:, :, 0] *= 0.90; figf[:, :, 2] *= 1.07  # candlelight warmth
+        figf[:, :, 0] *= 0.86; figf[:, :, 2] *= 1.09  # candlelight warmth
         figf = np.clip(figf, 0, 255)
         # soft contact shadow where the figure meets the table edge
         _dv = Bp - A; _len = max(1e-6, float(np.linalg.norm(_dv))); _dv = _dv / _len
