@@ -243,3 +243,6 @@ defect was the thin dark cluster at x2015–2030.
 - User supplied a synthetic castle-banquet draft and instructed: take only the body proportions from it, nothing else (no faces/costumes/hall/table/composition). Reference far-side figures show crown-to-tabletop ~= 2.1 head heights; ours was ~=1.6 after the previous slot raise, heads still looming.
 - Fix: slot face_cy -= 0.55xfaceH for all 12 (figures raised, more gen torso visible above the table edge; chairs follow slots). Hands remain visible (clip limit grew with edge distance). No other asset taken from the reference.
 - Finals re-verified after reseat (slots auto-used by verifier).
+
+## 2026-12-26 — REVERTED proportion slot raise (user: "полный бред")
+- The -0.55xfaceH slot raise (commit 1f8c304) produced a rejected result; user called it complete nonsense. Slots restored to the 4075821 values (+0.30xfaceH raise from originals, compression 0.55, ext 0.70). Do not re-apply blind slot raises; proportions feedback needs a visual A/B agreement before reseating.
