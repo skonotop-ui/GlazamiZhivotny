@@ -74,7 +74,7 @@ SLOTS = [
 ORDER = [6, 7, 5, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # below-chin warp overrides (horiz compression k, shear cap in faceH)
 # for side gens that stayed frontal (p04 fully, p09 mostly)
-WARP = {4: (0.58, 1.10), 9: (0.72, 0.70)}
+WARP = {4: (0.58, 1.10)}  # p09 override removed 2026-12-26: true profile regen (hair fixed)
 
 
 def line_AB(key):

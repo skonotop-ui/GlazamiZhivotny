@@ -333,3 +333,14 @@ defect was the thin dark cluster at x2015–2030.
   remnant under left hand; surplus bg chairs read as hall furniture
   (LaMa chair cleanup skipped — risk/smudge > benefit at this scale);
   p02 far hand slightly raised. seat_clean_hall.py superseded (history).
+
+## 2026-12-26 — p09 (9th from left, reddish-blonde woman) crop refined
+- Found: person_09_side_gen hair was wrong (dark bob, no fringe) vs the
+  source/restored+seated gens (straight strawberry-blonde bob with fringe).
+  Identity cosine still passed (0.976) — hair colour is not gated by dlib.
+- Regenerated from person_09_seated_gen (correct hair ref) with strict
+  profile pose: strawberry-blonde bob + fringe restored, torso profile
+  left, hands on table. Gate vs source baseline: 0.981, geo flags none.
+- Removed seat WARP override for p09 (true profile now uses defaults);
+  p04 override remains (regen still deferred). Finals 1x+2x rebuilt;
+  2x final_emb re-verified (see commit run).
