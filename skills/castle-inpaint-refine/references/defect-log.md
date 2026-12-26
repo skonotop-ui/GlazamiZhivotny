@@ -543,3 +543,16 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   Trade-off accepted per user goal (human recognizability):
   -0.008 dlib for a fully frontal face. Previous side gen remains
   in git history (54d7ff3) if reverting is preferred.
+
+## 2026-12-26 — p03 build corrected (rounder cheeks, fuller figure)
+- User correction: in the real photo woman 3 has somewhat rounder
+  cheeks and is herself a bit fuller; the gens had slimmed her
+  (narrower, more angular jaw, slimmer torso).
+- Fix from the adopted frontal-head side gen: fuller cheeks/jaw/
+  chin, fuller neck, modestly fuller torso — head frontal and torso
+  turn locked. First attempt lost the torso turn (rejected, deleted);
+  second attempt kept the turn and the build change (adopted as
+  person_03_side_gen.jpg).
+- Gate: source<->gen .968 (was .971, noise-level), final p03 .970
+  (was .973). In-seat A/B at 2x verified: fuller cheeks/shoulders,
+  frontal face and turned torso preserved.
