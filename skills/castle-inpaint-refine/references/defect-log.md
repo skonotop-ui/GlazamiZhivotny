@@ -577,3 +577,19 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   visual gain; p11 fuller-face edits .916/.919 vs current .942 and
   both lost the torso turn; p12 fuller-beard edits .944/.948 vs .952
   with the beard overgrown past the source. Existing gens kept.
+
+## 2026-12-26 — source-based busts adopted for p11/p12 (other lever)
+- Editing the adopted gens failed repeatedly (p11 .916/.919 pose
+  loss; p12 .944/.948 beard overgrown). New lever: generate the
+  turned bust directly FROM the source photo with pose locked
+  (head fully frontal, torso 3/4 toward frame left, costume of the
+  adopted gen described in the prompt).
+- Gate source<->gen: p11 .949 (was .942), p12 .971 (was .952) —
+  both pass keep-if-better with pose verified visually. p12 beard
+  finally matches the source (moderate white-grey goatee).
+- In-seat: the wider p12 bust covered half of p11's face at the old
+  slot; p12 moved OUTWARD cx 1492->1522 (historical inward FG shifts
+  remain banned) — A/B preview confirmed p11 fully clear, p12 fist
+  still on the table corner.
+- Final gate 2x: p11 final_emb .952 (was .948), p12 .969 (was .947);
+  all seats >= .952, source worst .944 PASS.

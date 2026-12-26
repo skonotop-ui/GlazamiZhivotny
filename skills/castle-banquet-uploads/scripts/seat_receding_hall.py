@@ -64,14 +64,14 @@ LINES = {
 # slots: (person, face_cx, face_cy, target_faceH, edge, dir)
 # dir: +1 left row (body faces right), -1 right row (faces left), 0 far end
 # FG inward shift (+30px) REJECTED 2026-12-26: covered p02/p11 faces.
-SLOTS = [
+SLOTS = [  # p12 cx=1522 (outward of the old 1492): the source-based p12 bust is wider and covered p11's face at 1492
     (1, 248, 552, 142, 'L', 1), (2, 375, 562, 114, 'L', 1),
     (3, 485, 574, 94, 'L', 1), (4, 572, 582, 78, 'L', 1),
     (5, 725, 556, 69, 'F', 0),
     (6, 838, 560, 67, 'F', 0), (7, 945, 560, 67, 'F', 0),
     (8, 1042, 556, 69, 'F', 0),
     (9, 1152, 582, 78, 'R', -1), (10, 1252, 574, 94, 'R', -1),
-    (11, 1372, 562, 114, 'R', -1), (12, 1492, 552, 142, 'R', -1),
+    (11, 1372, 562, 114, 'R', -1), (12, 1522, 552, 142, 'R', -1),
 ]
 ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # below-chin warp overrides (horiz compression k, shear cap in faceH).
