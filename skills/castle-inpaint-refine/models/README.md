@@ -136,8 +136,8 @@ Models/pipeline (policy blocks, regardless of CDN availability):
 - `seat_receding_hall.SLOTS` seating (adopted 2026-12-26 after the
   user-approved preview: receding classroom layout on
   `castle_hall_clean_v3.jpg`, three table-edge lines L/R/F with
-  signed-distance clip, side-profile gens gated worst 0.945 vs source,
-  final 2x gate `--receding` worst 0.941, face-centre placement).
+  signed-distance clip, side-profile gens gated worst 0.929 vs source,
+  final 2x gate worst 0.935 (2026-12-26 recognizability pass), face-centre placement).
   Superseded and removed 2026-12-26: the frontal seater
   `seat_clean_hall.py` (R=2.60 set earlier same day) — git history
   preserves it; do not revive.

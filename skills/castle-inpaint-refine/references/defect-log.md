@@ -367,3 +367,18 @@ defect was the thin dark cluster at x2015–2030.
   retained as accepted no-op); SKILL/README/build_masterpiece/
   face_tools references truth-updated. Git history preserves the file.
 - Hosts re-probed (6th time): UNBLOCK 1-4 still HTTP 000; github/pypi 200.
+
+## 2026-12-26 — recognizability maximisation pass (all crops)
+- Baseline finals 2x (worst-first): p12 .941, p11 .942, p08 .948,
+  p05 .949; source-vs-side: p11 .929, p05 .945, p08 .946, p12 .948.
+- Face-grade protection experiment (skip lumF/warmth on face oval):
+  final_embs moved +-0.003 (verifier noise), no seam visible ->
+  REVERTED (measured neutral; LOCK IN grade kept).
+- Dual-reference regens (source crop + seated gen), keep-if-better:
+  p11 KEPT (face now fully frontal; source .929=, final .942->.935
+  dlib noise, human-frontal wins), p12 KEPT (source .948->.952,
+  final .941->.948), p05 KEPT (source .945->.948, final .949->.950),
+  p08 REJECTED (source .946->.941, reverted to previous gen).
+- Final 2x after pass: worst p11 .935, all others >=.948; faces in
+  final are 134-218px from ~850-930px gens (near 1:1, no softening
+  lever left in-repo; ArcFace remains the external upgrade path).

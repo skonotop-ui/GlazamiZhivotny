@@ -85,7 +85,7 @@ the seat's table-edge line (L/R/F). The former frontal-row seater `seat_clean_ha
 per-person torso fit / pasted chairs) was REMOVED 2026-12-26 — git
 history preserves it; do not revive. Identity gate for the
 receding final: `identity_embeddings.py --receding` (2x worst final
-0.941 at adoption). Steps 1–3 below describe the shared bust/tone
+0.935 (2026-12-26 recognizability pass)). Steps 1–3 below describe the shared bust/tone
 method; step 2's frontal edge measurements are superseded by the
 paragraph above.
 
