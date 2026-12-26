@@ -85,10 +85,16 @@ def main():
     comp = ft.component_containing(ft.selfie_mask(src), scx, scy)
     head = comp.copy()
     box = np.zeros_like(head)
-    box[55:570, 110:472] = 255
+    # resolution-independent geometry (fractions of the source face size;
+    # tuned on the 560x680 crop, must also work for the restored gen crop)
+    fW0 = float(sov[:, 0].max() - sov[:, 0].min())
+    fH0 = float(sov[:, 1].max() - sov[:, 1].min())
+    bx0 = int(sov[:, 0].min() - 0.31 * fW0); bx1 = int(sov[:, 0].max() + 0.13 * fW0)
+    by0 = int(sov[:, 1].min() - 0.48 * fH0); by1 = int(chin_y + 0.31 * fH0)
+    box[max(0, by0):by1, max(0, bx0):bx1] = 255
     head = np.where((head > 0) & (box > 0), 255, 0).astype(np.uint8)
     manzone = np.zeros_like(head)
-    manzone[:210, 455:] = 255
+    manzone[:int(sov[:, 1].min() + 0.06 * fH0), int(sov[:, 0].max() + 0.06 * fW0):] = 255
     excluded = int(((head > 0) & (manzone > 0)).sum())
     head = np.where((head > 0) & (manzone == 0), 255, 0).astype(np.uint8)
     head = ft.fill_holes(head)
@@ -99,10 +105,11 @@ def main():
           f"px={len(xs)} manzone_excluded={excluded}")
 
     # alpha: slight erosion kills seg fringe, neck fade at the bottom
-    a = cv2.erode(head, np.ones((7, 7), np.uint8)).astype(np.float32) / 255.0
+    _ek = max(5, int(round(fW0 * 0.028)) | 1)
+    a = cv2.erode(head, np.ones((_ek, _ek), np.uint8)).astype(np.float32) / 255.0
     a0 = a.copy()  # pre-cut alpha, restored for the ear island below
     fade = np.ones(src.shape[0], np.float32)
-    y0, y1 = chin_y + 4, chin_y + 16
+    y0, y1 = chin_y + 0.014 * fH0, chin_y + 0.056 * fH0
     fade[int(y0):int(y1)] = np.linspace(1, 0, max(1, int(y1) - int(y0)))
     fade[int(y1):] = 0.0
     a *= fade[:, None]
@@ -113,14 +120,14 @@ def main():
     band = np.ones(src.shape[:2], np.float32)
     band[:, :int(neck_cx - 0.22 * faceW_s)] = 0.0
     band[:, int(neck_cx + 0.22 * faceW_s):] = 0.0
-    band = cv2.GaussianBlur(band, (0, 0), 3.0)
+    band = cv2.GaussianBlur(band, (0, 0), 3.0 * fW0 / 251.0)
     # beside-jaw zone (from chin-0.15*faceH down): wider band, so the source
     # collar beside the jaw is cut while jaw-side hair roots survive
     faceH_s = float(sov[:, 1].max() - sov[:, 1].min())
     band2 = np.ones(src.shape[:2], np.float32)
     band2[:, :int(neck_cx - 0.34 * faceW_s)] = 0.0
     band2[:, int(neck_cx + 0.34 * faceW_s):] = 0.0
-    band2 = cv2.GaussianBlur(band2, (0, 0), 3.0)
+    band2 = cv2.GaussianBlur(band2, (0, 0), 3.0 * fW0 / 251.0)
     side = np.zeros(src.shape[0], np.float32)
     side[int(chin_y - 0.15 * faceH_s):] = 1.0
     a *= (1 - side)[:, None] + side[:, None] * band2
@@ -132,7 +139,7 @@ def main():
     band3 = np.ones(src.shape[:2], np.float32)
     band3[:, :int(neck_cx - 0.30 * faceW_s)] = 0.0
     band3[:, int(neck_cx + 0.30 * faceW_s):] = 0.0
-    band3 = cv2.GaussianBlur(band3, (0, 0), 3.0)
+    band3 = cv2.GaussianBlur(band3, (0, 0), 3.0 * fW0 / 251.0)
     jaw = np.zeros(src.shape[0], np.float32)
     jaw[int(chin_y - 0.28 * faceH_s):] = 1.0
     a *= (1 - jaw)[:, None] + jaw[:, None] * band3
@@ -143,15 +150,21 @@ def main():
     bright = hsv_s[:, :, 2] > 165
     cool = (hsv_s[:, :, 2] > 110) & (bb_s >= rr_s - 10)  # white/blue collar stripes
     region = np.zeros(src.shape[:2], bool)
-    region[395:575, 110:335] = True
+    region[int(chin_y - 0.30 * fH0):int(chin_y + 0.33 * fH0),
+           max(0, bx0):int(neck_cx - 0.11 * fW0)] = True
     a[(bright | cool) & region] = 0.0
     # ear island: restore the (viewer-left) ear + earring cut by the jaw band
-    ear_c = spts[234] if 150 <= spts[234][0] <= 300 and 330 <= spts[234][1] <= 470 else np.array([222.0, 405.0])
+    _ear_fb = np.array([scx - 0.45 * fW0, chin_y - 0.26 * fH0])
+    _ok = (sov[:, 0].min() - 0.35 * fW0 <= spts[234][0] <= scx
+           and chin_y - 0.52 * fH0 <= spts[234][1] <= chin_y - 0.03 * fH0)
+    ear_c = spts[234] if _ok else _ear_fb
     ear = np.zeros(src.shape[:2], np.float32)
-    cv2.ellipse(ear, (int(ear_c[0]), int(ear_c[1])), (42, 46), 0, 0, 360, 1.0, -1)
-    ear = cv2.GaussianBlur(ear, (0, 0), 3.0)
+    cv2.ellipse(ear, (int(ear_c[0]), int(ear_c[1])),
+                (max(8, int(round(0.167 * fW0))), max(8, int(round(0.160 * fH0)))),
+                0, 0, 360, 1.0, -1)
+    ear = cv2.GaussianBlur(ear, (0, 0), 3.0 * fW0 / 251.0)
     a = np.maximum(a, ear * a0)
-    a = cv2.GaussianBlur(a, (0, 0), 1.6)
+    a = cv2.GaussianBlur(a, (0, 0), 1.6 * fW0 / 251.0)
 
     # --- similarity warp by iris line: source -> castle frame
     sL, sR = spts[468], spts[473]
