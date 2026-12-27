@@ -22,6 +22,20 @@ p09 stays NO_PAIR: her raw crop's mesh locks the occluding neighbour,
 so no independent reference embedding exists (cos ~0 either way);
 reported A-/D? informationally, never promoted.
 
+Fail-closed ROI guardrail (audit 2026-12-27): nearest-to-centre is a
+heuristic, not a guarantee — a partially visible neighbour can still
+be the nearest detection. Every seat therefore logs the chosen face's
+distance to the slot centre (px and in inter-eye-distance units) and
+the second-nearest face's distance in the same ROI; candidates beyond
+ROI_MAX_RATIO x eye_dist are LOW_CONF_ROI and a second face within
+ROI_AMBIG_MARGIN x eye_dist of the best is AMBIGUOUS. Either verdict
+overrides the quadrant (never silently A+) while the cosine is still
+printed for inspection. Correct locks measured ratio 0.48-0.61;
+observed neighbour locks were 158-192px ~ 2.2x eye_dist. Threshold
+transfer through this extraction path was stress-tested separately
+(finals-path impostors, 110 directed pairs: max 0.246, 0 crossings
+of 0.358) — see defect-log.
+
 Writes a JSON manifest per run (raw-manifest-every-run) and prints the
 quadrant table (archive stdout separately, per archive policy).
 """
@@ -51,23 +65,76 @@ CFG = ('BGR', 'range255')          # calibrated cfg (run ...3092)
 THR_ARC = 0.358                    # separable_gap midpoint .231...486
 THR_DLIB = 0.85                    # operative dlib PASS threshold
 NO_PAIR = {9}                      # raw reference invalid (occluded)
+ROI_MAX_RATIO = 1.0                # dist > 1.0*eye_dist -> LOW_CONF_ROI
+ROI_AMBIG_MARGIN = 0.5             # 2nd face within dist+0.5*eye -> AMBIGUOUS
+
+
+def roi_verdict(dist, eye_dist, second_dist=None):
+    """Fail-closed ROI acceptance: 'OK' | 'LOW_CONF_ROI' | 'AMBIGUOUS'."""
+    if dist is None or eye_dist is None or eye_dist <= 0:
+        return 'LOW_CONF_ROI'
+    if dist > ROI_MAX_RATIO * eye_dist:
+        return 'LOW_CONF_ROI'
+    if second_dist is not None \
+            and second_dist <= dist + ROI_AMBIG_MARGIN * eye_dist:
+        return 'AMBIGUOUS'
+    return 'OK'
+
+
+def roi_candidates(img, cx, cy, box, pad=0.35, up=3):
+    """All faces in the mesh_roi ROI as sorted (dist, eye_dist) list.
+
+    Mirrors face_tools.mesh_roi geometry exactly (same ROI, same
+    3x-upscaled multi-face mesh) so best/second distances describe
+    the identical candidate set mesh_roi chose from."""
+    H, W = img.shape[:2]
+    half = box / 2 + box * pad
+    x0 = max(0, int(cx - half)); y0 = max(0, int(cy - half))
+    x1 = min(W, int(cx + half)); y1 = min(H, int(cy + half))
+    crop = img[y0:y1, x0:x1]
+    if crop.size == 0:
+        return []
+    big = cv2.resize(crop, None, fx=up, fy=up, interpolation=cv2.INTER_CUBIC)
+    r = cal.ft._fm_multi.process(cv2.cvtColor(big, cv2.COLOR_BGR2RGB))
+    if not r.multi_face_landmarks:
+        return []
+    hb, bw = big.shape[:2]
+    out = []
+    for lm in r.multi_face_landmarks:
+        if len(lm.landmark) < 474:
+            continue
+        a = np.array([lm.landmark[468].x * bw / up + x0,
+                      lm.landmark[468].y * hb / up + y0], float)
+        b = np.array([lm.landmark[473].x * bw / up + x0,
+                      lm.landmark[473].y * hb / up + y0], float)
+        mid = (a + b) / 2
+        d = float(np.hypot(mid[0] - cx, mid[1] - cy))
+        out.append((d, float(np.hypot(*(b - a)))))
+    return sorted(out)
 
 
 def align112_at(img, centre_xy, box):
-    """5-point alignment locked to the face nearest centre_xy (mesh_roi)."""
+    """5-point alignment locked to the face nearest centre_xy (mesh_roi).
+
+    Returns (aligned_or_None, reason, roi_info) where roi_info is
+    (dist, eye_dist, second_dist, verdict) for the chosen face."""
     pts, info = cal.ft.mesh_roi(img, centre_xy[0], centre_xy[1], box)
     if pts is None:
-        return None, 'NO_MESH_ROI'
+        return None, 'NO_MESH_ROI', None
     if len(pts) < 474:
-        return None, 'NO_IRIS'
+        return None, 'NO_IRIS', None
+    cands = roi_candidates(img, centre_xy[0], centre_xy[1], box)
+    dist, eye_dist = info[0], info[3]
+    second = cands[1][0] if len(cands) > 1 else None
+    roi_info = (dist, eye_dist, second, roi_verdict(dist, eye_dist, second))
     irises = sorted([pts[468], pts[473]], key=lambda p: p[0])
     mouth = sorted([pts[61], pts[291]], key=lambda p: p[0])
     src = np.array([irises[0], irises[1], pts[1], mouth[0], mouth[1]],
                    np.float32)
     M, _ = cv2.estimateAffinePartial2D(src, cal.TEMPLATE)
     if M is None:
-        return None, 'BAD_AFFINE'
-    return cv2.warpAffine(img, M, (112, 112)), 'OK'
+        return None, 'BAD_AFFINE', roi_info
+    return cv2.warpAffine(img, M, (112, 112)), 'OK', roi_info
 
 
 def main():
@@ -111,7 +178,10 @@ def main():
         _x0, _y0 = max(0, fcx - half), max(0, fcy - half)
         crop = final_img[_y0:fcy + half, _x0:fcx + half]
         centre = (fcx - _x0, fcy - _y0)
-        fin_al, fin_why = align112_at(crop, centre, _fh * slotf)
+        fin_al, fin_why, roi_info = align112_at(crop, centre,
+                                                _fh * slotf)
+        roi_dist, roi_eye, roi_second, verdict = roi_info \
+            if roi_info else (None, None, None, 'LOW_CONF_ROI')
         a_cos = None
         if e_raw is not None and fin_al is not None:
             a_cos = cal.cos(e_raw, arc.embed_aligned(fin_al, CFG))
@@ -128,6 +198,8 @@ def main():
 
         if n in NO_PAIR:
             q = 'NO_PAIR'
+        elif verdict != 'OK':
+            q = verdict  # fail-closed: never A+ on a rejected ROI
         else:
             a_lab = 'A+' if (a_cos is not None and a_cos >= THR_ARC) \
                 else ('A-' if a_cos is not None else 'A?')
@@ -137,12 +209,20 @@ def main():
         quads.setdefault(q, []).append(n)
         rows[n] = {'arc_cos': a_cos, 'dlib_cos': d_cos, 'quad': q,
                    'raw_align': raw_why, 'fin_align': fin_why,
-                   'crop_shape': list(crop.shape)}
+                   'crop_shape': list(crop.shape),
+                   'roi_dist': roi_dist, 'roi_eye_dist': roi_eye,
+                   'roi_ratio': (roi_dist / roi_eye
+                                 if roi_eye else None),
+                   'roi_second_dist': roi_second, 'roi_verdict': verdict}
         print(f'p{n:02d} arc_final_vs_raw='
               f'{a_cos if a_cos is None else round(a_cos, 3)} '
               f'dlib_final_vs_raw='
               f'{d_cos if d_cos is None else round(d_cos, 3)} quad={q}'
-              f' fin_align={fin_why}')
+              f' fin_align={fin_why} roi_dist='
+              f'{roi_dist if roi_dist is None else round(roi_dist, 1)}px '
+              f'eye={roi_eye if roi_eye is None else round(roi_eye, 1)}px '
+              f'second={roi_second if roi_second is None else round(roi_second, 1)} '
+              f'verdict={verdict}')
     print(f'[arcgate] quadrants={quads}')
     measurable = [n for n in range(1, 13) if n not in NO_PAIR]
     agree = quads.get('A+D+', [])
@@ -158,8 +238,11 @@ def main():
                 'model_info': arc.manifest_info,
                 'rows': {str(k): v for k, v in rows.items()},
                 'quadrants': quads,
-                'note': 'finals extracted centre-guided (mesh_roi); '
-                        'p09 NO_PAIR (raw ref = occluding neighbour)'}
+                'note': 'finals extracted centre-guided (mesh_roi) with '
+                        'fail-closed ROI guardrail (dist/eye_dist logged; '
+                        'LOW_CONF_ROI > 1.0x eye, AMBIGUOUS if 2nd face '
+                        'within dist+0.5*eye); p09 NO_PAIR (raw ref = '
+                        'occluding neighbour)'}
     out = os.path.join(ROOT, 'faces_output',
                        f'arcface_gate_manifest_{run_id}.json')
     with open(out, 'w') as f:
