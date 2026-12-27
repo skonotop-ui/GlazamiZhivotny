@@ -271,6 +271,3 @@ def main():
 
 if __name__ == '__main__':
     sys.exit(main())
-EOF
-python3 -m py_compile skills/castle-inpaint-refine/scripts/arcface_calibrate.py && echo COMPILE_OK
-PYTHONPATH=/tmp/pylibs:/tmp/idpkgs timeout 600 python3 skills/castle-inpaint-refine/scripts/arcface_calibrate.py 2>/dev/null; echo "exit=$?"
