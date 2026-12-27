@@ -1,0 +1,278 @@
+{
+ "cfg": "('BGR', 'range255')",
+ "final_path": "faces_output/masterpiece_hall_costumed_2x.jpg",
+ "model_info": {
+  "cpu_flags": [
+   "avx2",
+   "avx512bw",
+   "avx512f",
+   "fma",
+   "sse4_2"
+  ],
+  "cpu_flags_note": "host /proc flags only; under VM/container masking these do NOT guarantee ORT kernel dispatch \u2014 probe+tails on the actual execution host remain the arbiter",
+  "graph_optimization_level": 99,
+  "inputs": [
+   {
+    "name": "data",
+    "shape": [
+     "1",
+     "3",
+     "112",
+     "112"
+    ],
+    "type": "tensor(float)"
+   }
+  ],
+  "inter_op_threads": 0,
+  "intra_op_threads": 0,
+  "machine": "x86_64",
+  "onnxruntime": "1.19.2",
+  "opsets": {
+   "ai.onnx": 11,
+   "com.microsoft": 1
+  },
+  "outputs": [
+   {
+    "name": "fc1",
+    "shape": [
+     "1",
+     "512"
+    ],
+    "type": "tensor(float)"
+   }
+  ],
+  "providers": [
+   "CPUExecutionProvider"
+  ]
+ },
+ "model_sha256": "c625ca68a422418c48aa84f73341337e0a92b111f327909005d1eec07c95f936",
+ "model_size": 65764892,
+ "note": "finals extracted centre-guided (mesh_roi) with fail-closed ROI guardrail (dist/eye_dist logged; LOW_CONF_ROI > 1.0x eye, AMBIGUOUS if 2nd face within dist+0.5*eye, enumeration via shared face_tools.roi_faces contract); p09 = BLOCKED_NO_CLEAN_REF (raw ref = occluding neighbour; no clean reference exists)",
+ "quadrants": {
+  "A+D+": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   10,
+   11,
+   12
+  ],
+  "BLOCKED_NO_CLEAN_REF": [
+   9
+  ]
+ },
+ "rows": {
+  "1": {
+   "arc_cos": 0.5940273469818722,
+   "crop_shape": [
+    738,
+    738,
+    3
+   ],
+   "dlib_cos": 0.9622990791782826,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 60.62763353906183,
+   "roi_eye_dist": 121.78646938156452,
+   "roi_ratio": 0.49781912429952885,
+   "roi_second_dist": null,
+   "roi_verdict": "OK"
+  },
+  "10": {
+   "arc_cos": 0.5128151292876248,
+   "crop_shape": [
+    488,
+    488,
+    3
+   ],
+   "dlib_cos": 0.9388647829676263,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 36.0298645964835,
+   "roi_eye_dist": 65.3244431294891,
+   "roi_ratio": 0.5515525716011609,
+   "roi_second_dist": 156.4206959585167,
+   "roi_verdict": "OK"
+  },
+  "11": {
+   "arc_cos": 0.6299373786651091,
+   "crop_shape": [
+    592,
+    592,
+    3
+   ],
+   "dlib_cos": 0.9467419314910026,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 44.472985397962645,
+   "roi_eye_dist": 90.09567255400458,
+   "roi_ratio": 0.4936195506094361,
+   "roi_second_dist": 147.30415140162248,
+   "roi_verdict": "OK"
+  },
+  "12": {
+   "arc_cos": 0.7160995453281529,
+   "crop_shape": [
+    738,
+    738,
+    3
+   ],
+   "dlib_cos": 0.9651255373047867,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 53.639145199096575,
+   "roi_eye_dist": 108.43041777272397,
+   "roi_ratio": 0.49468725013609305,
+   "roi_second_dist": null,
+   "roi_verdict": "OK"
+  },
+  "2": {
+   "arc_cos": 0.7125795982894869,
+   "crop_shape": [
+    592,
+    592,
+    3
+   ],
+   "dlib_cos": 0.9786336815302115,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 49.52869681702333,
+   "roi_eye_dist": 90.86606266583365,
+   "roi_ratio": 0.5450736541668874,
+   "roi_second_dist": 180.9208500342903,
+   "roi_verdict": "OK"
+  },
+  "3": {
+   "arc_cos": 0.43158465846421656,
+   "crop_shape": [
+    488,
+    488,
+    3
+   ],
+   "dlib_cos": 0.9483106706982016,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 39.07558621210888,
+   "roi_eye_dist": 81.73671109221677,
+   "roi_ratio": 0.4780665344856258,
+   "roi_second_dist": null,
+   "roi_verdict": "OK"
+  },
+  "4": {
+   "arc_cos": 0.5863761678139956,
+   "crop_shape": [
+    404,
+    404,
+    3
+   ],
+   "dlib_cos": 0.9542646831077063,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 28.940114212814365,
+   "roi_eye_dist": 66.71163883811748,
+   "roi_ratio": 0.4338090731519948,
+   "roi_second_dist": null,
+   "roi_verdict": "OK"
+  },
+  "5": {
+   "arc_cos": 0.5776473873902181,
+   "crop_shape": [
+    358,
+    358,
+    3
+   ],
+   "dlib_cos": 0.9541888568579873,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 26.774009005582734,
+   "roi_eye_dist": 53.36860583888713,
+   "roi_ratio": 0.5016808774508741,
+   "roi_second_dist": null,
+   "roi_verdict": "OK"
+  },
+  "6": {
+   "arc_cos": 0.5946246647358042,
+   "crop_shape": [
+    348,
+    348,
+    3
+   ],
+   "dlib_cos": 0.9682565334072658,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 26.86536403121455,
+   "roi_eye_dist": 47.15284309964354,
+   "roi_ratio": 0.5697506717557322,
+   "roi_second_dist": null,
+   "roi_verdict": "OK"
+  },
+  "7": {
+   "arc_cos": 0.5707606791929836,
+   "crop_shape": [
+    348,
+    348,
+    3
+   ],
+   "dlib_cos": 0.9513935933478941,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 30.115100167844332,
+   "roi_eye_dist": 48.417188966203476,
+   "roi_ratio": 0.6219919167315867,
+   "roi_second_dist": null,
+   "roi_verdict": "OK"
+  },
+  "8": {
+   "arc_cos": 0.6846180917272924,
+   "crop_shape": [
+    358,
+    358,
+    3
+   ],
+   "dlib_cos": 0.9576589335579546,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 28.38719351785665,
+   "roi_eye_dist": 54.419424676703684,
+   "roi_ratio": 0.5216371486192664,
+   "roi_second_dist": null,
+   "roi_verdict": "OK"
+  },
+  "9": {
+   "arc_cos": -0.013876180126470275,
+   "crop_shape": [
+    404,
+    404,
+    3
+   ],
+   "dlib_cos": null,
+   "fin_align": "OK",
+   "quad": "BLOCKED_NO_CLEAN_REF",
+   "raw_align": "OK",
+   "roi_dist": 33.80097749298295,
+   "roi_eye_dist": 62.300892804157385,
+   "roi_ratio": 0.5425440306166429,
+   "roi_second_dist": null,
+   "roi_verdict": "OK"
+  }
+ },
+ "run_id": "20261227T151420Z_4423",
+ "thr_arc": 0.358,
+ "thr_dlib": 0.85
+}

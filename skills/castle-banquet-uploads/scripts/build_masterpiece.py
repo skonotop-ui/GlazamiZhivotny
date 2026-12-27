@@ -42,12 +42,28 @@ def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
     # .880 vs v1 .676). Generic _v3 suffix preference, falls back.
     side_v3 = side_dir != 0 and os.path.exists(os.path.join(
         UP, f'person_{n:02d}_side_gen_v3.jpg'))
-    pose = seated or side or side_v3
+    # regen1500 override (2026-12-27, user prompt): side-seat busts
+    # regenerated for clothing/hands only (face+hairstyle preserved,
+    # ArcFace-probed vs raw+current before acceptance; see defect-log
+    # and references/regen1500_prompt.md). Side seats only.
+    regen1500 = side_dir != 0 and os.path.exists(os.path.join(
+        UP, f'person_{n:02d}_regen1500.jpg'))
+    # farregen override (2026-12-27, residuals pass): far-end busts
+    # regenerated hands-only (raised goblet at chest height, within
+    # the far-row EXT_OV 0.90 clip; ArcFace-probed vs raw+seated
+    # before acceptance). Far seats only.
+    farregen = side_dir == 0 and os.path.exists(os.path.join(
+        UP, f'person_{n:02d}_farregen.jpg'))
+    pose = seated or side or side_v3 or regen1500
     gen_bust = costumed or pose
-    if side_v3:
+    if regen1500:
+        src = f'person_{n:02d}_regen1500.jpg'
+    elif side_v3:
         src = f'person_{n:02d}_side_gen_v3.jpg'
     elif side:
         src = f'person_{n:02d}_side_gen.jpg'
+    elif farregen:
+        src = f'person_{n:02d}_farregen.jpg'
     elif seated:
         src = f'person_{n:02d}_seated_gen.jpg'
     elif costumed:
@@ -66,8 +82,10 @@ def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
     cx, cy = ov[:, 0].mean(), ov[:, 1].mean()
     faceW = ov[:, 0].max() - ov[:, 0].min(); faceH = ov[:, 1].max() - ov[:, 1].min()
     chin = ov[:, 1].max()
-    if n == 10:
-        # shoulder strap artifact (audit 2026-12-27): the black
+    if n == 10 and not regen1500:
+        # shoulder strap artifact (regen1500 busts have no strap;
+        # guard added 2026-12-27: new fur-trimmed p10 bust has dark
+        # fur in this band which must NOT be clone-patched) (audit 2026-12-27): the black
         # neckline-trim segment over her right shoulder reads as a
         # modern strap in the final (the trim's chest band is hidden
         # by hair/p11). Clone sleeve texture over near-black pixels
@@ -115,6 +133,12 @@ def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
     k = max(9, int(min(m.shape) * 0.035) | 1)
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
     m = cv2.erode(m, np.ones((3, 3), np.uint8))
+    if n == 9 and regen1500:  # neighbour bleed: generated bust's background guests (headwear woman left of head, man right at 688px bust) merge into the selfie component via the k~24 closing bridge; final trims AFTER closing, head rows only (gown below chin untouched; margin diag-verified on the alone cutout: guests gone, hair edge intact)
+        lim_l = int(ov[:, 0].min() - 0.30 * faceW)
+        lim_r = int(ov[:, 0].max() + 0.30 * faceW)
+        chin_row = int(ov[:, 1].max())
+        m[:chin_row, :max(0, lim_l)] = 0
+        m[:chin_row, lim_r:] = 0
     ys, xs = np.where(m > 0)
     return (im[ys.min():ys.max() + 1, xs.min():xs.max() + 1].copy(),
             m[ys.min():ys.max() + 1, xs.min():xs.max() + 1].copy())

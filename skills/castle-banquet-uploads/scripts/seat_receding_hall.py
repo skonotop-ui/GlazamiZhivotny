@@ -63,7 +63,7 @@ import face_tools as ft  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 BG = os.path.join(ROOT, 'faces_input', 'clean_start',
-                  'castle_hall_clean_v8.jpg')  # v8: Württemberg banners (gold/black antlers) + chain reinforcement on v7 plate
+                  'castle_hall_clean_v12.jpg')  # v12: v11 + chandelier ring flames regenerated varied (panels P1/P2) + sconce flames deterministically varied (flip/scale/lean per instance); v11: v10 + R-wall antler panels regenerated (R1-R5); v10: v8 + back-wall banners regenerated (proper branching antlers, lion ghosts removed); v8: gold/black antlers + chains on v7
 _arg = sys.argv[1].rstrip('x') if len(sys.argv) > 1 else '1'
 try:
     OUT_SCALE = float(_arg)
@@ -306,7 +306,7 @@ def main():
         ys = (np.arange(h2) + y0).astype(np.float32)
         dist = ((xs[None, :] - A[0]) * nvec[0] +
                 (ys[:, None] - A[1]) * nvec[1])
-        ext = faceH_t * EXT_OV.get(n, 0.30 if direction != 0 else 0.90)
+        ext = faceH_t * EXT_OV.get(n, 0.30 if direction != 0 else 1.18)  # far-row default 0.90->1.08->1.18 (2026-12-27 priority passes 3-4: farregen fingertips reach the table zone; diag-verified no truncation/spill at 1x; polish_tabletop top y710 still clears them)
         soft = np.clip(0.5 + (ext - dist) / max(2.0, faceH_t * 0.10),
                        0.0, 1.0)
         alpha = alpha * soft.astype(np.float32)
