@@ -306,7 +306,7 @@ def main():
         ys = (np.arange(h2) + y0).astype(np.float32)
         dist = ((xs[None, :] - A[0]) * nvec[0] +
                 (ys[:, None] - A[1]) * nvec[1])
-        ext = faceH_t * EXT_OV.get(n, 0.30 if direction != 0 else 1.08)  # far-row default 0.90->1.08 (2026-12-27 priority pass: farregen left fingertips now reach the table zone; diag-verified no truncation/spill; polish_tabletop top y710 still clears them)
+        ext = faceH_t * EXT_OV.get(n, 0.30 if direction != 0 else 1.18)  # far-row default 0.90->1.08->1.18 (2026-12-27 priority passes 3-4: farregen fingertips reach the table zone; diag-verified no truncation/spill at 1x; polish_tabletop top y710 still clears them)
         soft = np.clip(0.5 + (ext - dist) / max(2.0, faceH_t * 0.10),
                        0.0, 1.0)
         alpha = alpha * soft.astype(np.float32)
