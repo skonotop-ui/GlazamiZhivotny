@@ -167,20 +167,31 @@ def cos(a, b):
 class ArcFace:
     def __init__(self):
         import onnxruntime as ort
-        print(f'[arc](calibrate) model manifest onnxruntime={ort.__version__} '
-              '(int8 semantics can vary by runtime version; sha pins the '
-              'publisher file, probe+tails remain mandatory)')
-        _prov = self.sess.get_providers()
-        print(f'[arc](calibrate) model manifest providers={_prov} '
-              '(EP pinned in code to CPU; a different EP is a different '
-              'calibration universe)')
-        if _prov != ['CPUExecutionProvider']:
-            print(f'[arc](calibrate) CONTRACT_MISMATCH providers={_prov} '
+        opts = ort.SessionOptions()
+        self.sess = ort.InferenceSession(
+            MODEL, sess_options=opts, providers=['CPUExecutionProvider'])
+        self.inp = self.sess.get_inputs()[0].name
+        info = {'onnxruntime': ort.__version__,
+                'graph_optimization_level': int(opts.graph_optimization_level),
+                'providers': list(self.sess.get_providers()),
+                'inputs': [{'name': i.name,
+                            'shape': [str(x) for x in i.shape],
+                            'type': i.type} for i in self.sess.get_inputs()],
+                'outputs': [{'name': o.name,
+                             'shape': [str(x) for x in o.shape],
+                             'type': o.type} for o in self.sess.get_outputs()],
+                'opsets': 'unverified'}
+        print(f'[arc](calibrate) model manifest onnxruntime={info["onnxruntime"]} '
+              f'graph_opt_level={info["graph_optimization_level"]} '
+              f'providers={info["providers"]}')
+        print('[arc](calibrate) model manifest note: providers list is the '
+              'session configuration, not per-node placement proof; int8 '
+              'semantics can still vary — probe+tails remain mandatory')
+        if info['providers'] != ['CPUExecutionProvider']:
+            print(f'[arc](calibrate) CONTRACT_MISMATCH providers={info["providers"]} '
                   '!= [CPUExecutionProvider] — silent EP fallback suspect; '
                   'aborting')
             sys.exit(2)
-        self.sess = ort.InferenceSession(MODEL, providers=['CPUExecutionProvider'])
-        self.inp = self.sess.get_inputs()[0].name
         # Manifest + contract assert: record opset/IO and abort on any
         # mismatch with the ONE target runtime contract, so a manually
         # supplied file cannot silently substitute a different
@@ -190,6 +201,7 @@ class ArcFace:
             proto = onnx.load(MODEL, load_external_data=False)
             opsets = {o.domain or 'ai.onnx': o.version
                       for o in proto.opset_import}
+            info['opsets'] = opsets
             print(f'[arc](calibrate) model manifest opsets={opsets}')
             if opsets.get('ai.onnx') != EXPECT_OPSET:
                 print(f'[arc](calibrate) CONTRACT_MISMATCH opset '
@@ -212,8 +224,10 @@ class ArcFace:
         for oo in self.sess.get_outputs():
             print(f'[arc](calibrate) model manifest output {oo.name} '
                   f'shape={oo.shape} type={oo.type}')
-        print('[arc](calibrate) CONTRACT_MATCH: opset/input as expected '
-              '(sha gate already pins exact bytes)')
+        print('[arc](calibrate) CONTRACT_MATCH: opset/input/providers as expected '
+              '(sha gate already pins exact bytes; node-level placement '
+              'remains unproven — probe+tails mandatory)')
+        self.manifest_info = info
 
     def embed_aligned(self, face_bgr, cfg):
         order, norm, unit = cfg
@@ -282,6 +296,25 @@ def main():
     print('[arc](calibrate) provenance OK (sha256 == publisher oid)')
 
     arc = ArcFace()
+    manifest = {'stage': 'init', 'model': arc.manifest_info,
+                'sha256': sha, 'size': size, 'norm_arg': args.norm,
+                'no_probe': bool(args.no_probe), 'probe': [],
+                'chosen_cfg': None}
+
+    def dump_manifest(stage, code):
+        # Raw run manifest saved on EVERY with-weights run (any exit
+        # path), even on first-try CONTRACT_MATCH: providers, session
+        # options, probe table and stats are evidence, not stdout vapor.
+        manifest['stage'] = stage; manifest['exit_code'] = code
+        out = os.path.join(ROOT, 'faces_output',
+                           'arcface_calibration_manifest.json')
+        try:
+            import json
+            with open(out, 'w') as fh:
+                json.dump(manifest, fh, indent=1, default=str)
+            print(f'[arc](calibrate) run manifest -> {out}')
+        except Exception as e:
+            print(f'[arc](calibrate) manifest write FAILED ({e})')
 
     # Preprocessing probe: choose (channel order, scaling) by measured
     # MEDIAN genuine separation over ALL genuine pairs — never assumed.
@@ -291,29 +324,41 @@ def main():
     if args.no_probe or not probe_persons:
         cfg = ('RGB', args.norm, False)
         print(f'[arc](calibrate) preprocessing forced: {cfg}')
+        manifest['chosen_cfg'] = str(cfg)
     else:
         scored = []
+        probe_rows = []
         for cand in CONFIGS:
             try:
                 vals = [cos(arc.embed_aligned(aligned_raw[n], cand),
                             arc.embed_aligned(aligned_gen[n], cand))
                         for n in probe_persons]
             except Exception as e:
+                probe_rows.append({'cfg': str(cand),
+                                   'error': f'{type(e).__name__}: {e}'})
                 print(f'[arc](calibrate) probe cfg={cand} FAILED '
                       f'{type(e).__name__}: {e}')
                 continue
             v = np.array(vals)
             scored.append((float(np.median(v)), cand, v))
+            probe_rows.append({'cfg': str(cand), 'min': float(v.min()),
+                               'median': float(np.median(v)),
+                               'mean': float(v.mean()),
+                               'vals': [float(x) for x in vals]})
             print(f'[arc](calibrate) probe cfg={cand} genuine '
                   f'min={v.min():.3f} median={np.median(v):.3f} '
                   f'mean={v.mean():.3f} vals={[round(x, 3) for x in vals]}')
+        manifest['probe'] = probe_rows
         if not scored:
             print('[arc](calibrate) PROBE_NO_SIGNAL: every config raised — '
                   'abort before stats')
+            dump_manifest('probe_no_signal', 3)
             return 3
         scored.sort(reverse=True)
         cfg = scored[0][1]
+        manifest['chosen_cfg'] = str(cfg)
         margin = scored[0][0] - (scored[1][0] if len(scored) > 1 else 0.0)
+        manifest['probe_margin'] = float(margin)
         print(f'[arc](calibrate) preprocessing CHOSEN by probe: {cfg} '
               f'(inspect this table on first real-weights run)')
         if scored[0][0] < 0.35:
@@ -321,6 +366,7 @@ def main():
                   f'{scored[0][0]:.3f} < 0.35 — weights/template/'
                   'preprocessing mismatch suspect; aborting before stats. '
                   'This gate is mandatory, not advisory.')
+            dump_manifest('probe_no_signal', 3)
             return 3
         if margin < 0.02:
             print(f'[arc](calibrate) PROBE_AMBIGUOUS: median margin='
@@ -386,6 +432,7 @@ def main():
     if not have:
         print('[arc](calibrate) NO_GENUINE_PAIRS: symmetric subset empty — '
               'inspect alignment manifest above before any threshold talk')
+        dump_manifest('no_genuine_pairs', 3)
         return 3
 
     genuine = [cos(emb_raw[n], emb_gen[n]) for n in have]
@@ -406,20 +453,35 @@ def main():
               '(inspect tails before any threshold — first artifact)')
     else:
         print('[arc](calibrate) distributions n/a (no impostor pairs)')
+    manifest['symmetry'] = {'have': have, 'raw_only': raw_only,
+                            'gen_only': gen_only, 'dropped': dropped,
+                            'core_n': len(have)}
+    manifest['stats'] = {'genuine_n': int(len(g)),
+                         'genuine_min': float(g.min()),
+                         'genuine_median': float(np.median(g)),
+                         'impostor_n': int(len(im)),
+                         'impostor_max': float(im.max()) if len(im) else None,
+                         'tail_impostor_ge_genuine_min':
+                             int((im >= g.min()).sum()) if len(im) else 0,
+                         'tail_genuine_le_impostor_max':
+                             int((g <= im.max()).sum()) if len(im) else 0}
     if len(have) <= 6:
         print(f'[arc](calibrate) SMALL_CORE: symmetric core n={len(have)} '
               '<= 6 — Youden/threshold on this core is noise-dominated; '
               f'threshold WITHHELD (dropped_from_core={dropped}; stats '
               'above are indicative only)')
+        dump_manifest('small_core_threshold_withheld', 4)
         return 4
     if g.min() > im.max():
         thr = 0.5 * (g.min() + im.max())
+        manifest['threshold'] = {'value': float(thr), 'kind': 'separable_gap'}
         print(f'[arc](calibrate) SEPARABLE: suggested threshold = {thr:.3f} '
               f'(gap {im.max():.3f}..{g.min():.3f}, FAR=FRR=0 on calibration set; '
               'still provisional until step-4 finals validation)')
     else:
         grid = np.linspace(-1, 1, 401)
         best = max(grid, key=lambda t: (g >= t).mean() + (im < t).mean())
+        manifest['threshold'] = {'value': float(best), 'kind': 'youden_overlap_provisional'}
         print(f'[arc](calibrate) OVERLAP: best Youden threshold = {best:.3f} '
               f'FRR={(g < best).mean():.3f} FAR={(im >= best).mean():.3f} — '
               'PROVISIONAL ONLY: no manual adjustment over Youden J is '
@@ -427,6 +489,7 @@ def main():
               'validated on an independent second sample (step-4 finals)')
     print('[arc](calibrate) keep dlib gate until step-4 quadrant agreement '
           'on final faces is reviewed (cosines not comparable)')
+    dump_manifest('calibrated', 0)
     return 0
 
 

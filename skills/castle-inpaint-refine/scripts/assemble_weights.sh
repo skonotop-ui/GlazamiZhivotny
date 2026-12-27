@@ -26,6 +26,8 @@ fail(){ echo "[assemble] ABORT: $*"; [ -n "$WORK" ] && rm -rf "$WORK"; exit 1; }
 [ -n "$PARTS_DIR" ] && [ -n "$MANIFEST" ] || fail "usage: assemble_weights.sh <parts_dir> <manifest.sha256> [dest]"
 [ -d "$PARTS_DIR" ] || fail "parts dir absent: $PARTS_DIR"
 [ -f "$MANIFEST" ] || fail "manifest absent: $MANIFEST"
+# TTL sweep: SIGKILLed runs cannot trap-clean; remove stale own dirs >24h.
+find /tmp -maxdepth 1 -type d -name 'weights_assembly.*' -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
 WORK="$(mktemp -d /tmp/weights_assembly.XXXXXX)"
 # Cleanup guard: preserve the original exit code; unique mktemp dir
 # means even SIGKILL (untrappable) cannot collide with the next attempt.

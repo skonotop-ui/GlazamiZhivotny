@@ -1068,3 +1068,28 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   verified only until real weights exercise it. Cold-start note kept:
   setup_env proven in-session (55s from empty /tmp); /tmp ephemerality
   across sessions remains by design, script is the vehicle.
+
+## 2026-12-26 — arcface harness v8: raw run manifest always saved; latent EP-order bug fixed
+- DECISION (user question answered): on EVERY with-weights run — even a
+  first-try CONTRACT_MATCH — the harness now writes
+  faces_output/arcface_calibration_manifest.json containing raw
+  get_providers(), explicit SessionOptions graph_optimization_level
+  (99=ORT_ENABLE_ALL as constructed), onnxruntime version, opsets,
+  IO tensors, sha/size, full probe table, chosen cfg, symmetry/core,
+  distribution stats incl tail counts, threshold kind/value, stage and
+  exit code. Written on all post-provenance exit paths (probe
+  no-signal, no-genuine, small-core withheld, calibrated). BLOCKED
+  runs write nothing (smoke hygiene verified: no file created).
+- Latent bug found by read-back during this patch: v7 EP print called
+  self.sess.get_providers() BEFORE the session was constructed —
+  AttributeError on first real-weights run. __init__ restructured
+  (explicit SessionOptions -> session -> providers assert -> manifest);
+  providers must be exactly ['CPUExecutionProvider']. Honest limit:
+  get_providers() evidences session configuration/availability, not
+  per-node placement of int8 ops — probe table + tails remain the
+  arbiter, and the whole with-weights path is still compile-verified
+  only until weights exist.
+- assemble_weights.sh: opportunistic TTL sweep (>24h stale
+  weights_assembly.* dirs) at start; SIGKILL orphans thus bounded.
+  HEAD-probe limit restated: only a live POST/LFS exchange after
+  UNBLOCK #1 proves the channel.
