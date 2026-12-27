@@ -29,17 +29,25 @@ fail(){ echo "[assemble] ABORT: $*"; [ -n "$WORK" ] && rm -rf "$WORK"; exit 1; }
 # TTL sweep: remove stale OWN dirs (>24h) unless their recorded PID is
 # alive (clock skew / long-running assembly in shared /tmp safe).
 for _d in /tmp/weights_assembly.*; do
+  _why=""; _pid=""
   [ -d "$_d" ] || continue
   [ -n "$(find "$_d" -maxdepth 0 -mmin +1440 2>/dev/null)" ] || continue
-  _pid="$(cat "$_d/pid" 2>/dev/null || echo '')"
-  if [ -n "$_pid" ] && kill -0 "$_pid" 2>/dev/null; then continue; fi
+  if [ ! -f "$_d/pid" ]; then _why=NO_PIDFILE
+  else
+    _pid="$(cat "$_d/pid" 2>/dev/null || echo '')"
+    [ -n "$_pid" ] || _why=PID_UNREADABLE
+  fi
+  if [ -n "$_pid" ] && kill -0 "$_pid" 2>/dev/null; then
+    echo "[assemble] sweep skip (live pid $_pid): $_d"; continue
+  fi
+  echo "[assemble] sweep remove (${_why:-DEAD_PID} pid=${_pid:-}): $_d"
   rm -rf "$_d"
 done
 WORK="$(mktemp -d /tmp/weights_assembly.XXXXXX)"
 echo "$$" > "$WORK/pid"
 # Cleanup guard: preserve the original exit code; unique mktemp dir
 # means even SIGKILL (untrappable) cannot collide with the next attempt.
-trap 'rc=$?; [ -n "${WORK:-}" ] && rm -rf "$WORK"; exit "$rc"' EXIT
+trap 'rc=$?; { [ -n "${WORK:-}" ] && rm -rf "$WORK"; } || true; exit "$rc"' EXIT
 echo "[assemble] workdir=$WORK dest=$DEST"
 NMAN=$(grep -c . "$MANIFEST" || true)
 NFILES=$(find "$PARTS_DIR" -maxdepth 1 -type f | wc -l)

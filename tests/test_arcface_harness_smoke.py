@@ -3,7 +3,12 @@
 Exercises the with-weights init path (session creation order, contract
 asserts, embed_aligned) that BLOCKED-mode smoke cannot reach — the
 v7 latent bug (self.sess referenced before assignment) lived exactly
-there. Skipped honestly when cv2/mediapipe/onnxruntime/onnx are
+there. SCOPE LIMIT: the fake graph is float plumbing only. It does NOT
+exercise quantized nodes (QLinear*/scales/zero-points), borderline
+alignment crops, or the real arcfaceresnet100-11-int8 output
+semantics. "Exercised" means constructor+contract+embed plumbing —
+never int8 readiness; probe table and genuine/impostor tails on the
+real weights remain mandatory. Skipped honestly when cv2/mediapipe/onnxruntime/onnx are
 unavailable (bare CI runner). The fake graph mirrors the pinned
 contract: opset 11, float input [1,3,112,112], output [1,512].
 This is a harness test only — it never touches canon finals.
@@ -54,6 +59,13 @@ def _build_fake_onnx(path):
 @unittest.skipUnless(_deps_ok(),
                      'needs cv2/mediapipe/onnxruntime/onnx (setup_env.sh)')
 class TestArcFaceConstructorSmoke(unittest.TestCase):
+    def setUp(self):
+        # Reporting discipline (pre-registered): local runtime-executed
+        # results must never be merged with CI skipUnless skips in
+        # reports — this line is the marker to quote.
+        print('[arcface-test] TEST_MODE=runtime-executed (deps present '
+              'in this runner)')
+
     def test_constructor_contract_and_embed(self):
         import cv2
         import numpy as np

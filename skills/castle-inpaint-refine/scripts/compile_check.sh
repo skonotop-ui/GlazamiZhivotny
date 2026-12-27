@@ -17,6 +17,7 @@ if python3 -c "import cv2" 2>/dev/null; then
   _model=skills/castle-inpaint-refine/models/arcfaceresnet100-11-int8.onnx
   if [ ! -f "$_model" ]; then
     _marker="$(mktemp)"; touch "$_marker"
+    trap 'rc=$?; find faces_output -maxdepth 1 -name "arcface_calibration_manifest_*" -newer "$_marker" -delete 2>/dev/null || true; rm -f "$_marker" || true; exit "$rc"' EXIT
     set +e
     python3 skills/castle-inpaint-refine/scripts/arcface_calibrate.py >/dev/null 2>&1
     _rc=$?

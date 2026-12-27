@@ -99,7 +99,7 @@ Exit codes: 0 calibrated; 2 BLOCKED (model missing/mismatched);
 3 NO_GENUINE_PAIRS (symmetric subset empty) / PROBE_NO_SIGNAL;
 4 SMALL_CORE (threshold withheld: symmetric core too small).
 """
-import argparse, hashlib, os, sys
+import argparse, hashlib, os, platform, sys
 from datetime import datetime, timezone
 import cv2, numpy as np
 
@@ -161,6 +161,21 @@ def load_aligned(path):
     return align112(img)
 
 
+def _cpu_flags():
+    # Telemetry only (ISA flags can shift int8 kernels between hosts):
+    # recorded in the manifest, never claimed as identity proof.
+    try:
+        for line in open('/proc/cpuinfo'):
+            if line.startswith('flags'):
+                have = set(line.split(':', 1)[1].split())
+                want = ['avx2', 'avx512f', 'avx512bw', 'avx512vnni',
+                        'amx_bf16', 'fma', 'sse4_2']
+                return sorted(f for f in want if f in have)
+    except OSError:
+        pass
+    return ['unknown']
+
+
 def cos(a, b):
     return float(a @ b)
 
@@ -183,7 +198,9 @@ class ArcFace:
                 'outputs': [{'name': o.name,
                              'shape': [str(x) for x in o.shape],
                              'type': o.type} for o in self.sess.get_outputs()],
-                'opsets': 'unverified'}
+                'opsets': 'unverified',
+                'machine': platform.machine(),
+                'cpu_flags': _cpu_flags()}
         print(f'[arc](calibrate) model manifest onnxruntime={info["onnxruntime"]} '
               f'graph_opt_level={info["graph_optimization_level"]} '
               f'providers={info["providers"]}')

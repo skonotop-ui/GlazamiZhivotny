@@ -1126,3 +1126,32 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
 - Canon report completeness (user point): BOTH hashes verified —
   1x d8fc5c9f2bb46727f15acc0b2894e189, 2x 1b81c48b4a7e5d1ca9dbd3735f609d0b.
   Canon FROZEN; BLOCKED exit 2 штатное.
+
+## 2026-12-26 — arcface harness v10: fake-graph scope honesty, TEST_MODE reporting, sweep reasons, CPU telemetry
+- Fake-graph scope (user audit): the smoke test now states in its
+  docstring that it exercises constructor+contract+embed PLUMBING
+  only — not quantized nodes, borderline alignment, or real int8
+  output semantics. "Exercised" never means int8-ready.
+- Reporting discipline (user question, pre-registered): the test
+  prints TEST_MODE=runtime-executed when deps are present; bare CI
+  reports it via skipUnless with reason. First real calibration
+  report MUST quote test mode separately (executed-locally vs
+  skipped-in-CI) and never merge them into one green. Local run
+  verified today: TEST_MODE=runtime-executed, 1 test OK.
+- compile_check smoke hygiene: EXIT-trap backstop deletes smoke-created
+  manifests (incl .tmp orphans) on ANY exit path, not only the happy
+  path; directory fsync failures remain caught (previous manifests
+  untouched by atomic rename regardless).
+- assemble sweep reasons explicit per directory: NO_PIDFILE /
+  PID_UNREADABLE / DEAD_PID(+pid) removed; live pid skipped with log
+  line (tested all three branches). PID-reuse false-live is the safe
+  failure direction (leak, not corruption) — accepted.
+- Manifest telemetry widened honestly: machine + CPU ISA flags subset
+  (avx2/avx512*/vnni/amx/fma/sse4_2) recorded from the run host.
+  This widens the record; it does NOT prove cross-host mathematical
+  identity for int8 kernels — probe+tails on the actual host remain
+  the arbiter (restated).
+- Canon (both hashes, per reporting discipline): 1x
+  d8fc5c9f2bb46727f15acc0b2894e189, 2x
+  1b81c48b4a7e5d1ca9dbd3735f609d0b — FROZEN, unchanged. BLOCKED
+  exit 2 remains штатное until weights arrive.
