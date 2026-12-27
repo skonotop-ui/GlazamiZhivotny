@@ -924,3 +924,31 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   without deps it SKIPs honestly (bare CI remains compile-only — stated
   limit, not hidden). Probe thresholds (margin .02 / mean .35) remain
   heuristics until real weights exercise them.
+
+## 2026-12-26 — arcface harness v6: file-state reasons, probe by median, threshold determinism, CI smoke visibility
+- Alignment manifest runs even in BLOCKED mode and classifies per file:
+  FILE_MISSING / FILE_UNREADABLE(empty|imread) / NO_MESH / NO_IRIS /
+  BAD_AFFINE / OK — a corrupt/empty crop can no longer hide inside a
+  generic NO_ALIGN. Verified live: 11/11 calibration persons fully OK.
+  p09 raw meshes "OK" via the loose fallback (partial/neighbour face) —
+  printed as informational only, always NO_PAIR; mesh success on her
+  crop must never be read as a usable pair.
+- Both-FAIL exception valve hardened: the corrected crop must be a
+  geometric recrop/realign of the SAME source pixels; a crop derived
+  from any generative restoration (restored_gen pipeline) makes the
+  valve unavailable for that seat (circularity).
+- Probe selection now by MEDIAN genuine cosine over ALL genuine pairs
+  (prints min/median/mean per config; mean>=0.35 can no longer be held
+  up by 1-2 outliers — no-signal gate applies to the median). Margin
+  <.02 = PROBE_AMBIGUOUS. Probe path still unexercised on real weights.
+- THRESHOLD DETERMINISM pre-registered (user question): NO manual
+  adjustment over Youden J in the harness, ever. Nonzero tail-overlap
+  => threshold labelled PROVISIONAL, overlap-zone seats blocked
+  conservatively; deviation requires defect-log record + validation on
+  an independent second sample (step-4 finals, different domain).
+  Tuning on the calibration pairs themselves is overfitting.
+- CI smoke visibility: compile_check.sh now writes an explicit line to
+  $GITHUB_STEP_SUMMARY (executed vs NOT executed in this runner), and
+  tests.yml runs compile_check.sh as its own step (bare runner: deps
+  absent => SKIP line in log + summary, BLOCKED path unverified there —
+  stated, never silent).

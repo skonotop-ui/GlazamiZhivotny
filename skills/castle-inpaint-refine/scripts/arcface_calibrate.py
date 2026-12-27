@@ -8,25 +8,31 @@ Status of the two architectural blockers (2026-12-26 audit cycle):
   2. CALIBRATION: this script closes it as a ready-to-run protocol.
      When the weights land (models/arcfaceresnet100-11-int8.onnx,
      gitignored), ONE run produces a defensible threshold. Until then
-     the script verifies the pair manifest and reports BLOCKED.
+     the script verifies the alignment/pair manifest and reports BLOCKED.
 
 Provenance gate (non-negotiable, see models/README.md): the model file
 must have sha256 == publisher oid and exact size, else abort. Hobby
 mirrors are not accepted.
 
 Protocol (integration contract from models/README.md):
-  - 5-point alignment from MediaPipe landmarks (iris centres, nose
-    tip, mouth corners) via similarity transform to the standard
-    112x112 ArcFace template.
+  - Alignment manifest FIRST (even in BLOCKED mode): every source/gen
+    file is classified FILE_MISSING / FILE_UNREADABLE / NO_MESH /
+    NO_IRIS / BAD_AFFINE / OK, so a dropped person is never silently
+    merged into a generic failure. 5-point similarity alignment from
+    MediaPipe landmarks (iris centres, nose tip, mouth corners) to
+    the standard 112x112 ArcFace template.
   - PREPROCESSING PROBE: channel order (RGB/BGR) and scaling
     ((x-127.5)/127.5, (x-127.5)/128, or [0,1]) are the two invariants
     that opset/shape metadata cannot guarantee. With weights present
     the harness measures genuine-pair cosine separation under each
-    candidate configuration on the first genuine pairs and adopts the
-    best, printing the full probe table into the manifest. (--no-probe
-    forces the --norm configuration.) NOTE: the probe path has not yet
-    been exercised against real weights (none in sandbox) — the first
-    real run MUST inspect the probe table before trusting stats.
+    candidate configuration on ALL genuine pairs, selects by MEDIAN
+    genuine cosine (robust to 1-2 outliers; prints min/median/mean per
+    config), and adopts it. Margin < 0.02 over runner-up prints
+    PROBE_AMBIGUOUS (mandatory human confirmation); best median < 0.35
+    aborts with PROBE_NO_SIGNAL before any stats. (--no-probe forces
+    the --norm configuration.) NOTE: the probe path has not yet been
+    exercised against real weights — the first real run MUST inspect
+    the probe table before trusting stats.
   - GENUINE pairs: RAW person_NN.png -> operative generation
     (side_gen for side seats, seated_gen for far row) for the 11
     persons whose raw crop meshes (p02/p03 raw pairs are legitimate:
@@ -42,12 +48,21 @@ Protocol (integration contract from models/README.md):
     and unique identity pairs), per-person coverage, and SYMMETRY of
     coverage: genuine/impostor statistics are computed ONLY on the
     symmetric subset (persons with BOTH raw and gen embeds). Persons
-    present on one side only are listed as raw_only/gen_only and
-    excluded from stats, so a one-sided NO_EMBED cannot shift Youden J.
-  - Output: genuine/impostor cosine distributions and a suggested
-    threshold (midpoint of the separation gap, or best Youden J).
-    ArcFace cosines are NOT comparable to dlib cosines — the dlib
-    0.85 gate stays until this calibration passes.
+    present on one side only are listed as raw_only/gen_only, and every
+    dropped person is listed in dropped_from_core with its reason.
+  - Output: genuine/impostor cosine distributions (percentiles +
+    tail-overlap counts, printed BEFORE any threshold), then a
+    suggested threshold (midpoint of the separation gap, or best
+    Youden J). ArcFace cosines are NOT comparable to dlib cosines —
+    the dlib 0.85 gate stays until this calibration passes.
+  - THRESHOLD DETERMINISM (pre-registered 2026-12-26): the harness
+    NEVER applies manual numeric adjustment over Youden J. With
+    nonzero tail overlap the computed threshold is labelled
+    PROVISIONAL and seats in the overlap zone stay blocked. Any
+    deviation requires a defect-log record AND validation on an
+    independent second sample (step-4 final faces — a different
+    domain, not the calibration images). Tuning on the same 11 pairs
+    that produced the threshold is overfitting, not calibration.
 
 Step-4 disagreement rule (pre-registered 2026-12-26, user-approved):
 final-face agreement vs dlib is reported as a four-quadrant table
@@ -58,17 +73,20 @@ composited finals). Disagreement cases are arbitrated by HUMAN visual
 review (source vs final side-by-side, recorded in defect-log). Until
 review clears a case in writing, the CONSERVATIVE verdict governs:
 any FAIL blocks adoption of that seat. both-FAIL is a hard reject BY
-DEFAULT, with one narrow audited exception valve (amended 2026-12-26):
-if both embeddings fail plausibly from geometry/domain shift at
-67-75px (detector crop error, extreme light) while human
-recognizability at 100% is intact, a corrected-crop re-embed plus a
-written diagnosis in defect-log may record an EXCEPTION for that
-seat. The record MUST enumerate >=2 concrete anatomical anchors
-(feature + location, e.g. ear shape, mole/scar position, nose-profile
-asymmetry) matched at 100% crop, plus the corrected-crop re-embed
-cosines. A bare "looks alike" is explicitly insufficient — at
-67-75px confidence self-suggests (audit 2026-12-26). Without that recorded audit the reject stands — the valve is
-documentation-gated, never an automatic pass. Review order on first
+DEFAULT, with one narrow audited exception valve: if both embeddings
+fail plausibly from geometry/domain shift at 67-75px (detector crop
+error, extreme light) while human recognizability at 100% is intact,
+a corrected-crop re-embed plus a written diagnosis in defect-log may
+record an EXCEPTION for that seat. The record MUST enumerate >=2
+concrete anatomical anchors (feature + location, e.g. ear shape,
+mole/scar position, nose-profile asymmetry) matched at 100% crop,
+plus the corrected-crop re-embed cosines; a bare "looks alike" is
+explicitly insufficient (self-suggestion risk at 67-75px). The
+corrected crop MUST be a geometric recrop/realign of the same source
+pixels; if it derives from any generative restoration (the
+restored_gen pipeline), the valve is unavailable for that seat —
+that would re-enter the circularity this protocol exists to break.
+Without the recorded audit the reject stands. Review order on first
 real run: ArcFacePASS+dlibFAIL first (expected weak-gate noise in the
 far row; validates ArcFace sensitivity where dlib is blind). A CLUSTER
 of ArcFaceFAIL+dlibPASS is a calibration stop-signal (probe/norm/
@@ -109,18 +127,32 @@ def gen_path(n):
 
 
 def align112(img):
-    """5-point similarity alignment to the 112x112 ArcFace template."""
+    """5-point similarity alignment; returns (face_or_None, reason)."""
     pts = ft.source_landmarks(img)
-    if pts is None or len(pts) < 474:
-        return None
+    if pts is None:
+        return None, 'NO_MESH'
+    if len(pts) < 474:
+        return None, 'NO_IRIS'
     irises = sorted([pts[468], pts[473]], key=lambda p: p[0])
     mouth = sorted([pts[61], pts[291]], key=lambda p: p[0])
     src = np.array([irises[0], irises[1], pts[1], mouth[0], mouth[1]],
                    np.float32)
     M, _ = cv2.estimateAffinePartial2D(src, TEMPLATE)
     if M is None:
-        return None
-    return cv2.warpAffine(img, M, (112, 112))
+        return None, 'BAD_AFFINE'
+    return cv2.warpAffine(img, M, (112, 112)), 'OK'
+
+
+def load_aligned(path):
+    """Classify file state before meshing: missing/unreadable != NO_MESH."""
+    if not os.path.exists(path):
+        return None, 'FILE_MISSING'
+    if os.path.getsize(path) == 0:
+        return None, 'FILE_UNREADABLE(empty)'
+    img = cv2.imread(path)
+    if img is None:
+        return None, 'FILE_UNREADABLE(imread)'
+    return align112(img)
 
 
 def cos(a, b):
@@ -182,6 +214,28 @@ def main():
           f'{len(persons)} persons; impostor: {_u} unique identity pairs '
           f'= {len(persons) * (len(persons) - 1)} directed comparisons')
 
+    # Alignment manifest FIRST (no weights needed): file state and mesh
+    # classification per image, so dropouts are never silently merged.
+    aligned_raw, aligned_gen = {}, {}
+    reason_raw, reason_gen = {}, {}
+    for n in range(1, 13):
+        for store, reasons, p in (
+                (aligned_raw, reason_raw,
+                 os.path.join(UP, f'person_{n:02d}.png')),
+                (aligned_gen, reason_gen, gen_path(n))):
+            face, why = load_aligned(p)
+            store[n] = face
+            reasons[n] = why
+    align_bad = [(f'p{n:02d} raw={reason_raw[n]} gen={reason_gen[n]}')
+                 for n in persons
+                 if reason_raw[n] != 'OK' or reason_gen[n] != 'OK']
+    print(f'[arc](calibrate) alignment manifest: '
+          f'{len(persons) - len(align_bad)}/{len(persons)} calibration '
+          f'persons fully OK; problems: {align_bad if align_bad else "none"}')
+    print(f'[arc](calibrate) p09 informational only (NO_PAIR, always '
+          f'excluded): raw={reason_raw[9]} gen={reason_gen[9]} — a mesh '
+          'here may lock onto a neighbour; never promote to a pair')
+
     if not os.path.exists(MODEL):
         print(f'[arc](calibrate) BLOCKED: model missing at {MODEL}')
         print('[arc](calibrate) fetch per models/README.md UNBLOCK #1, '
@@ -198,18 +252,8 @@ def main():
 
     arc = ArcFace()
 
-    # Align once per image; embeddings/probe reuse aligned faces.
-    aligned_raw, aligned_gen = {}, {}
-    for n in range(1, 13):
-        for store, p in ((aligned_raw, os.path.join(UP, f'person_{n:02d}.png')),
-                         (aligned_gen, gen_path(n))):
-            img = cv2.imread(p)
-            store[n] = align112(img) if img is not None else None
-            if store[n] is None:
-                print(f'[arc](calibrate) p{n:02d} NO_ALIGN {os.path.basename(p)}')
-
     # Preprocessing probe: choose (channel order, scaling) by measured
-    # genuine separation on the first genuine pairs — never assumed.
+    # MEDIAN genuine separation over ALL genuine pairs — never assumed.
     probe_persons = [n for n in persons
                      if aligned_raw[n] is not None
                      and aligned_gen[n] is not None]
@@ -219,37 +263,57 @@ def main():
     else:
         scored = []
         for cand in CONFIGS:
-            vals = [cos(arc.embed_aligned(aligned_raw[n], cand),
-                        arc.embed_aligned(aligned_gen[n], cand))
-                    for n in probe_persons]
-            scored.append((float(np.mean(vals)), cand, vals))
-            print(f'[arc](calibrate) probe cfg={cand} genuine_mean='
-                  f'{scored[-1][0]:.3f} vals={[round(v, 3) for v in vals]}')
+            try:
+                vals = [cos(arc.embed_aligned(aligned_raw[n], cand),
+                            arc.embed_aligned(aligned_gen[n], cand))
+                        for n in probe_persons]
+            except Exception as e:
+                print(f'[arc](calibrate) probe cfg={cand} FAILED '
+                      f'{type(e).__name__}: {e}')
+                continue
+            v = np.array(vals)
+            scored.append((float(np.median(v)), cand, v))
+            print(f'[arc](calibrate) probe cfg={cand} genuine '
+                  f'min={v.min():.3f} median={np.median(v):.3f} '
+                  f'mean={v.mean():.3f} vals={[round(x, 3) for x in vals]}')
+        if not scored:
+            print('[arc](calibrate) PROBE_NO_SIGNAL: every config raised — '
+                  'abort before stats')
+            return 3
         scored.sort(reverse=True)
         cfg = scored[0][1]
         margin = scored[0][0] - (scored[1][0] if len(scored) > 1 else 0.0)
         print(f'[arc](calibrate) preprocessing CHOSEN by probe: {cfg} '
               f'(inspect this table on first real-weights run)')
         if scored[0][0] < 0.35:
-            print('[arc](calibrate) PROBE_NO_SIGNAL: best genuine mean '
+            print('[arc](calibrate) PROBE_NO_SIGNAL: best genuine median '
                   f'{scored[0][0]:.3f} < 0.35 — weights/template/'
                   'preprocessing mismatch suspect; aborting before stats. '
                   'This gate is mandatory, not advisory.')
             return 3
         if margin < 0.02:
-            print(f'[arc](calibrate) PROBE_AMBIGUOUS: margin={margin:.3f} '
-                  '< 0.02 — best config may be a scale coincidence on '
-                  'this pair set; human confirmation required before '
-                  'trusting the threshold (proceeding with best).')
+            print(f'[arc](calibrate) PROBE_AMBIGUOUS: median margin='
+                  f'{margin:.3f} < 0.02 — best config may be a scale '
+                  'coincidence on this pair set; human confirmation '
+                  'required before trusting the threshold (proceeding).')
 
-    emb_raw = {n: (arc.embed_aligned(a, cfg) if a is not None else None)
-               for n, a in aligned_raw.items()}
-    emb_gen = {n: (arc.embed_aligned(a, cfg) if a is not None else None)
-               for n, a in aligned_gen.items()}
+    emb_raw, emb_gen = {}, {}
+    for store_emb, store_al, tag in ((emb_raw, aligned_raw, 'raw'),
+                                     (emb_gen, aligned_gen, 'gen')):
+        for n, a in store_al.items():
+            if a is None:
+                store_emb[n] = None
+                continue
+            try:
+                store_emb[n] = arc.embed_aligned(a, cfg)
+            except Exception as e:
+                store_emb[n] = None
+                print(f'[arc](calibrate) p{n:02d} EMBED_EXCEPTION {tag} '
+                      f'{type(e).__name__}: {e}')
     for n in range(1, 13):
-        if emb_raw[n] is None:
+        if emb_raw[n] is None and aligned_raw[n] is not None:
             print(f'[arc](calibrate) p{n:02d} NO_EMBED raw')
-        if emb_gen[n] is None:
+        if emb_gen[n] is None and aligned_gen[n] is not None:
             print(f'[arc](calibrate) p{n:02d} NO_EMBED gen')
 
     # Symmetry manifest: stats ONLY on persons with BOTH embeds.
@@ -270,10 +334,12 @@ def main():
         reasons = []
         for n in dropped:
             rs = []
-            if aligned_raw[n] is None: rs.append('NO_ALIGN_RAW')
-            if aligned_gen[n] is None: rs.append('NO_ALIGN_GEN')
-            if aligned_raw[n] is not None and emb_raw[n] is None: rs.append('NO_EMBED_RAW')
-            if aligned_gen[n] is not None and emb_gen[n] is None: rs.append('NO_EMBED_GEN')
+            if reason_raw[n] != 'OK': rs.append(reason_raw[n])
+            if reason_gen[n] != 'OK': rs.append(reason_gen[n])
+            if aligned_raw[n] is not None and emb_raw[n] is None:
+                rs.append('NO_EMBED_RAW')
+            if aligned_gen[n] is not None and emb_gen[n] is None:
+                rs.append('NO_EMBED_GEN')
             reasons.append(f'p{n:02d}:{"+".join(rs) or "?"}')
         print(f'[arc](calibrate) dropped_from_core: {reasons} '
               f'(kept {len(have)}/{len(persons)})')
@@ -288,7 +354,7 @@ def main():
           f'(threshold stability depends on this absolute size)')
     if not have:
         print('[arc](calibrate) NO_GENUINE_PAIRS: symmetric subset empty — '
-              'inspect NO_ALIGN/NO_EMBED above before any threshold talk')
+              'inspect alignment manifest above before any threshold talk')
         return 3
 
     genuine = [cos(emb_raw[n], emb_gen[n]) for n in have]
@@ -318,13 +384,16 @@ def main():
     if g.min() > im.max():
         thr = 0.5 * (g.min() + im.max())
         print(f'[arc](calibrate) SEPARABLE: suggested threshold = {thr:.3f} '
-              f'(gap {im.max():.3f}..{g.min():.3f}, FAR=FRR=0 on calibration set)')
+              f'(gap {im.max():.3f}..{g.min():.3f}, FAR=FRR=0 on calibration set; '
+              'still provisional until step-4 finals validation)')
     else:
         grid = np.linspace(-1, 1, 401)
         best = max(grid, key=lambda t: (g >= t).mean() + (im < t).mean())
         print(f'[arc](calibrate) OVERLAP: best Youden threshold = {best:.3f} '
               f'FRR={(g < best).mean():.3f} FAR={(im >= best).mean():.3f} — '
-              'inspect probe table / norm before trusting this threshold')
+              'PROVISIONAL ONLY: no manual adjustment over Youden J is '
+              'applied by this harness; deterministic value stands until '
+              'validated on an independent second sample (step-4 finals)')
     print('[arc](calibrate) keep dlib gate until step-4 quadrant agreement '
           'on final faces is reviewed (cosines not comparable)')
     return 0

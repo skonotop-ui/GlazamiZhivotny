@@ -26,7 +26,13 @@ if python3 -c "import cv2" 2>/dev/null; then
     fi
   fi
   echo "[compile_check] smoke OK (--help + BLOCKED exit2)"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    echo "arcface smoke: EXECUTED (--help + BLOCKED exit2) in this runner" >> "$GITHUB_STEP_SUMMARY"
+  fi
 else
-  echo "[compile_check] smoke SKIP (deps unavailable here; CI is compile-only)"
+  echo "[compile_check] smoke SKIP — BLOCKED path NOT executed in this runner (deps unavailable; CI is compile-only)"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    echo "arcface smoke: NOT executed in this runner (deps unavailable; BLOCKED path unverified here)" >> "$GITHUB_STEP_SUMMARY"
+  fi
 fi
 echo "[compile_check] OK"

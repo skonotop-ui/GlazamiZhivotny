@@ -35,6 +35,9 @@ jobs:
       - name: Compile tools and audit scripts
         run: python -m py_compile tools/*.py audit/*.py skills/castle-banquet-uploads/scripts/*.py skills/castle-inpaint-refine/scripts/*.py
 
+      - name: Smoke gate (arcface harness CLI; BLOCKED path or explicit SKIP)
+        run: bash skills/castle-inpaint-refine/scripts/compile_check.sh
+
       - name: Run validator tests
         run: python -m unittest discover -s tests -v
 
