@@ -133,6 +133,12 @@ def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
     k = max(9, int(min(m.shape) * 0.035) | 1)
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
     m = cv2.erode(m, np.ones((3, 3), np.uint8))
+    if n == 9 and regen1500:  # neighbour bleed: generated bust's background guests (headwear woman left of head, man right at 688px bust) merge into the selfie component via the k~24 closing bridge; final trims AFTER closing, head rows only (gown below chin untouched; margin diag-verified on the alone cutout: guests gone, hair edge intact)
+        lim_l = int(ov[:, 0].min() - 0.30 * faceW)
+        lim_r = int(ov[:, 0].max() + 0.30 * faceW)
+        chin_row = int(ov[:, 1].max())
+        m[:chin_row, :max(0, lim_l)] = 0
+        m[:chin_row, lim_r:] = 0
     ys, xs = np.where(m > 0)
     return (im[ys.min():ys.max() + 1, xs.min():xs.max() + 1].copy(),
             m[ys.min():ys.max() + 1, xs.min():xs.max() + 1].copy())
