@@ -78,22 +78,29 @@ BASE_W, BASE_H = 1792, 1008
 # v3 generation, x1.4): L/R long edges, F far short edge. The table
 # side of each line is where hands may rest (ext past the line).
 LINES = {
-    'L': ((415, 875), (715, 645)),
-    'R': ((1377, 875), (1077, 645)),
-    'F': ((715, 645), (1077, 645)),
-}
+    'L': ((173, 853), (700, 630)),
+    'R': ((1678, 853), (1150, 630)),
+    'F': ((700, 630), (1150, 630)),
+}  # v24 user perspective table corners (1x of 3584x2016
+# near (345,1706)/(3355,1706), far (1400,1260)/(2300,1260))
 # slots: (person, face_cx, face_cy, target_faceH, edge, dir)
 # dir: +1 left row (body faces right), -1 right row (faces left), 0 far end
 # FG inward shift (+30px) REJECTED 2026-12-26: covered p02/p11 faces.
-SLOTS = [  # decompressed 2026-12-26 (user: chaos): side rows spread so no neighbour covers a face (p02 389, p04 598, p09 1194, p10 1307, p11 1382, p12 1544); see defect-log
-    (1, 248, 552, 142, 'L', 1), (2, 389, 562, 114, 'L', 1),
-    (3, 485, 574, 94, 'L', 1), (4, 598, 582, 78, 'L', 1),
-    (5, 725, 556, 69, 'F', 0),
-    (6, 838, 560, 67, 'F', 0), (7, 945, 560, 67, 'F', 0),
-    (8, 1042, 556, 69, 'F', 0),
-    (9, 1194, 582, 78, 'R', -1), (10, 1307, 574, 94, 'R', -1),
-    (11, 1382, 562, 114, 'R', -1), (12, 1544, 552, 142, 'R', -1),
+SLOTS = [  # v24 user perspective pass (2026-12-27): cx/fh from
+    # measured head targets (3584x2016 -> 1x), fh = old*factor per
+    # person (p01 x0.97, p02 x0.79, p03 x0.74, p04 x0.66, far x0.77,
+    # p09 x0.76, p10/p11 x0.79, p12 x0.91); cy approx oval centre,
+    # exact placement by EYE_Y below. Old slots in defect-log v23.
+    (1, 343, 514, 138, 'L', 1), (2, 528, 520, 90, 'L', 1),
+    (3, 620, 524, 70, 'L', 1), (4, 678, 525, 51, 'L', 1),
+    (5, 813, 527, 53, 'F', 0),
+    (6, 888, 527, 52, 'F', 0), (7, 963, 527, 52, 'F', 0),
+    (8, 1038, 527, 53, 'F', 0),
+    (9, 1138, 527, 59, 'R', -1), (10, 1252, 524, 74, 'R', -1),  # v24: user x spacing 115px@2x half-covers p09 face with p10 hair (VIEW) -> widened pair
+    (11, 1323, 520, 90, 'R', -1), (12, 1508, 512, 129, 'R', -1),
 ]
+EYE_Y = {1: 489, 2: 504, 3: 511, 4: 516, 5: 518, 6: 518, 7: 518,
+         8: 518, 9: 516, 10: 511, 11: 504, 12: 489}  # 1x eye-line targets (user 3584x2016 /2); horizon y535
 ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # below-chin warp overrides (horiz compression k, shear cap in faceH).
 # Side seats use TURNED busts (person_NN_side_gen.jpg, generated
@@ -304,76 +311,65 @@ def main():
     # torsos always in front of slats)
     for _s in SLOTS:
         _n, _cx, _cy, _fh, _ek, _dir = _s
-        # v23 pilot (user): coded chairs REMOVED on the right row —
-        # rails showed through/under the table extension ("ghost
-        # table") and gave nothing behind the table. Left row kept
-        # until the transfer review.
-        if _dir == 1:
+        # v24: coded chairs REMOVED entirely (user: rails read as a
+        # fence and showed through the table; torsos sit against the
+        # hall). _draw_chair retained unused for possible revival.
+        if False:
             # v18: FG pair chairs narrower and lower so the top rail
             # corner no longer protrudes past the p12/p01 shoulder
             _cw = 1.78 if _n in (1, 12) else 2.11
             _ct = 0.42 if _n in (1, 12) else 0.32
             _draw_chair(canvas, _cx + 0.11 * _fh * (1 if _cx >= 896 else -1),
                         _cy + _ct * _fh, _cw * _fh)
-    # v23 pilot (right side): ONE opaque table contour continuing
-    # the plate — top quad to x1685, front apron, end leg — filled
-    # with plate wood texture (same-plane strip tiles). Alpha 255
-    # inside; feather 1.2px only at the contour edge (v22's 8px
-    # feather + chair rails read as a translucent ghost table).
+    # v24 (user perspective pass): ONE table contour whole width
+    # at the measured corners (far y630 x700-1150, near y853
+    # x173-1678), apron + corner legs, alpha 255 inside, 1.2px
+    # feather. Texture = plate tabletop/apron/legs warped by the
+    # plane homography plate-quad -> new-quad. No annex patches.
+    # Drawn before figures; busts composite over it.
     _tex = base.astype(np.float32).copy()
-    _topq = np.array([[1077, 645], [1685, 645], [1685, 875],
-                      [1377, 875]], np.float32) * OUT_SCALE
-    # top texture: mirror the plate wood across the R edge line so
-    # the seam at the plate corner is continuous (tile-repeat jumped
-    # from edge to strip interior and read as a dark slab)
-    _bx0, _bx1 = int(1077 * OUT_SCALE), int(1685 * OUT_SCALE)
-    _by0, _by1 = int(645 * OUT_SCALE), int(875 * OUT_SCALE)
-    _gx, _gy = np.meshgrid(
-        np.arange(_bx0, _bx1, dtype=np.float32),
-        np.arange(_by0, _by1, dtype=np.float32))
-    _A = np.array([1077, 645], np.float32) * OUT_SCALE
-    _B = np.array([1377, 875], np.float32) * OUT_SCALE
-    _d = _B - _A; _d = _d / np.linalg.norm(_d)
-    _t = (_gx - _A[0]) * _d[0] + (_gy - _A[1]) * _d[1]
-    _mx = (2 * (_A[0] + _t * _d[0]) - _gx).astype(np.float32)
-    _my = (2 * (_A[1] + _t * _d[1]) - _gy).astype(np.float32)
-    _tex[_by0:_by1, _bx0:_bx1] = cv2.remap(
-        base, _mx, _my, cv2.INTER_LINEAR,
-        borderMode=cv2.BORDER_REFLECT_101).astype(np.float32)
-    _apq = np.array([[1377, 875], [1685, 875], [1685, 935],
-                     [1377, 935]], np.float32) * OUT_SCALE
-    # apron texture: mirror across the plate front corner x=1377
-    _ax0, _ax1 = int(1377 * OUT_SCALE), int(1685 * OUT_SCALE)
-    _ay0, _ay1 = int(875 * OUT_SCALE), int(935 * OUT_SCALE)
-    _gx, _gy = np.meshgrid(
-        np.arange(_ax0, _ax1, dtype=np.float32),
-        np.arange(_ay0, _ay1, dtype=np.float32))
-    _mx = (2 * int(1377 * OUT_SCALE) - _gx).astype(np.float32)
-    _tex[_ay0:_ay1, _ax0:_ax1] = cv2.remap(
-        base, _mx, _gy.astype(np.float32), cv2.INTER_LINEAR,
-        borderMode=cv2.BORDER_REFLECT_101).astype(np.float32)
-    _legq = np.array([[1575, 935], [1665, 935], [1665, 1008],
-                      [1575, 1008]], np.float32) * OUT_SCALE
-    _slq = np.array([[1240, 935], [1320, 935], [1320, 1008],
-                     [1240, 1008]], np.float32) * OUT_SCALE
-    _Ml = cv2.getPerspectiveTransform(_slq, _legq)
-    _wl = cv2.warpPerspective(base, _Ml, (W, H),
-                              borderValue=(0, 0, 0))
-    _legm = np.zeros((H, W), np.float32)
-    cv2.fillPoly(_legm, [_legq.astype(np.int32)], 1.0)
-    _tex[_legm > 0] = _wl[_legm > 0].astype(np.float32) * 0.85
+    _topq = np.array([[700, 630], [1150, 630], [1678, 853],
+                      [173, 853]], np.float32) * OUT_SCALE
+    _plateq = np.array([[715, 645], [1077, 645], [1377, 875],
+                        [415, 875]], np.float32) * OUT_SCALE
+    _M = cv2.getPerspectiveTransform(_plateq, _topq)
+    _w = cv2.warpPerspective(base, _M, (W, H), borderValue=(0, 0, 0))
+    _tm = np.zeros((H, W), np.float32)
+    cv2.fillPoly(_tm, [_topq.astype(np.int32)], 1.0)
+    _tex[_tm > 0] = _w[_tm > 0].astype(np.float32)
+    _apq = np.array([[173, 853], [1678, 853], [1678, 913],
+                     [173, 913]], np.float32) * OUT_SCALE
+    _platea = np.array([[700, 885], [1100, 885], [1100, 935],
+                        [700, 935]], np.float32) * OUT_SCALE  # centre apron strip (ends of plate apron quad sample floor)
+    _Ma = cv2.getPerspectiveTransform(_platea, _apq)
+    _wa = cv2.warpPerspective(base, _Ma, (W, H), borderValue=(0, 0, 0))
+    _am = np.zeros((H, W), np.float32)
+    cv2.fillPoly(_am, [_apq.astype(np.int32)], 1.0)
+    _tex[_am > 0] = _wa[_am > 0].astype(np.float32)
+    _legqs = []
+    for _sq, _dq in [([[800, 885], [900, 885], [900, 935], [800, 935]],  # centre apron wood as leg texture
+                      [[190, 913], [285, 913], [285, 1008], [190, 1008]]),
+                     ([[950, 885], [1050, 885], [1050, 935], [950, 935]],
+                      [[1590, 913], [1685, 913], [1685, 1008], [1590, 1008]])]:
+        _dq = np.array(_dq, np.float32) * OUT_SCALE
+        _sq = np.array(_sq, np.float32) * OUT_SCALE
+        _Ml = cv2.getPerspectiveTransform(_sq, _dq)
+        _wl = cv2.warpPerspective(base, _Ml, (W, H), borderValue=(0, 0, 0))
+        _lm = np.zeros((H, W), np.float32)
+        cv2.fillPoly(_lm, [_dq.astype(np.int32)], 1.0)
+        _tex[_lm > 0] = _wl[_lm > 0].astype(np.float32) * 0.85
+        _legqs.append(_dq)
     _cmask = np.zeros((H, W), np.float32)
-    for _q in (_topq, _apq, _legq):
+    for _q in [_topq, _apq] + _legqs:
         cv2.fillPoly(_cmask, [_q.astype(np.int32)], 1.0)
     _cmask = cv2.GaussianBlur(_cmask, (0, 0), 1.2 * OUT_SCALE)
     canvas = (canvas * (1 - _cmask[:, :, None]) +
               _tex * _cmask[:, :, None])
-    # narrow contact shadows under p12 goblet foot + hands (1x
-    # coords; drawn on the table before figures composite over, so
-    # a halo outlines foot/fingers against the wood)
-    for (_cx, _cy, _rx, _ry, _st) in [(1445, 840, 42, 10, 0.40),
-                                     (1398, 824, 58, 12, 0.30),
-                                     (1548, 836, 62, 12, 0.30)]:
+    # narrow contact shadows under p12 goblet foot + hands at the
+    # v24 placement (1x coords, before figures composite over)
+    for (_cx, _cy, _rx, _ry, _st) in [(1448, 822, 42, 10, 0.40),
+                                     (1405, 794, 58, 12, 0.30),
+                                     (1548, 802, 62, 12, 0.30)]:
         _sm = np.zeros((H, W), np.float32)
         cv2.ellipse(_sm, (int(_cx * OUT_SCALE), int(_cy * OUT_SCALE)),
                     (int(_rx * OUT_SCALE), int(_ry * OUT_SCALE)),
@@ -392,6 +388,12 @@ def main():
         ocx = float(ov[:, 0].mean()); ocy = float(ov[:, 1].mean())
         chin = float(ov[:, 1].max())
         scale = faceH_t / fh_cut
+        if n in EYE_Y:
+            try:
+                _eye_sy = float(np.mean([pts[468][1], pts[473][1]]))
+            except Exception:
+                _eye_sy = float(ov[:, 1].min() + 0.40 * fh_cut)
+            fcy = EYE_Y[n] * OUT_SCALE - (_eye_sy - ocy) * scale
         h2 = int(round(cut.shape[0] * scale))
         w2 = int(round(cut.shape[1] * scale))
         fig = cv2.resize(cut, (w2, h2), interpolation=cv2.INTER_AREA)
