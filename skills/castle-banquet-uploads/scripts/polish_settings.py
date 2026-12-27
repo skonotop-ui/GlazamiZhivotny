@@ -46,8 +46,8 @@ FG_KNIVES = [(520, 845, 58), (1120, 855, 54)]
 def draw_fg_cutlery(img, scale):
     # v19: opaque eroded core + soft dark edge band (v18's blurred
     # thin blade peaked below alpha 1 and read as a transparent ghost)
-    steel = np.array([118, 123, 132], np.float32)      # BGR blade core
-    steel_edge = np.array([92, 96, 104], np.float32)   # soft edge band
+    steel = np.array([98, 102, 110], np.float32)       # BGR blade core (v20 darker)
+    steel_edge = np.array([74, 78, 86], np.float32)    # soft edge band
     steel_hi = np.array([136, 141, 150], np.float32)   # spine light
     wood = np.array([36, 50, 68], np.float32)          # handle (BGR warm brown)
     wood_edge = np.array([28, 40, 56], np.float32)
@@ -60,7 +60,7 @@ def draw_fg_cutlery(img, scale):
         C = np.array([cx, cy])
         def P(a, b, C=C, d=d, v=v):
             return (C + d * a + v * b).round().astype(int)
-        hw = 4.6 * scale
+        hw = 5.4 * scale  # v20 wider blade (reads solid, not a sliver)
         blade = np.array([P(-0.02 * L, -hw * 0.75), P(0.16 * L, -hw),
                           P(0.36 * L, -hw * 0.55), P(0.50 * L, 0),
                           P(0.36 * L, hw * 0.55), P(0.16 * L, hw),
@@ -138,6 +138,17 @@ def main():
     rng = np.random.default_rng(23)
     noise = rng.normal(0, 2.2 * scale, (H, W, 1)).astype(np.float32)
     out = np.clip(out + noise * mask, 0, 255).astype(np.uint8)
+    # v20: remove the settings-source ring artifact sitting on the
+    # right charger rim (1x ~(1195,835), user full-frame review)
+    _ring = np.zeros((H, W), np.uint8)
+    cv2.ellipse(_ring, (int(1195 * scale), int(835 * scale)),
+                (int(27 * scale), int(15 * scale)), 0, 0, 360, 1, -1)
+    out = cv2.inpaint(out, _ring, 8 * scale, cv2.INPAINT_TELEA)
+    _rb = cv2.GaussianBlur(out, (0, 0), 1.2 * scale).astype(np.float32)
+    _rm = cv2.GaussianBlur(_ring.astype(np.float32) / 255.0,
+                           (0, 0), 3 * scale)[:, :, None]
+    out = np.clip(out.astype(np.float32) * (1 - _rm) + _rb * _rm,
+                  0, 255).astype(np.uint8)
     out = draw_fg_cutlery(out, scale)
     cv2.imwrite(out_path, out, [cv2.IMWRITE_JPEG_QUALITY, 95])
     print(f'[settings] {fin_path} x{scale:g} -> {out_path}')

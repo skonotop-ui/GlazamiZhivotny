@@ -159,6 +159,24 @@ def _draw_chair(canvas, cx1x, top1x, w1x):
     _tap = np.clip((_ph - np.arange(_ph, dtype=np.float32))
                    / max(2.0, 0.35 * _ph), 0.0, 1.0)
     _panel = _panel * _tap[:, None]
+    # v20 whole chairs: below the seat board only the two outer
+    # posts (legs) stay solid; centre slats fade to 0.22 and the
+    # panel to 0.30 so floor shows between the legs instead of a
+    # picket-fence block (user full-frame review of v19)
+    _sy = int(0.82 * _a0.shape[0])
+    _sy1 = min(_a0.shape[0] - 1, _sy + int(0.07 * _a0.shape[0]))
+    if _sy < _a0.shape[0]:
+        _sxs = np.where(_a0[_sy] > 0.25)[0]
+        if len(_sxs) > 10:
+            _leg = np.zeros_like(_a0)
+            _lw = max(6, int(0.10 * _a0.shape[1]))
+            _leg[:, max(0, int(_sxs.min()) - 2):
+                    int(_sxs.min()) + _lw] = 1.0
+            _leg[:, int(_sxs.max()) - _lw:
+                    min(_a0.shape[1], int(_sxs.max()) + 3)] = 1.0
+            _below = np.arange(_a0.shape[0]) > _sy1
+            _panel[_below] *= np.where(_leg[_below] > 0, 0.9, 0.30)
+            a[_below] *= np.where(_leg[_below] > 0, 1.0, 0.22)[:, :, None]
     _pa = (_panel * _fade[:, None] * 0.97)[:, :, None]
     # panel colour from the slat wood itself (median where alpha~1):
     # per-pixel rgb in the gaps is the beige asset background, which
@@ -422,6 +440,11 @@ def main():
         canvas[ys0:ys1, xs0:xs1] = (canvas[ys0:ys1, xs0:xs1] * (1 - a3) +
                                     figf * a3)
         print(f'[receding] p{n:02d} cx={fcx:.0f} lumF={f:.3f}')
+    # v20 table-over-busts apron redraw REVERTED after VIEW: pasting
+    # the plate's apron/front over the bust bottoms also pasted the
+    # plate's floor wedge outside the table tips under the end seats
+    # (two VIEW iterations, both worse than the strip-darkened bust
+    # bottoms). Bust bottoms keep the v18/v19 strip treatment.
     # unifying film grain (naturalness: knits figures into the
     # photographic hall; gate impact measured after adoption)
     _rng = np.random.default_rng(7)
