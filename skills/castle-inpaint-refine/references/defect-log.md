@@ -805,3 +805,30 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   proved the peer target works (spread 1.16, gate PASS) but stays
   non-canonical per architecture rule. Cycle closed on (c): frozen canon
   until ArcFace egress + clean p09 source (the two architectural gates).
+
+## 2026-12-26 — blocker order: verifier calibration FIRST, p09 second (user decision)
+- ArcFace calibration harness prepared:
+  skills/castle-inpaint-refine/scripts/arcface_calibrate.py — provenance
+  gate (sha256 == publisher oid c625ca68..., exact size, else abort),
+  MediaPipe 5-point alignment to 112x112 template, genuine pairs from RAW
+  crops for 11 persons (p09 excluded: NO_PAIR, raw MESH_FAIL; calibrating
+  on her restored gen would be circular — this amends the README's "12
+  known pairs" to 11 raw + p09 unverifiable), 110 impostor pairs,
+  separable-gap / Youden threshold output, --norm 127.5|128 fallback.
+  Verified live: BLOCKED mode exit 2 with manifest (network fetch remains
+  the blocker; calibration itself is now one run once weights land).
+  dlib 0.85 gate stays operative until calibration passes on final faces.
+- p09 blocker is NOT closable in-repo: search over available inputs is
+  exhausted (single original photo; she is occluded there; raw crop fails
+  meshing). Closure requires an external clean photo of her, or permanent
+  acceptance of the flagged reconstruction ([CIRCULAR] gate lines).
+- Accepted caveats (user, 10/10): (1) peer-median normalization in (b2)
+  assumes equal oval medians within a row group — if p05 deviates due to
+  source/restoration or local glare, pulling him to the group median
+  trades away a skin cue; (b2) needs replicate evidence (e.g. per-gen
+  oval medians in source files) before any adoption. (2) MD5 equality
+  proves restored-file integrity only, not cleanliness of untracked logs/
+  caches/run parameters; future rebuilds (b2 if ever) must archive a run
+  manifest (command lines + stdout) alongside finals. (3) No more
+  "smart patches" (brightness tuning) until the verifier is calibrated —
+  tuning around incomplete biometrics is how the far-row cycle looped.
