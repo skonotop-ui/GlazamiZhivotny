@@ -1010,3 +1010,32 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
 - Redirect note (user): git lfs pull redirect chains are irrelevant to
   integrity because the harness sha256+size gate runs on the downloaded
   file afterwards; a corrupted/substituted object fails there.
+
+## 2026-12-26 — delivery hardening v7: chunk abort-cleanup, transport probe, cold-start proven
+- Redirect diagnostics (user 10/10): sha256 gates integrity/provenance
+  but cannot LOCALIZE a transport break. probe_weights_hosts.sh records
+  per-stage status/content-type/redirects. Live run: github.com 200
+  (html), LFS batch endpoint on github.com reachable (405 to HEAD),
+  objects/cdn-lfs/huggingface all curl 35 (000) — break localized to
+  the object-download stage, exactly what UNBLOCK #1 must open (both
+  hosts). Fetch-time record = probe output + final sha gate.
+- Chunk assembly (scripts/assemble_weights.sh), pre-registered before
+  any part arrives: per-part sha256 via manifest, part-count
+  completeness (manifest vs files), concat in manifest order, total
+  size + assembled sha256 == publisher oid; ANY failure = ABORT with
+  workdir removal and destination never written (atomic move only at
+  the end) — assembly from an incomplete set is forbidden and stale
+  tails cannot stick to the next attempt. User originals untouched.
+  Abort path exercised today (dummy parts: size mismatch -> ABORT,
+  workdir gone, dest absent); success path untested until real parts.
+- Execution provider: harness pins CPU in code and now PRINTS
+  sess.get_providers() + onnxruntime version into the model manifest.
+  int8 residual acknowledged: CONTRACT_MATCH checks schema, not
+  quantization semantics across runtimes — probe table + genuine/
+  impostor tails remain mandatory on first run.
+- Cold-start PROVEN (user point): moved /tmp/pylibs + /tmp/idpkgs
+  aside, ran setup_env.sh from empty (55s, pypi reachable): cv2 4.10.0,
+  mediapipe 0.10.21, onnxruntime 1.19.2, onnx 1.16.2, dlib 20.0.1 all
+  import; compile_check smoke green on the fresh stack; backups
+  removed. setup_env.sh is now a verified image contract for this
+  session shape (/tmp remains ephemeral across sessions by design).
