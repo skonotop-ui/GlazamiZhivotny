@@ -1,0 +1,89 @@
+{
+ "background": "hall_plate_v14.jpg",
+ "table_y": 1470,
+ "head_px": 168,
+ "size": [
+  3584,
+  2016
+ ],
+ "table_crop": [
+  540,
+  560,
+  840,
+  632
+ ],
+ "people": [
+  {
+   "file": "bust_p01.png",
+   "head": 333,
+   "table_start": 0.8,
+   "cut": 0.86
+  },
+  {
+   "file": "bust_p02.png",
+   "head": 320,
+   "table_start": 0.84,
+   "cut": 0.905
+  },
+  {
+   "file": "bust_p03.png",
+   "head": 323,
+   "table_start": 0.85,
+   "cut": 0.915
+  },
+  {
+   "file": "bust_p04.png",
+   "head": 352,
+   "table_start": 0.93,
+   "cut": 0.95
+  },
+  {
+   "file": "bust_p05.png",
+   "head": 334,
+   "table_start": 0.89,
+   "cut": 0.93
+  },
+  {
+   "file": "bust_p06.png",
+   "head": 312,
+   "table_start": 0.89,
+   "cut": 0.96
+  },
+  {
+   "file": "bust_p07.png",
+   "head": 325,
+   "table_start": 0.76,
+   "cut": 0.81
+  },
+  {
+   "file": "bust_p08.png",
+   "head": 318,
+   "table_start": 0.87,
+   "cut": 0.9
+  },
+  {
+   "file": "bust_p09.png",
+   "head": 362,
+   "table_start": 0.9,
+   "cut": 0.975
+  },
+  {
+   "file": "bust_p10.png",
+   "head": 370,
+   "table_start": 0.855,
+   "cut": 0.91
+  },
+  {
+   "file": "bust_p11.png",
+   "head": 278,
+   "table_start": 0.89,
+   "cut": 0.93
+  },
+  {
+   "file": "bust_p12.png",
+   "head": 301,
+   "table_start": 0.87,
+   "cut": 0.945
+  }
+ ]
+}

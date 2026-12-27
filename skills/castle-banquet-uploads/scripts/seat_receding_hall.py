@@ -105,6 +105,12 @@ ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # camera across the table).
 WARP = {1: (1.06, 1.15), 12: (0.98, 1.15)}  # FG pair; v6 strong pass 2026-12-27 from 0.92/0.84 (v5 widening pixel-measured real but below perception threshold at full frame; user: 'nothing changed')
 TAPER = {1: 0.48, 12: 0.48}  # FG pair deep hand taper; v6 diag: global 0.35 cancels against raised k_w (kk_hand 0.689 vs v5 0.754 = -9% only), fingertips stayed on plate rim; 0.48 -> kk 0.55, retreat ~39px@1x
+# v22 pilot (user 2026-12-27): p12's OWN generated tabletop is removed
+# by alpha mask instead of v21 tone-matching (tone kept the board
+# edges/perspective). Tableline at 878/1034 of the cut height measured
+# on bust_cutout(12, side_dir=-1); protector = GrabCut hands+goblet
+# in the lower band (see _p12_wood_keep). Pilot seat only until VIEW.
+WOOD_MASK_TABLELINE = {12: 878 / 1034}  # fraction of cut height
 STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12: 2.25}  # cut just below gen hands on each side seat (measured hand depths); far row unaffected; p12 1.78->1.95 (audit 2026-12-27: fist bottom sliced); v17 p12 1.95->2.25 so the strip-cut edge falls behind table/chair instead of diagonal across the fur at 2x
 EXT_OV = {1: 1.45, 2: 0.9, 3: 0.9, 4: 1.35, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.75}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30; p04 0.9->1.35 (audit 2026-12-27: fingertips clipped to a fist, natural fingertip dist ~1.14fh); v17 p12 1.2->1.75 so the natural fur contour, not the table-edge clip line, bounds the torso (straight diagonal cut at 2x)
 
@@ -207,6 +213,71 @@ def _draw_chair(canvas, cx1x, top1x, w1x):
                 + (_wood * 1.8)[None, None, :] * _sm[:, :, None])
 
 
+def _p12_wood_keep(cut, m, ov):
+    # v22 pilot protector for p12: GrabCut on the lower band with
+    # measured hand/goblet ROIs and sure strokes; the dark goblet
+    # foot is force-kept (GrabCut drops it). All seed geometry is in
+    # faceH units relative to the face-oval centre, measured on
+    # bust_cutout(12, side_dir=-1) — absolute crop pixels differ
+    # between side_dir signs. Returns float mask at source-cut
+    # resolution: 1 = keep (hands/goblet), 0 = gen wood.
+    alpha = (m > 128).astype(np.uint8)
+    cx = float(ov[:, 0].mean()); cy = float(ov[:, 1].mean())
+    fh = float(ov[:, 1].max() - ov[:, 1].min())
+
+    def P(dx, dy):
+        return (int(round(cx + dx * fh)), int(round(cy + dy * fh)))
+
+    def W(frac):
+        return max(3, int(round(frac * fh)))
+    y0 = P(0, 1.324)[1]
+    crop = cut[y0:]
+    mask = np.full(crop.shape[:2], cv2.GC_PR_BGD, np.uint8)
+
+    def rect(a, b, val):
+        cv2.rectangle(mask, (a[0], a[1] - y0), (b[0], b[1] - y0),
+                      val, -1)
+
+    def stroke(a, b, w):
+        cv2.line(mask, (a[0], a[1] - y0), (b[0], b[1] - y0),
+                 cv2.GC_FGD, w)
+    rect(P(-0.584, 1.429), P(0.014, 2.484), cv2.GC_PR_FGD)   # goblet
+    rect(P(-0.989, 1.816), P(-0.039, 2.468), cv2.GC_PR_FGD)   # holding hand
+    rect(P(0.102, 1.939), P(1.246, 2.484), cv2.GC_PR_FGD)    # flat hand
+    mask[alpha[y0:] == 0] = cv2.GC_BGD
+    rect(P(-3.0, 2.538), P(3.0, 2.782), cv2.GC_BGD)   # bare tabletop bottom
+    rect(P(-0.056, 2.274), P(0.155, 2.661), cv2.GC_BGD)
+    rect(P(1.193, 2.274), P(1.422, 2.661), cv2.GC_BGD)
+    rect(P(-1.112, 2.309), P(-0.954, 2.661), cv2.GC_BGD)
+    stroke(P(-0.284, 1.533), P(-0.284, 2.414), W(0.035))
+    stroke(P(-0.443, 2.026), P(-0.231, 2.308), W(0.042))
+    stroke(P(-0.689, 2.131), P(-0.267, 2.324), W(0.042))
+    stroke(P(0.648, 2.095), P(0.718, 2.377), W(0.049))
+    stroke(P(0.331, 2.236), P(1.036, 2.394), W(0.035))
+    stroke(P(-0.478, 1.603), P(-0.126, 1.603), W(0.035))
+    bgd = np.zeros((1, 65), np.float64)
+    fgd = np.zeros((1, 65), np.float64)
+    cv2.grabCut(crop, mask, None, bgd, fgd, 6, cv2.GC_INIT_WITH_MASK)
+    fg = np.where((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD),
+                  1, 0).astype(np.uint8)
+    fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE,
+                          np.ones((5, 5), np.uint8))
+    num, lab, stats, _c = cv2.connectedComponentsWithStats(fg, 8)
+    keep = np.zeros_like(fg)
+    for i in range(1, num):
+        comp = (lab == i)
+        if stats[i, cv2.CC_STAT_AREA] > 300 and \
+                np.any(comp & (mask == cv2.GC_FGD)):
+            keep[comp] = 1
+    full = np.zeros_like(alpha)
+    full[y0:] = keep
+    cv2.rectangle(full, P(-0.344, 1.954), P(-0.189, 2.433), 1, -1)  # stem
+    _fc = P(-0.267, 2.430)
+    cv2.ellipse(full, _fc, (W(0.205), W(0.100)), 0, 0, 360, 1, -1)  # foot
+    full = cv2.dilate(full, np.ones((11, 11), np.uint8))
+    return full.astype(np.float32)
+
+
 def line_AB(key):
     (x1, y1), (x2, y2) = LINES[key]
     return (np.array([x1, y1], float) * OUT_SCALE,
@@ -240,6 +311,37 @@ def main():
             _ct = 0.42 if _n in (1, 12) else 0.32
             _draw_chair(canvas, _cx + 0.11 * _fh * (1 if _cx >= 896 else -1),
                         _cy + _ct * _fh, _cw * _fh)
+    # v22 pilot: extend the plate tabletop plane 300px right along
+    # the R edge so p12's mask-removed tabletop has plate wood under
+    # the hands (the plate trapezoid ends at x1377; p12 sits past
+    # it). Same-plane homography: src strip translated to dst strip.
+    # Drawn before figures, so every bust composites over it.
+    _srcq = np.array([[777, 645], [1077, 645], [1377, 875],
+                      [1077, 875]], np.float32) * OUT_SCALE
+    _dstq = np.array([[1077, 645], [1377, 645], [1677, 875],
+                      [1377, 875]], np.float32) * OUT_SCALE
+    _M = cv2.getPerspectiveTransform(_srcq, _dstq)
+    _warp = cv2.warpPerspective(base, _M, (W, H),
+                                borderValue=(0, 0, 0))
+    _emask = np.zeros((H, W), np.float32)
+    cv2.fillPoly(_emask, [_dstq.astype(np.int32)], 1.0)
+    _emask = cv2.GaussianBlur(_emask, (0, 0), 8 * OUT_SCALE)
+    canvas = (canvas * (1 - _emask[:, :, None]) +
+              _warp.astype(np.float32) * _emask[:, :, None])
+    # apron strip under the extended front edge (same +300 shift of
+    # the plate apron texture) so the extension ends as table, not slab
+    _sqa = np.array([[1077, 875], [1377, 875], [1377, 935],
+                     [1077, 935]], np.float32) * OUT_SCALE
+    _dqa = np.array([[1377, 875], [1677, 875], [1677, 935],
+                     [1377, 935]], np.float32) * OUT_SCALE
+    _Ma = cv2.getPerspectiveTransform(_sqa, _dqa)
+    _warpa = cv2.warpPerspective(base, _Ma, (W, H),
+                                 borderValue=(0, 0, 0))
+    _amask = np.zeros((H, W), np.float32)
+    cv2.fillPoly(_amask, [_dqa.astype(np.int32)], 1.0)
+    _amask = cv2.GaussianBlur(_amask, (0, 0), 6 * OUT_SCALE)
+    canvas = (canvas * (1 - _amask[:, :, None]) +
+              _warpa.astype(np.float32) * _amask[:, :, None])
     for n in ORDER:
         _, cx0, cy0, fh0, ekey, direction = slotmap[n]
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
@@ -257,6 +359,10 @@ def main():
         fig = cv2.resize(cut, (w2, h2), interpolation=cv2.INTER_AREA)
         alpha = cv2.resize(m, (w2, h2),
                            interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+        keep_w = None
+        if n in WOOD_MASK_TABLELINE:
+            keep_w = cv2.resize(_p12_wood_keep(cut, m, ov), (w2, h2),
+                                interpolation=cv2.INTER_LINEAR)
         alpha = cv2.GaussianBlur(alpha, (0, 0), 1.4 * OUT_SCALE)
         alpha = ft.guided_alpha(fig, alpha,
                                 r=max(2, int(round(6 * OUT_SCALE))), eps=2e-3)
@@ -338,6 +444,9 @@ def main():
                         borderValue=(0, 0, 0))
         alpha = cv2.remap(alpha, mapx, mapy, cv2.INTER_LINEAR,
                           borderValue=0.0)
+        if keep_w is not None:
+            keep_w = cv2.remap(keep_w, mapx, mapy, cv2.INTER_LINEAR,
+                               borderValue=0.0)
         w2 = fig.shape[1]  # padded warp canvas (see pad_l/pad_r)
         if n in (5, 6, 7, 8):
             # depth cue (naturalness pass 2026-12-26): figure-only blur
@@ -368,7 +477,19 @@ def main():
             _b = cv2.GaussianBlur(alpha, (0, 0),
                                   max(2.0, faceH_t * 0.10))
             alpha = alpha * np.clip(_b * 1.5, 0.0, 1.0)
-        if direction != 0:
+        if keep_w is not None:
+            # v22 pilot: delete p12's own tabletop below its source
+            # tableline (mapped through the 0.75 below-chin warp);
+            # hands/goblet keeper stays opaque, plate shows through
+            _trow = int(round(chin_s + 0.75 *
+                              (WOOD_MASK_TABLELINE[n] * h2 - chin_s)))
+            _rem = np.zeros((h2, keep_w.shape[1]), np.float32)
+            _rem[_trow:, :] = np.clip(1.0 - keep_w[_trow:, :], 0.0, 1.0)
+            _rem = cv2.GaussianBlur(_rem, (0, 0),
+                                    max(1.0, 0.012 * faceH_t))
+            alpha = alpha * (1.0 - _rem)
+            print(f'[receding] p{n:02d} wood-mask pilot row {_trow}')
+        if direction != 0 and n not in WOOD_MASK_TABLELINE:
             # darken the remaining gen-tabletop strip toward the dark
             # hall-table tone (audit defects 1/3: light-oak patches)
             # v21: tone-match the strip to the plate wood measured
