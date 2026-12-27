@@ -66,6 +66,21 @@ def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
     cx, cy = ov[:, 0].mean(), ov[:, 1].mean()
     faceW = ov[:, 0].max() - ov[:, 0].min(); faceH = ov[:, 1].max() - ov[:, 1].min()
     chin = ov[:, 1].max()
+    if n == 10:
+        # shoulder strap artifact (audit 2026-12-27): the black
+        # neckline-trim segment over her right shoulder reads as a
+        # modern strap in the final (the trim's chest band is hidden
+        # by hair/p11). Clone sleeve texture over near-black pixels
+        # in the shoulder band below chin; diag-verified face-safe
+        # (region starts at chin-0.15fh, clone offset +45y/+10x,
+        # face/lips untouched in the alone-on-BG render).
+        _y0 = max(0, int(chin - 0.15 * faceH)); _y1 = int(chin + 0.70 * faceH)
+        _x0 = max(0, int(cx - 1.7 * faceW)); _x1 = int(cx + 0.3 * faceW)
+        _reg = np.zeros((H, W), bool); _reg[_y0:_y1, _x0:_x1] = True
+        _dark = (im.max(axis=2) < 75) & _reg
+        _ys, _xs = np.where(_dark)
+        im[_ys, _xs] = im[np.minimum(_ys + 45, H - 1),
+                          np.minimum(_xs + 10, W - 1)]
     m = ft.selfie_mask(im)
     m = ft.component_containing(m, cx, cy)
     # restrict to head+torso ellipse union (kills neighbours bleeding in)
