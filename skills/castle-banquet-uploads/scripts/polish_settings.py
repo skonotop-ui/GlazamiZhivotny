@@ -44,11 +44,13 @@ FG_KNIVES = [(520, 845, 58), (1120, 855, 54)]
 
 
 def draw_fg_cutlery(img, scale):
-    # v18: darker steel + blurred masks (v17 blades rendered as hard
-    # flat polygons and read as pasted stickers at 2x)
-    steel = np.array([104, 109, 118], np.float32)      # BGR blade base
+    # v19: opaque eroded core + soft dark edge band (v18's blurred
+    # thin blade peaked below alpha 1 and read as a transparent ghost)
+    steel = np.array([118, 123, 132], np.float32)      # BGR blade core
+    steel_edge = np.array([92, 96, 104], np.float32)   # soft edge band
     steel_hi = np.array([136, 141, 150], np.float32)   # spine light
     wood = np.array([36, 50, 68], np.float32)          # handle (BGR warm brown)
+    wood_edge = np.array([28, 40, 56], np.float32)
     geoms = []
     for (cx, cy, L) in FG_KNIVES:
         cx, cy, L = cx * scale, cy * scale, L * scale
@@ -77,18 +79,28 @@ def draw_fg_cutlery(img, scale):
     for blade, spine, handle, P, L in geoms:
         cv2.fillPoly(shadow, [blade + sh_off], 0.5)
         cv2.fillPoly(shadow, [handle + sh_off], 0.5)
-    shadow = cv2.GaussianBlur(shadow, (0, 0), 2.0 * scale)
+    shadow = cv2.GaussianBlur(shadow, (0, 0), 1.4 * scale)
     out = img.astype(np.float32) * (1 - shadow[:, :, None] * 0.85)
-    def blend(poly, color, alpha=1.0):
+    def blend(poly, color, alpha=1.0, sigma=1.4):
         nonlocal out
         m = np.zeros((H, W), np.float32)
         cv2.fillPoly(m, [poly], alpha)
-        m = cv2.GaussianBlur(m, (0, 0), 1.1 * scale)  # v18 soft edge
+        m = cv2.GaussianBlur(m, (0, 0), sigma * scale)
         out = out * (1 - m[:, :, None]) + color[None, None, :] * m[:, :, None]
+    def blend_core(poly, color):
+        # opaque interior: eroded polygon at alpha 1 over the soft edge
+        nonlocal out
+        m = np.zeros((H, W), np.float32)
+        cv2.fillPoly(m, [poly], 1.0)
+        k = max(3, int(round(3 * scale)) | 1)
+        core = cv2.erode(m, np.ones((k, k), np.uint8))
+        out = out * (1 - core[:, :, None]) + color[None, None, :] * core[:, :, None]
     for blade, spine, handle, P, L in geoms:
-        blend(blade, steel)
+        blend(blade, steel_edge)
+        blend_core(blade, steel)
         blend(spine, steel_hi, 0.25)
-        blend(handle, wood)
+        blend(handle, wood_edge)
+        blend_core(handle, wood)
         for fa in (-0.38, -0.18):
             m = np.zeros((H, W), np.float32)
             cv2.circle(m, tuple(P(fa * L, 0)), max(1, int(1.0 * scale)),

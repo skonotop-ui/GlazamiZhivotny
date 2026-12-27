@@ -63,7 +63,7 @@ import face_tools as ft  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 BG = os.path.join(ROOT, 'faces_input', 'clean_start',
-                  'castle_hall_clean_v13.jpg')  # v13: v12 + banner contrast pass in the six banner boxes (gold cloth brightened, black antlers darkened, feathered; critique pass 2026-12-27); v12: v11 + chandelier ring flames regenerated varied (panels P1/P2) + sconce flames deterministically varied (flip/scale/lean per instance); v11: v10 + R-wall antler panels regenerated (R1-R5); v10: v8 + back-wall banners regenerated (proper branching antlers, lion ghosts removed); v8: gold/black antlers + chains on v7
+                  'castle_hall_clean_v14.jpg')  # v14: v12 + antler-only smooth darken inside the six banner boxes (cloth untouched; the v13 cloth+antler binned pass posterized the fabric and was reverted, visual-priority pass 2026-12-27); v13: v12 + banner contrast pass (posterized, superseded by v14); v12: v11 + chandelier ring flames regenerated varied (panels P1/P2) + sconce flames deterministically varied (flip/scale/lean per instance); v11: v10 + R-wall antler panels regenerated (R1-R5); v10: v8 + back-wall banners regenerated (proper branching antlers, lion ghosts removed); v8: gold/black antlers + chains on v7
 _arg = sys.argv[1].rstrip('x') if len(sys.argv) > 1 else '1'
 try:
     OUT_SCALE = float(_arg)
@@ -138,12 +138,12 @@ def _draw_chair(canvas, cx1x, top1x, w1x):
     # alone read as semi-transparent bars with the floor/wall showing
     # through beside the torsos (critique pass, confirmed at 2x).
     # Slats keep their brighter wood on top of the panel. Below the
-    # tabletop (880 in 1x) panel+slats both fade to 0.12 into the
-    # under-table shadow: a solid block there read as a striped
-    # rectangle against the floor in the first v17 test.
+    # tabletop (880 in 1x) panel+slats fade only to 0.55 (v19: the
+    # 0.12 fade read as semi-transparent ghost slats at full frame;
+    # the panel's bottom taper still avoids a hard rectangle edge).
     _fy = (np.arange(ys0, ys1, dtype=np.float32) / OUT_SCALE
            - 880.0) / 128.0
-    _fade = 1.0 - 0.88 * np.clip(_fy, 0.0, 1.0) ** 2
+    _fade = 1.0 - 0.45 * np.clip(_fy, 0.0, 1.0) ** 2
     rgb = sub[:, :, :3] * 0.72
     rgb[:, :, 0] *= 0.88; rgb[:, :, 2] *= 1.06  # candle warmth
     _a0 = a[:, :, 0]
@@ -170,6 +170,23 @@ def _draw_chair(canvas, cx1x, top1x, w1x):
                                 + _wood * _pa)
     a = a * _fade[:, None, None]
     canvas[ys0:ys1, xs0:xs1] = canvas[ys0:ys1, xs0:xs1] * (1 - a) + rgb * a
+    # v19 seat plank: horizontal board at the back/seat junction
+    # (mostly hidden behind busts/table; gives the end chairs a
+    # seat edge instead of floating slats)
+    _sy = int(0.82 * _a0.shape[0])
+    if _sy < _a0.shape[0]:
+        _sxs = np.where(_a0[_sy] > 0.25)[0]
+        if len(_sxs) > 10:
+            _sm = np.zeros_like(_a0)
+            _sy1 = min(_a0.shape[0] - 1,
+                       _sy + int(0.07 * _a0.shape[0]))
+            cv2.rectangle(_sm, (int(_sxs.min()), _sy),
+                          (int(_sxs.max()), _sy1), 1.0, -1)
+            _sm = (cv2.GaussianBlur(_sm, (0, 0), 1.5 * OUT_SCALE)
+                   * _fade[:, None] * 0.92)
+            canvas[ys0:ys1, xs0:xs1] = (
+                canvas[ys0:ys1, xs0:xs1] * (1 - _sm[:, :, None])
+                + (_wood * 1.8)[None, None, :] * _sm[:, :, None])
 
 
 def line_AB(key):
@@ -228,7 +245,13 @@ def main():
         if n in (5, 6, 7, 8):
             # steepen far-row alpha: suppress cutout halo fringing
             # against the dark fireplace (audit defect 6)
+            # v19: blur+re-steepen softens the straight vertical
+            # neighbour-overlap seams (cream sleeve cut, flat dark
+            # edge over the bald heads at full frame)
             alpha = np.clip(alpha * 1.3 - 0.15, 0.0, 1.0)
+            alpha = cv2.GaussianBlur(
+                alpha, (0, 0), max(1.0, faceH_t * 0.035))
+            alpha = np.clip(alpha * 1.25 - 0.12, 0.0, 1.0)
         if n == 4:
             # p04 curly-hair halo (audit 2026-12-27): the far-row
             # steepen 1.3/-0.15 measured insufficient on the light
