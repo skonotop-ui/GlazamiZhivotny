@@ -63,7 +63,7 @@ import face_tools as ft  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 BG = os.path.join(ROOT, 'faces_input', 'clean_start',
-                  'castle_hall_clean_v7.jpg')
+                  'castle_hall_clean_v8.jpg')  # v8: Württemberg banners (gold/black antlers) + chain reinforcement on v7 plate
 _arg = sys.argv[1].rstrip('x') if len(sys.argv) > 1 else '1'
 try:
     OUT_SCALE = float(_arg)
@@ -113,8 +113,8 @@ EXT_OV = {1: 1.45, 2: 0.9, 3: 0.9, 4: 1.35, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.2}  
 CHAIR = None  # BGRA cutout, lazily loaded
 
 def _draw_chair(canvas, cx1x, top1x, w1x):
-    # foreground chair backs behind the FG pair (drawn before p02/p11
-    # so both neighbours stay in front); positions in 1x coords
+    # chair backs behind side seats (drawn before all figures so
+    # neighbours stay in front); positions in 1x coords
     global CHAIR
     if CHAIR is None:
         CHAIR = cv2.imread(os.path.join(ROOT, 'faces_input', 'clean_start',
@@ -166,11 +166,16 @@ def main():
     for n in range(1, 13):
         figs[n] = B.bust_cutout(n, side_dir=slotmap[n][5])
         print(f'[receding] p{n:02d} cut {figs[n][0].shape[1]}x{figs[n][0].shape[0]}')
+    # chair backs for ALL side seats (hist pass 2026-12-27: mid seats
+    # read as hovering torsos cut by the table edge; drawn before any
+    # figure so neighbours placed later cover chair edges — faces and
+    # torsos always in front of slats)
+    for _s in SLOTS:
+        _n, _cx, _cy, _fh, _ek, _dir = _s
+        if _dir != 0:
+            _draw_chair(canvas, _cx + 0.11 * _fh * (1 if _cx >= 896 else -1),
+                        _cy + 0.32 * _fh, 2.11 * _fh)
     for n in ORDER:
-        if n == 2:
-            _draw_chair(canvas, 232, 598, 300)  # realism pass 2026-12-27: re-centred under slot (was 185/345: offset slat panel beside sitter)
-        if n == 11:
-            _draw_chair(canvas, 1792 - 232, 598, 300)
         _, cx0, cy0, fh0, ekey, direction = slotmap[n]
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
         faceH_t = fh0 * OUT_SCALE
