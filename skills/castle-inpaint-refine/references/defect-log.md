@@ -902,3 +902,25 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   uncovered, which is how the corruption shipped); local mirror
   skills/castle-inpaint-refine/scripts/compile_check.sh must pass
   (chained with &&) before any commit touching .py files.
+
+## 2026-12-26 — arcface harness v5: anatomical anchors, dropped-core, distribution tails, smoke gate
+- both-FAIL exception valve hardened (user 10/10): the defect-log record
+  MUST enumerate >=2 concrete anatomical anchors (feature+location) at
+  100% crop plus corrected-crop re-embed cosines; bare "looks alike" is
+  explicitly insufficient (self-suggestion risk at 67-75px).
+- Manifest: dropped_from_core listed explicitly with per-person reasons
+  (NO_ALIGN_RAW/GEN, NO_EMBED_RAW/GEN) before any threshold; SMALL_CORE
+  withholding message includes the dropped list.
+- First-artifact rule (user question answered): after the probe table,
+  the next artifact inspected is the genuine/impostor DISTRIBUTIONS
+  (percentiles + tail-overlap counts, now printed pre-threshold), NOT
+  the step-4 quadrant cluster share — quadrants exist only on finals
+  (step 4) and are uninterpretable if calibration distributions show
+  collapsed/overlapping tails (preprocessing/domain suspect first).
+  Quadrant review order stands: ArcPASS+dlibFAIL first; ArcFAIL+dlibPASS
+  cluster = calibration stop-signal.
+- compile_check.sh gained a conditional smoke gate: with deps present
+  (PYTHONPATH stack) it runs arcface --help and asserts BLOCKED exit=2;
+  without deps it SKIPs honestly (bare CI remains compile-only — stated
+  limit, not hidden). Probe thresholds (margin .02 / mean .35) remain
+  heuristics until real weights exercise them.

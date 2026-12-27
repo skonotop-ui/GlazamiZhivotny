@@ -63,7 +63,11 @@ if both embeddings fail plausibly from geometry/domain shift at
 67-75px (detector crop error, extreme light) while human
 recognizability at 100% is intact, a corrected-crop re-embed plus a
 written diagnosis in defect-log may record an EXCEPTION for that
-seat. Without that recorded audit the reject stands — the valve is
+seat. The record MUST enumerate >=2 concrete anatomical anchors
+(feature + location, e.g. ear shape, mole/scar position, nose-profile
+asymmetry) matched at 100% crop, plus the corrected-crop re-embed
+cosines. A bare "looks alike" is explicitly insufficient — at
+67-75px confidence self-suggests (audit 2026-12-26). Without that recorded audit the reject stands — the valve is
 documentation-gated, never an automatic pass. Review order on first
 real run: ArcFacePASS+dlibFAIL first (expected weak-gate noise in the
 far row; validates ArcFace sensitivity where dlib is blind). A CLUSTER
@@ -261,6 +265,21 @@ def main():
           f'gen_present={gen_ok} symmetric_subset={have} '
           f'raw_only={raw_only} gen_only={gen_only} '
           f'symmetric={not raw_only and not gen_only}')
+    dropped = [n for n in persons if n not in have]
+    if dropped:
+        reasons = []
+        for n in dropped:
+            rs = []
+            if aligned_raw[n] is None: rs.append('NO_ALIGN_RAW')
+            if aligned_gen[n] is None: rs.append('NO_ALIGN_GEN')
+            if aligned_raw[n] is not None and emb_raw[n] is None: rs.append('NO_EMBED_RAW')
+            if aligned_gen[n] is not None and emb_gen[n] is None: rs.append('NO_EMBED_GEN')
+            reasons.append(f'p{n:02d}:{"+".join(rs) or "?"}')
+        print(f'[arc](calibrate) dropped_from_core: {reasons} '
+              f'(kept {len(have)}/{len(persons)})')
+    else:
+        print(f'[arc](calibrate) dropped_from_core: none '
+              f'(kept {len(have)}/{len(persons)})')
     print(f'[arc](calibrate) unique_identity_pairs={uniq} '
           f'directed_comparisons={len(have) * (len(have) - 1)} '
           f'per_person_impostor_counts={per} (comparisons cluster by '
@@ -279,10 +298,22 @@ def main():
     print(f'[arc](calibrate) cfg={cfg} genuine n={len(g)} '
           f'min={g.min():.3f} mean={g.mean():.3f} | impostor n={len(im)} '
           f'max={im.max():.3f} mean={im.mean():.3f}')
+    if len(im):
+        gp5, gp25, gmed = np.percentile(g, [5, 25, 50])
+        ip75, ip95 = np.percentile(im, [75, 95])
+        print(f'[arc](calibrate) distributions: genuine p5={gp5:.3f} '
+              f'p25={gp25:.3f} median={gmed:.3f} | impostor p75={ip75:.3f} '
+              f'p95={ip95:.3f} max={im.max():.3f} | tail overlap: '
+              f'impostor>=genuine_min {int((im >= g.min()).sum())}/{len(im)}, '
+              f'genuine<=impostor_max {int((g <= im.max()).sum())}/{len(g)} '
+              '(inspect tails before any threshold — first artifact)')
+    else:
+        print('[arc](calibrate) distributions n/a (no impostor pairs)')
     if len(have) <= 6:
         print(f'[arc](calibrate) SMALL_CORE: symmetric core n={len(have)} '
               '<= 6 — Youden/threshold on this core is noise-dominated; '
-              'threshold WITHHELD (stats above are indicative only)')
+              f'threshold WITHHELD (dropped_from_core={dropped}; stats '
+              'above are indicative only)')
         return 4
     if g.min() > im.max():
         thr = 0.5 * (g.min() + im.max())
