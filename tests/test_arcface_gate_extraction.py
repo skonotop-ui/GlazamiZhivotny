@@ -11,13 +11,20 @@ Audit findings pinned here (2026-12-27):
    tail-margin tie-break at equal J=1.000 — a tie-break, not proof
    of channel superiority. What must NOT regress silently is the
    preprocessing itself: (a) BGR-vs-RGB embeddings of the same face
-   must differ materially (measured cross-cos .960 p01 / .952 p02,
-   i.e. the orders are distinguishable pipelines, not aliases);
-   (b) genuine cosine under the calibrated cfg stays in its
-   measured band (p01 BGR/range255 = 0.686, measured 2026-12-27 on
-   ORT 1.19.2, this host); (c) an impostor anchor stays far below
-   the 0.358 threshold (measured 0.046) — a collapse regression
-   (e.g. pre-scaled input again) trips (b) and (c) immediately.
+   must differ materially but stay related (measured cross-cos .960
+   p01 / .952 p02; two-sided band — a collapse regression drives
+   cross-cos to ~1.0, measured unit-config impostor max was 1.000,
+   and identical pipelines give exactly 1.0); (b) genuine cosine
+   under the calibrated cfg stays in a WIDE band around its anchor
+   (p01 BGR/range255 = 0.686 ± 0.10, measured 2026-12-27 on ORT
+   1.19.2, this host — cross-host BLAS/int8-kernel variance is
+   unmeasured, so a narrow band would false-red); (c) an impostor
+   anchor stays far below the 0.358 threshold with a tight bound
+   (measured 0.046, bound 0.20) — this is the load-bearing collapse
+   tripwire: pre-scaled input again would push impostors to ~.87.
+   A zero_point/scale preprocessing break that preserved channel
+   order would move (b) and (c); (a) alone would not catch it —
+   which is why all three are asserted together.
 
 Real-weights tests are runtime-executed only (TEST_MODE=
 runtime-executed, weights present, deps importable) and skip in
@@ -83,6 +90,24 @@ class TestRoiVerdict(unittest.TestCase):
         self.assertEqual(gate.roi_verdict(10.0, 0.0), 'LOW_CONF_ROI')
         self.assertEqual(gate.roi_verdict(10.0, None), 'LOW_CONF_ROI')
 
+    def test_quad_label_blocked_ref(self):
+        # p09: explicit BLOCKED state wins over any cosines/verdict
+        self.assertEqual(
+            gate.quad_label(9, 'OK', 0.9, 0.99), 'BLOCKED_NO_CLEAN_REF')
+        self.assertEqual(
+            gate.quad_label(9, 'LOW_CONF_ROI', None, None),
+            'BLOCKED_NO_CLEAN_REF')
+
+    def test_quad_label_verdict_override_and_quadrants(self):
+        self.assertEqual(gate.quad_label(2, 'LOW_CONF_ROI', 0.7, 0.98),
+                         'LOW_CONF_ROI')  # never A+ on rejected ROI
+        self.assertEqual(gate.quad_label(2, 'AMBIGUOUS', 0.7, 0.98),
+                         'AMBIGUOUS')
+        self.assertEqual(gate.quad_label(1, 'OK', 0.678, 0.971), 'A+D+')
+        self.assertEqual(gate.quad_label(1, 'OK', 0.2, 0.99), 'A-D+')
+        self.assertEqual(gate.quad_label(1, 'OK', 0.7, None), 'A+D?')
+        self.assertEqual(gate.quad_label(1, 'OK', None, None), 'A?D?')
+
 
 @unittest.skipUnless(RUN_REAL, 'real-weights channel test: needs deps + '
                      'weights + TEST_MODE=runtime-executed')
@@ -110,21 +135,53 @@ class TestChannelSensitivityReal(unittest.TestCase):
         e_bgr = self._emb(raw1, 'BGR')
         e_rgb = self._emb(raw1, 'RGB')
         cross = float(e_bgr @ e_rgb)
-        self.assertLess(cross, 0.999,
-                        f'BGR/RGB embeddings aliased: cos={cross:.3f}')
+        # two-sided: aliasing (identical pipelines) -> 1.0; collapse
+        # regression (both orders squashed to one direction) -> ~1.0;
+        # healthy measured value 0.960 (p01) / 0.952 (p02)
+        self.assertTrue(0.85 < cross < 0.999,
+                        f'BGR/RGB cross-cos out of band: {cross:.3f}')
 
     def test_genuine_band_and_impostor_anchor(self):
         raw1, gen1 = self.al[1]
         _, gen2 = self.al[2]
         g = self.cal.cos(self._emb(raw1, 'BGR'), self._emb(gen1, 'BGR'))
-        self.assertTrue(0.636 <= g <= 0.736,
+        self.assertTrue(0.586 <= g <= 0.786,
                         f'p01 genuine BGR/range255 = {g:.3f}, '
-                        'measured anchor 0.686 ± 0.05')
+                        'measured anchor 0.686 ± 0.10 (wide: cross-host '
+                        'int8/BLAS variance unmeasured)')
         imp = self.cal.cos(self._emb(raw1, 'BGR'),
                            self._emb(gen2, 'BGR'))
-        self.assertLess(imp, gate.THR_ARC,
-                        f'impostor anchor {imp:.3f} >= THR_ARC '
-                        f'{gate.THR_ARC}')
+        self.assertLess(imp, 0.20,
+                        f'impostor anchor {imp:.3f} >= 0.20 '
+                        f'(measured 0.046; collapse trips here first)')
+
+    def test_roi_single_source_contract(self):
+        # face_tools.roi_faces is the ONE enumeration/winner contract:
+        # mesh_roi's winner and the gate's (dist, second) must be
+        # faces[0] / faces[1] of that same list on a crowded crop —
+        # a re-forked mirror in either place fails this behaviorally.
+        final = cv2.imread(os.path.join(
+            REPO, 'faces_output', 'masterpiece_hall_costumed_2x.jpg'))
+        self.assertIsNotNone(final)
+        slotf = final.shape[1] / 1792.0
+        s = next(x for x in gate.srh.SLOTS if x[0] == 2)
+        _, _fcx, _fcy, _fh = s[0], s[1], s[2], s[3]
+        fcx, fcy = int(_fcx * slotf), int(_fcy * slotf)
+        half = int(_fh * slotf * 1.3)
+        _x0, _y0 = max(0, fcx - half), max(0, fcy - half)
+        crop = final[_y0:fcy + half, _x0:fcx + half]
+        centre = (fcx - _x0, fcy - _y0)
+        faces = self.cal.ft.roi_faces(crop, centre[0], centre[1],
+                                      _fh * slotf)
+        self.assertGreaterEqual(len(faces), 2)  # crowded p02 crop
+        _pts, info = self.cal.ft.mesh_roi(crop, centre[0], centre[1],
+                                          _fh * slotf)
+        self.assertEqual(info[0], faces[0][0])
+        self.assertTrue(bool((info[2] == faces[0][2]).all()))
+        _al, _why, roi_info = gate.align112_at(crop, centre,
+                                               _fh * slotf)
+        self.assertEqual(roi_info[0], faces[0][0])
+        self.assertEqual(roi_info[2], faces[1][0])
 
 
 if __name__ == '__main__':

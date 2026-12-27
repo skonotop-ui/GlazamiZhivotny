@@ -18,9 +18,11 @@ Finals are therefore extracted here with face_tools.mesh_roi
 (iris-mid nearest the slot centre). Calibration crops are single-face
 dominant, so the calibration itself is unaffected and is NOT rerun.
 
-p09 stays NO_PAIR: her raw crop's mesh locks the occluding neighbour,
-so no independent reference embedding exists (cos ~0 either way);
-reported A-/D? informationally, never promoted.
+p09 is BLOCKED_NO_CLEAN_REF (explicit operator-visible state, not a
+default NO_PAIR): her raw crop's mesh locks the occluding neighbour,
+so no independent reference embedding exists (cos ~0 either way).
+She is labelled BLOCKED_NO_CLEAN_REF in every manifest and can never
+reach A+ until a clean raw reference arrives.
 
 Fail-closed ROI guardrail (audit 2026-12-27): nearest-to-centre is a
 heuristic, not a guarantee — a partially visible neighbour can still
@@ -64,7 +66,9 @@ import seat_receding_hall as srh
 CFG = ('BGR', 'range255')          # calibrated cfg (run ...3092)
 THR_ARC = 0.358                    # separable_gap midpoint .231...486
 THR_DLIB = 0.85                    # operative dlib PASS threshold
-NO_PAIR = {9}                      # raw reference invalid (occluded)
+BLOCKED_NO_CLEAN_REF = {9}         # p09: NO clean raw reference exists —
+                                   # explicit BLOCKED state in every
+                                   # manifest, never a default NO_PAIR
 ROI_MAX_RATIO = 1.0                # dist > 1.0*eye_dist -> LOW_CONF_ROI
 ROI_AMBIG_MARGIN = 0.5             # 2nd face within dist+0.5*eye -> AMBIGUOUS
 
@@ -81,51 +85,41 @@ def roi_verdict(dist, eye_dist, second_dist=None):
     return 'OK'
 
 
-def roi_candidates(img, cx, cy, box, pad=0.35, up=3):
-    """All faces in the mesh_roi ROI as sorted (dist, eye_dist) list.
+def quad_label(n, verdict, a_cos, d_cos):
+    """Operator-facing quadrant label (pure; unit-tested).
 
-    Mirrors face_tools.mesh_roi geometry exactly (same ROI, same
-    3x-upscaled multi-face mesh) so best/second distances describe
-    the identical candidate set mesh_roi chose from."""
-    H, W = img.shape[:2]
-    half = box / 2 + box * pad
-    x0 = max(0, int(cx - half)); y0 = max(0, int(cy - half))
-    x1 = min(W, int(cx + half)); y1 = min(H, int(cy + half))
-    crop = img[y0:y1, x0:x1]
-    if crop.size == 0:
-        return []
-    big = cv2.resize(crop, None, fx=up, fy=up, interpolation=cv2.INTER_CUBIC)
-    r = cal.ft._fm_multi.process(cv2.cvtColor(big, cv2.COLOR_BGR2RGB))
-    if not r.multi_face_landmarks:
-        return []
-    hb, bw = big.shape[:2]
-    out = []
-    for lm in r.multi_face_landmarks:
-        if len(lm.landmark) < 474:
-            continue
-        a = np.array([lm.landmark[468].x * bw / up + x0,
-                      lm.landmark[468].y * hb / up + y0], float)
-        b = np.array([lm.landmark[473].x * bw / up + x0,
-                      lm.landmark[473].y * hb / up + y0], float)
-        mid = (a + b) / 2
-        d = float(np.hypot(mid[0] - cx, mid[1] - cy))
-        out.append((d, float(np.hypot(*(b - a)))))
-    return sorted(out)
+    BLOCKED_NO_CLEAN_REF seats never reach A/D labelling; a non-OK ROI
+    verdict overrides quadrants (fail-closed); otherwise A±/D± against
+    THR_ARC / THR_DLIB, '?' when a cosine is unavailable."""
+    if n in BLOCKED_NO_CLEAN_REF:
+        return 'BLOCKED_NO_CLEAN_REF'
+    if verdict != 'OK':
+        return verdict
+    a_lab = 'A+' if (a_cos is not None and a_cos >= THR_ARC) \
+        else ('A-' if a_cos is not None else 'A?')
+    d_lab = 'D+' if (d_cos is not None and d_cos >= THR_DLIB) \
+        else ('D-' if d_cos is not None else 'D?')
+    return a_lab + d_lab
+
+
+# NOTE: no local ROI enumeration here by design — face_tools.roi_faces
+# is the single source of truth for ROI geometry, candidate filtering
+# and winner selection (mesh_roi is its winner wrapper). A mirrored
+# copy here previously diverged in its <474-landmark filter.
 
 
 def align112_at(img, centre_xy, box):
     """5-point alignment locked to the face nearest centre_xy (mesh_roi).
 
     Returns (aligned_or_None, reason, roi_info) where roi_info is
-    (dist, eye_dist, second_dist, verdict) for the chosen face."""
-    pts, info = cal.ft.mesh_roi(img, centre_xy[0], centre_xy[1], box)
-    if pts is None:
+    (dist, eye_dist, second_dist, verdict) for the chosen face.
+    Winner and candidates come from the shared face_tools.roi_faces
+    contract (mesh_roi's own enumeration) — no local mirror."""
+    faces = cal.ft.roi_faces(img, centre_xy[0], centre_xy[1], box)
+    if not faces:
         return None, 'NO_MESH_ROI', None
-    if len(pts) < 474:
-        return None, 'NO_IRIS', None
-    cands = roi_candidates(img, centre_xy[0], centre_xy[1], box)
-    dist, eye_dist = info[0], info[3]
-    second = cands[1][0] if len(cands) > 1 else None
+    dist, pts, _mid, eye_dist = faces[0]
+    second = faces[1][0] if len(faces) > 1 else None
     roi_info = (dist, eye_dist, second, roi_verdict(dist, eye_dist, second))
     irises = sorted([pts[468], pts[473]], key=lambda p: p[0])
     mouth = sorted([pts[61], pts[291]], key=lambda p: p[0])
@@ -196,16 +190,7 @@ def main():
             _ctr = (centre[0] * _fx, centre[1] * _fx)
             d_cos = ie.cos(d_raw, emb_dlib.embed(up, _ctr))
 
-        if n in NO_PAIR:
-            q = 'NO_PAIR'
-        elif verdict != 'OK':
-            q = verdict  # fail-closed: never A+ on a rejected ROI
-        else:
-            a_lab = 'A+' if (a_cos is not None and a_cos >= THR_ARC) \
-                else ('A-' if a_cos is not None else 'A?')
-            d_lab = 'D+' if (d_cos is not None and d_cos >= THR_DLIB) \
-                else ('D-' if d_cos is not None else 'D?')
-            q = a_lab + d_lab
+        q = quad_label(n, verdict, a_cos, d_cos)
         quads.setdefault(q, []).append(n)
         rows[n] = {'arc_cos': a_cos, 'dlib_cos': d_cos, 'quad': q,
                    'raw_align': raw_why, 'fin_align': fin_why,
@@ -224,7 +209,8 @@ def main():
               f'second={roi_second if roi_second is None else round(roi_second, 1)} '
               f'verdict={verdict}')
     print(f'[arcgate] quadrants={quads}')
-    measurable = [n for n in range(1, 13) if n not in NO_PAIR]
+    measurable = [n for n in range(1, 13)
+                  if n not in BLOCKED_NO_CLEAN_REF]
     agree = quads.get('A+D+', [])
     print(f'[arcgate] agreement: A+D+ on {len(agree)}/{len(measurable)} '
           f'measurable seats; disagreements: '
@@ -241,8 +227,10 @@ def main():
                 'note': 'finals extracted centre-guided (mesh_roi) with '
                         'fail-closed ROI guardrail (dist/eye_dist logged; '
                         'LOW_CONF_ROI > 1.0x eye, AMBIGUOUS if 2nd face '
-                        'within dist+0.5*eye); p09 NO_PAIR (raw ref = '
-                        'occluding neighbour)'}
+                        'within dist+0.5*eye, enumeration via shared '
+                        'face_tools.roi_faces contract); p09 = '
+                        'BLOCKED_NO_CLEAN_REF (raw ref = occluding '
+                        'neighbour; no clean reference exists)'}
     out = os.path.join(ROOT, 'faces_output',
                        f'arcface_gate_manifest_{run_id}.json')
     with open(out, 'w') as f:
