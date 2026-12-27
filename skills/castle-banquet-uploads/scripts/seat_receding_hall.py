@@ -63,7 +63,7 @@ import face_tools as ft  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 BG = os.path.join(ROOT, 'faces_input', 'clean_start',
-                  'castle_hall_clean_v8.jpg')  # v8: Württemberg banners (gold/black antlers) + chain reinforcement on v7 plate
+                  'castle_hall_clean_v10.jpg')  # v10: v8 + back-wall banners regenerated (proper branching antlers, lion ghosts removed; R-wall banners v8); v8: gold/black antlers + chains on v7
 _arg = sys.argv[1].rstrip('x') if len(sys.argv) > 1 else '1'
 try:
     OUT_SCALE = float(_arg)
