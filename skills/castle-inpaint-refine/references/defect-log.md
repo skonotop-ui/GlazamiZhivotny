@@ -747,3 +747,31 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   non-canonical drafts and never substitute the dlib gates (.949/.971
   per-seat source gates, >=.952 final). Frozen canon untouched by these
   fixes (scripts/report/defect-log only).
+
+## 2026-12-26 — far-row grade A/B (variant 1, one factor, preview only)
+- Failure signal defined BEFORE running: PRIMARY = skin overexposure,
+  operationalized as peer spread of eroded face-oval median luminance
+  (p05-p08), accept <=1.20. GUARDRAILS: fireplace hood contrast change
+  <=5%; identity gate drop <=0.005 for p05-p08. Skin/hood ratio REJECTED
+  as metric: hood medians 10..46 (dark carving) -> ratios 2.1..9.3 unstable.
+- Baseline measured on current 2x final: oval medians p05=147, p06=96,
+  p07=100, p08=87 (spread 1.69). Correction to the task framing: p06 is
+  NOT median-overexposed (96; his issue is a local forehead specular on
+  the bald head — highlight rolloff, a different factor, untouched here).
+  The "studio-bright" residual localizes to p05 (1.6x peer median),
+  because the seater grade statistic is whole-figure luminance.
+- Candidate (scripts/fargrade_ab.py): per-figure factor
+  clip(peer_median/oval,0.68,1.0) in feathered head ellipses only:
+  p05 x0.68, p06 x1.0, p07 x0.98, p08 x1.0. No warmth, no regen, no
+  global grade. Post: p05=100, p06=96, p07=98, p08=86; spread 1.16 PASS.
+  Hood contrast: p05 +1.4%, p06 0%, p07 +2.8%, p08 0% PASS (<=5%).
+  Gate on candidate: p05 .955->.953, p06 .972->.972, p07 .954->.953,
+  p08 .953->.956 PASS (drop <=0.005).
+- Honest caveats: (1) the "far-row grade" collapses to a p05-only head
+  grade in effect; uniform-factor darkening would have been wrong
+  (p06/p07 already balanced). (2) p05 complexion is darkened toward
+  peers — dlib cost is .002, but skin tone is a human identity cue;
+  adoption is a user decision. (3) p06 forehead specular remains.
+- Preview: faces_output/preview_fargrade_AB.jpg (non-canonical).
+  Canon finals untouched. Proper adoption route if approved: fix the
+  seater grade statistic (face-based) rather than a post-hoc patch.
