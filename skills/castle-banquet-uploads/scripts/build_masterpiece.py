@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 UP = os.path.join(ROOT, 'faces_input', 'new_20261226')
 
 
-def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
+def bust_cutout(n, side_dir=0, no_ellipse=False):  # side_dir: 0 frontal, +1/-1 side-profile gen
     gen9 = os.path.exists(os.path.join(UP, 'person_09_restored_gen.png'))
     # costumed generative bust (identity-checked vs the source crop)
     # takes precedence for the clean-hall seating; its plain background
@@ -110,8 +110,15 @@ def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
     txf = 1.65 if side else 1.5 if seated else 1.15 if costumed else (0.80 if n == 9 else 0.95)
     _tcx = int(cx + (side_dir * 0.35 * faceW if side else 0))
     cv2.ellipse(ell_t, (_tcx, int(torso_cy)), (int(txf * faceW), int((H - chin) * (0.65 if pose else 0.58))), 0, 0, 360, 255, -1)
-    union = cv2.dilate(np.maximum(ell_h, ell_t), np.ones((15, 15), np.uint8))
-    m[union == 0] = 0
+    if no_ellipse:
+        # v28 trial (user): alpha straight from segmentation, no
+        # ellipse-union restriction (ellipse arcs slice shoulders
+        # with straight segments). Caller VIEWs the alone cutout
+        # before adopting.
+        pass
+    else:
+        union = cv2.dilate(np.maximum(ell_h, ell_t), np.ones((15, 15), np.uint8))
+        m[union == 0] = 0
     # (v2 costume pass: no headdresses - the p09 white-kruseler
     # add-back from v1 is removed; own hair restored in generation)
     m = ft.fill_holes(m)

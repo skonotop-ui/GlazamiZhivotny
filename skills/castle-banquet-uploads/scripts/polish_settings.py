@@ -203,13 +203,13 @@ def main():
                                     (1038, 53)]):
         pw = int(round(1.13 * fh))
         ph = max(4, int(round(pw * plate.shape[0] / plate.shape[1])))
-        shadow(sc(cx), sc(668), sc(pw * 0.52), max(2, sc(ph * 0.62)))
+        shadow(sc(cx), sc(673), sc(pw * 0.52), max(2, sc(ph * 0.62)), 0.30)
         paste_sprite(plate, cx, 668, tw=sc(pw), flip=(idx % 2 == 1))
-    shadow(sc(618), sc(820), sc(104), sc(26))
-    paste_sprite(plate, 618, 817, tw=sc(200))          # FG left charger
-    shadow(sc(1208), sc(813), sc(96), sc(24))
-    paste_sprite(plate, 1208, 810, tw=sc(185))         # FG right charger (on-table)
-    shadow(sc(922), sc(802), sc(106), sc(26))
+    shadow(sc(618), sc(818), sc(104), sc(26), 0.34)  # v28: shadow shifted down
+    paste_sprite(plate, 618, 802, tw=sc(200))          # FG left charger (up 1/3h from edge)
+    shadow(sc(1208), sc(810), sc(96), sc(24), 0.34)
+    paste_sprite(plate, 1208, 795, tw=sc(185))         # FG right charger (on-table, up from edge)
+    shadow(sc(922), sc(812), sc(106), sc(26), 0.30)
     paste_sprite(plate, 922, 799, tw=sc(205))          # bread plate
     # --- bread loaf (GrabCut, as v26) over its sprite plate
     bx0, by0 = sc(804), sc(712)
@@ -223,17 +223,18 @@ def main():
     out[by0:by0 + bh, bx0:bx0 + bw] = \
         roi.astype(np.float32) * ba + out[by0:by0 + bh, bx0:bx0 + bw] * (1 - ba)
     # --- candles on saucers (plate sprite darkened as holder dish)
-    for spr_name, cx, base, th1x in [('candleL.png', 822, 775, 64),
-                                     ('candleR.png', 990, 767, 67)]:
-        shadow(sc(cx), sc(base + 2), sc(34), sc(7), 0.25, 2.5)
-        paste_sprite(plate, cx, base - 3, tw=sc(64), tint=0.62)
-        paste_sprite(load_sprite(spr_name), cx, base, th=sc(th1x),
+    # v28 (user): saucer FIRST, candle anchored by its bottom-centre
+    # point on the saucer; right candle moved away from the bread.
+    for spr_name, cx, saucer_cy, th1x in [('candleL.png', 812, 776, 64),
+                                          ('candleR.png', 1060, 770, 67)]:
+        shadow(sc(cx), sc(saucer_cy + 6), sc(36), sc(8), 0.32, 2.5)
+        paste_sprite(plate, cx, saucer_cy, tw=sc(66), tint=0.62)
+        paste_sprite(load_sprite(spr_name), cx, saucer_cy + 2, th=sc(th1x),
                      anchor='base')
     # --- standing goblets: p01 sprite, height 0.74 * neighbour head fh
-    # v27b: standing goblets only where the bust has none (p09);
-    # p03/p04/p10 already hold bust goblets - copies there duplicated.
-    shadow(sc(1120), sc(807), sc(18), sc(5), 0.26, 2.5)
-    paste_sprite(goblet, 1120, 805, th=sc(44), anchor='base')  # p09 fh59
+    # v28 (user): standing goblet REMOVED - a guest without a goblet
+    # looks normal; the synthesized sprite read as a thimble with a
+    # cut bowl. Sprite file retained unused.
     # v27 (user): FG knives REMOVED entirely (read as splinters over
     # the table edge); draw_fg_cutlery retained unused for reference.
     out = np.clip(out, 0, 255).astype(np.uint8)

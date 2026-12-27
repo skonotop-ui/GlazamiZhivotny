@@ -379,7 +379,8 @@ def main():
     slotmap = {s[0]: s for s in SLOTS}
     figs = {}
     for n in range(1, 13):
-        figs[n] = B.bust_cutout(n, side_dir=slotmap[n][5])
+        figs[n] = B.bust_cutout(n, side_dir=slotmap[n][5],
+                                no_ellipse=(n == 7))  # v28 trial adopted: segmentation alpha, no ellipse slice
         print(f'[receding] p{n:02d} cut {figs[n][0].shape[1]}x{figs[n][0].shape[0]}')
     # chair backs for ALL side seats (hist pass 2026-12-27: mid seats
     # read as hovering torsos cut by the table edge; drawn before any
@@ -486,7 +487,7 @@ def main():
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
         faceH_t = fh0 * OUT_SCALE
         cut, m = figs[n]
-        if n in (6, 7):
+        if n == 6:  # v28: p07 handled by no-ellipse cutout above
             # v27 (user): masks WITH MARGIN at the seam edges, native
             # space. bust_cutout's torso-ellipse union slices p07's
             # left fur shoulder / p06's right shoulder with straight
