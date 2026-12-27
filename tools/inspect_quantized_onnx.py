@@ -85,11 +85,13 @@ def inspect_onnx(model_path: str, dequantize_weights: bool = False, top_k: int =
                 name.replace("quantized", "zero_point"),
             ]
 
-            scale_arr = next((inits[c] for c in candidates_scale if c in inits and c != name), None)
-            if scale_arr is None:
+            scale_name = next((c for c in candidates_scale if c in inits and c != name), None)
+            if scale_name is None:
                 continue
+            scale_arr = inits[scale_name]
 
-            zp_arr = next((inits[c] for c in candidates_zp if c in inits and c != name), None)
+            zp_name = next((c for c in candidates_zp if c in inits and c != name), None)
+            zp_arr = inits[zp_name] if zp_name is not None else None
             zp_val = zp_arr.astype(np.float32) if zp_arr is not None else 0.0
 
             # Broadcast scale/zp по оси канала, если они не скалярные
@@ -102,7 +104,7 @@ def inspect_onnx(model_path: str, dequantize_weights: bool = False, top_k: int =
 
             fp32 = (q_arr.astype(np.float32) - zp_val) * scale_f
             print(
-                f"  {name}: {q_arr.dtype} {q_arr.shape} -> fp32 "
+                f"  {name} [scale={scale_name}, zp={zp_name or 'NONE'}]: {q_arr.dtype} {q_arr.shape} -> fp32 "
                 f"[min={fp32.min():.5g}, max={fp32.max():.5g}, mean={fp32.mean():.5g}]"
             )
             deq_count += 1
