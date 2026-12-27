@@ -2,36 +2,51 @@
 """Seat all 12 people along the receding castle table (classroom layout).
 
 Adopted 2026-12-26 after user approval of the preview experiment
-(commit e308994). This replaces the frontal-row seat_clean_hall.py as
-the shipped final (that script is kept, superseded): people sit along
+(commit e308994), replacing the frontal-row seat_clean_hall.py
+(removed 2026-12-26; recoverable from git history): people sit along
 a long table receding from the camera on castle_hall_clean_v7.jpg —
 left row p01-p04, far-end row p05-p08, right row p09-p12 (4-4-4,
-after the user-supplied reference-photo seating of 2026-12-26:
-big cropped foreground pair, wide far row; our costumes/faces/hall
-unchanged). All busts are the frontal person_NN_seated_gen.jpg crops (side gens
-deleted 2026-12-26 per user instruction - no new crops); side seats
-compress/shear the torso below the chin toward the table so frontal
-figures sit along the table facing the camera, as in the reference.
+user-supplied reference seating; slots decompressed 2026-12-26 so no
+neighbour covers a face — see SLOTS). Side seats use TURNED busts
+(person_NN_side_gen.jpg: torso toward the table centre, head to
+camera; bust_cutout fallbacks: seated_gen, costumed_gen, raw crop).
+Far row p05-p08 keeps frontal seated gens.
 
-Method: bust cutouts (build_masterpiece.bust_cutout, side mode for
-side seats), placed by face-oval centre; alpha clipped per seat by
-signed distance to that seat's table-edge line (L/R/F segments,
-soft clip, ext 0.30*faceH side / 0.45*faceH far-end so hands rest on
-the tabletop); gen tabletop strip below the hands cut at
-chin+2.0*faceH for side seats; below-chin vertical compression 0.75
-with horizontal compression 0.62 + shear toward the table for
-side seats; guided-
-filter alpha snap; luminance grade toward local bg + candle warmth.
-Composite order back-to-front (ORDER). Background chairs are part of
-the v3 hall painting (no pasted chairs).
+Method (synced with code constants 2026-12-26): bust cutouts
+(build_masterpiece.bust_cutout, side mode for side seats) placed by
+face-oval centre scaled to the slot faceH; alpha Gaussian blur
+sigma 1.4*OUT_SCALE + guided-filter snap; far-row alpha steepened
+(halo suppression). Alpha clipped per seat by signed distance to
+that seat's table-edge line (L/R/F segments, soft clip, EXT_OV*faceH
+past the edge: p01 1.45, other side seats 0.9, p12 1.2, far default
+0.90) so hands rest on the tabletop. Gen tabletop strip below the
+hands cut per side seat at chin+STRIP_CUT*faceH (measured hand
+depths, see STRIP_CUT). Below-chin warp (faces untouched): vertical
+compression 0.75; horizontal k=0.78 side seats (far 1.0) with WARP
+overrides {1:(0.85,1.15), 12:(0.74,1.15)}; shear toward the table
+linear 0.30*depth capped 0.85*faceH, quadratic ease for p01/p12
+capped 1.15*faceH. Residual gen strip darkened up to -38%. Far row:
+figure-only blur sigma 0.40*OUT_SCALE with the face oval protected
+sharp. Per-figure luminance grade toward local bg (exp 0.42, clip
+[0.80,1.02]) + candle warmth (B x0.86, R x1.09); soft contact shadow
+(0.24) at the table edge; unifying film grain sigma 3.0 (seed 7).
+Composite order back-to-front (ORDER). Foreground chair backs are
+drawn by this seater (_draw_chair, chair_back_cutout.png) just
+before p02 and p11.
+
+IMPORTANT: this output alone is NOT the shipped final. Always run
+polish_tabletop.py, then polish_settings.py, on both scales after
+any seater rebuild (see SKILL.md — skipping them silently drops
+the polish layers).
 
 Output: faces_output/masterpiece_hall_costumed.jpg (1x, 1792x1008),
 masterpiece_hall_costumed_2x.jpg with arg 2 (3584x2016).
 Run from repo root:
   PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/seat_receding_hall.py
   ... seat_receding_hall.py 2
-Verify: identity_embeddings.py --side-gens (source gate) and
---receding --final-path faces_output/masterpiece_hall_costumed_2x.jpg
+Verify: identity_embeddings.py --side-gens (source gate; p02/p03/p09
+flagged [CIRCULAR] restored-gen sources — add --raw-src for raw-crop
+comparison) and --final-path faces_output/masterpiece_hall_costumed_2x.jpg
 """
 import cv2, numpy as np, os, sys
 

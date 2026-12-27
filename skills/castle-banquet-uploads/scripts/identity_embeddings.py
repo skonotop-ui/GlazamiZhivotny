@@ -32,7 +32,12 @@ sys.path.insert(0, HERE)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 UP = os.path.join(ROOT, 'faces_input', 'new_20261226')
 
-# generation baselines of the costume pass (2/3/9 from restored gens)
+# generation baselines of the costume pass (2/3/9 from restored gens).
+# CIRCULARITY (audit 2026-12-26): for p02/p03/p09 the "source" below is a
+# restored GENERATION, not the raw crop, so their cosines measure
+# consistency with that reconstruction, not identity vs the real person.
+# Lines are flagged [CIRCULAR]; use --raw-src to compare vs the raw
+# person_NN.png crops instead (p09 raw is occluded/blurry: embed may fail).
 SRC = {n: f'person_{n:02d}.png' for n in range(1, 13)}
 SRC[2] = 'person_02_restored_gen.png'
 SRC[3] = 'person_03_restored_gen.png'
@@ -151,6 +156,9 @@ def main():
                     help='use seat_receding_hall SLOTS for --final crops')
     ap.add_argument('--side-gens', action='store_true',
                     help='compare source vs side_gen (fallback seated_gen)')
+    ap.add_argument('--raw-src', action='store_true',
+                    help='use raw person_NN.png as source for ALL persons '
+                         '(overrides restored-gen baselines for p02/p03/p09)')
     ap.add_argument('--final-path', default=None,
                     help='composite path to check (implies --final; '
                          'slots auto-scaled by image width vs hall bg)')
@@ -177,8 +185,11 @@ def main():
         slotf = final_img.shape[1] / 1792.0
 
     worst = 1.0
+    worst_raw = worst_rest = None
     for n in range(1, 13):
-        sb = cv2.imread(os.path.join(UP, SRC[n]))
+        src_name = f'person_{n:02d}.png' if args.raw_src else SRC[n]
+        _rest = 'restored_gen' in src_name
+        sb = cv2.imread(os.path.join(UP, src_name))
         if args.side_gens:
             _sp = os.path.join(UP, f'person_{n:02d}_side_gen.jpg')
             if not os.path.exists(_sp):
@@ -194,7 +205,13 @@ def main():
             c = cos(emb.embed(sb, iris_centre(ps)), emb.embed(gb, iris_centre(pg)))
             if c is not None:
                 worst = min(worst, c)
+                if _rest:
+                    worst_rest = c if worst_rest is None else min(worst_rest, c)
+                else:
+                    worst_raw = c if worst_raw is None else min(worst_raw, c)
         line = f'p{n:02d} emb={c if c is None else round(c, 3)} geo_flags={flags}'
+        if _rest:
+            line += ' [CIRCULAR src=restored_gen]'
         if do_final:
             s = next(s for s in slots if s[0] == n)
             _, _fcx, _fcy, _fh = s[0], s[1], s[2], s[3]
@@ -217,6 +234,10 @@ def main():
         _gl = 'side' if args.side_gens else 'costumed'
         print(f'[identity] worst source-vs-{_gl} cosine = {worst:.3f} '
               f'(PASS>={EMB_PASS}, REVIEW>={EMB_REVIEW})')
+        _wr = 'n/a' if worst_raw is None else f'{worst_raw:.3f}'
+        _wt = 'n/a' if worst_rest is None else f'{worst_rest:.3f}'
+        print(f'[identity] worst vs RAW sources = {_wr}; '
+              f'worst vs RESTORED-gen sources (circular p02/p03/p09) = {_wt}')
     print('[identity] done')
 
 

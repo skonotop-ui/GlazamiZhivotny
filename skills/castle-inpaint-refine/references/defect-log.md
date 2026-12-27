@@ -719,3 +719,31 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   user-approved receding-hall composition choice, not physics.
 - Original photo actual size 4032x3024 landscape (records saying 3024x4032
   have W/H swapped).
+
+## 2026-12-26 — audit follow-up fixes (per user review)
+- Arithmetic corrected: neighbours intrude in 9/12 source crops (p01 edge
+  torso/head, p02, p03, p04 face sliver right, p05, p08, p09, p10, p11 top;
+  clean only p06/p07/p12). Audit report had written "10 of 12" with the same
+  clean list — 12-3=9. Fixed in faces_output/audit_message_2026-12-26.md.
+- Circular gate now an explicit flag: identity_embeddings.py marks
+  p02/p03/p09 lines "[CIRCULAR src=restored_gen]", prints worst-vs-RAW and
+  worst-vs-RESTORED separately, and gained --raw-src (raw person_NN.png for
+  all; p09 raw embed may fail — occluded). Default behaviour unchanged.
+  Verified by rerun: default numbers unchanged (side worst .949 p11;
+  final2x all >=.952). --raw-src side-gens: p02 .979, p03 .953 (both
+  PASS vs true raw crops — restorations were not hiding drift there),
+  p09 emb=None/MESH_FAIL: the raw p09 crop cannot be meshed at all, so
+  p09 identity is unverifiable against the real person with current
+  inputs (flagged, not fixable in-repo).
+- seat_receding_hall.py docstring synced with code (side gens present,
+  k=0.78 + WARP overrides, linear/quad shear caps, STRIP_CUT, EXT_OV
+  1.45/0.9/1.2, chair backs drawn by seater, mandatory polish cascade).
+  No logic/constants changed.
+- ArcFace blockers kept separate: (1) network egress (hf/cdn-lfs 000 in
+  sandbox; github/pypi reachable), (2) provenance refusal of hobby mirrors
+  + pending sha256 verification and threshold calibration. Neither is
+  "intrinsic impossibility".
+- Standing clarification (user): watermarked synthetic previews are
+  non-canonical drafts and never substitute the dlib gates (.949/.971
+  per-seat source gates, >=.952 final). Frozen canon untouched by these
+  fixes (scripts/report/defect-log only).
