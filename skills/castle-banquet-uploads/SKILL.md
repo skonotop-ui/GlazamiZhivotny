@@ -16,7 +16,7 @@ All in `faces_input/new_20261226/` (copies of the user's chat uploads):
 | File | Role |
 |---|---|
 | `person_01.png` … `person_12.png` | the 12 people; seat N ← person_N (identity order, verified by landmark overlays) |
-| `faces_input/clean_start/castle_hall_clean_v6.jpg` | current hall background (1792×1008 receding long-table hall, telephoto ~2.3×; v6 = v3 edited to widen only the near table end, ~18% side margins; near corners (415,875)/(1377,875), far edge y=645 x715–1077 on the 1792-grid; superseded v1/v2/v3 backgrounds and chair assets recoverable from git history) |
+| `faces_input/clean_start/castle_hall_clean_v7.jpg` | current hall background (1792×1008 receding long-table hall, telephoto ~2.3×; v7 = v6 with shadows lifted (gamma 0.92), AB-adopted 2026-12-26; v6 = v3 edited to widen only the near table end, ~18% side margins; near corners (415,875)/(1377,875), far edge y=645 x715–1077 on the 1792-grid; superseded v1/v2/v3/v6 backgrounds recoverable from git history) |
 | `person_NN_seated_gen.jpg` / `person_NN_side_gen.jpg` per seat | accepted generated busts: far row uses seated frontal gens; side seats use turned side gens (torso ~45° to table, head to camera) when present (see `bust_cutout` precedence) |
 | `person_02/03/09_restored_gen.png` | generative identity baselines for occluded crops (used by `identity_embeddings.py`) |
 
@@ -61,6 +61,9 @@ Outputs:
   Finals = `seat_receding_hall.py` output + tabletop polish blend
   (`polish_tabletop.py`, source `faces_input/clean_start/polish_tabletop_source.jpg`;
   master prompt in castle-inpaint-refine/references/final-polish-prompt.md)
+  then `polish_settings.py` place settings (source
+  `polish_settings_source.jpg`). FG chair backs are drawn by the
+  seater itself (`chair_back_cutout.png`, before p02/p11).
   WARNING: re-running the seater alone silently drops the polish
   blend — always re-run `polish_tabletop.py` on both finals after
   any seater rebuild (regression shipped in 2fbac72, caught by user

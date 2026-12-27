@@ -4,7 +4,7 @@
 Adopted 2026-12-26 after user approval of the preview experiment
 (commit e308994). This replaces the frontal-row seat_clean_hall.py as
 the shipped final (that script is kept, superseded): people sit along
-a long table receding from the camera on castle_hall_clean_v6.jpg —
+a long table receding from the camera on castle_hall_clean_v7.jpg —
 left row p01-p04, far-end row p05-p08, right row p09-p12 (4-4-4,
 after the user-supplied reference-photo seating of 2026-12-26:
 big cropped foreground pair, wide far row; our costumes/faces/hall
@@ -87,6 +87,35 @@ STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12
 EXT_OV = {1: 1.45, 2: 0.9, 3: 0.9, 4: 0.9, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.2}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
 
 
+
+CHAIR = None  # BGRA cutout, lazily loaded
+
+def _draw_chair(canvas, cx1x, top1x, w1x):
+    # foreground chair backs behind the FG pair (drawn before p02/p11
+    # so both neighbours stay in front); positions in 1x coords
+    global CHAIR
+    if CHAIR is None:
+        CHAIR = cv2.imread(os.path.join(ROOT, 'faces_input', 'clean_start',
+                                         'chair_back_cutout.png'),
+                           cv2.IMREAD_UNCHANGED)
+        assert CHAIR is not None and CHAIR.shape[2] == 4
+    H, W = canvas.shape[:2]
+    w = int(round(w1x * OUT_SCALE))
+    h = int(round(w * CHAIR.shape[0] / CHAIR.shape[1]))
+    ch = cv2.resize(CHAIR, (w, h), interpolation=cv2.INTER_AREA)
+    x0 = int(round(cx1x * OUT_SCALE)) - w // 2
+    y0 = int(round(top1x * OUT_SCALE))
+    xs0, xs1 = max(0, x0), min(W, x0 + w)
+    ys0, ys1 = max(0, y0), min(H, y0 + h)
+    if xs1 <= xs0 or ys1 <= ys0:
+        return
+    sub = ch[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0].astype(np.float32)
+    a = (sub[:, :, 3] / 255.0)[:, :, None]
+    rgb = sub[:, :, :3] * 0.72
+    rgb[:, :, 0] *= 0.88; rgb[:, :, 2] *= 1.06  # candle warmth
+    canvas[ys0:ys1, xs0:xs1] = canvas[ys0:ys1, xs0:xs1] * (1 - a) + rgb * a
+
+
 def line_AB(key):
     (x1, y1), (x2, y2) = LINES[key]
     return (np.array([x1, y1], float) * OUT_SCALE,
@@ -108,6 +137,10 @@ def main():
         figs[n] = B.bust_cutout(n, side_dir=slotmap[n][5])
         print(f'[receding] p{n:02d} cut {figs[n][0].shape[1]}x{figs[n][0].shape[0]}')
     for n in ORDER:
+        if n == 2:
+            _draw_chair(canvas, 185, 598, 345)
+        if n == 11:
+            _draw_chair(canvas, 1792 - 185, 598, 345)
         _, cx0, cy0, fh0, ekey, direction = slotmap[n]
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
         faceH_t = fh0 * OUT_SCALE

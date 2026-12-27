@@ -662,3 +662,25 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   source crop (assignment verified in full original: fringe+bob
   sliver between p08 and p10); p12 beard still neater/shorter than
   the original's fuller goatee. All other faces match the original.
+
+## 2026-12-26 — three synthetic-draft ideas transferred to canon
+- Sources: user-supplied experimental draft (1344x768, watermarked,
+  faces ungated) mined for IDEAS only; its pixels never enter canon.
+- Brightness: BG v7 = v6 gamma 0.92 + shadow lift, AB-adopted
+  (hall readably airier, faces unwashed).
+- Chairs: BG-edit candidate REJECTED (generator drifted the table
+  geometry, invalidating LINES, and added throne chairs in the
+  fireplace). Asset route instead: chair-back generations raw1
+  (rejected: vignette+shadow halo survives colour keying; deleted
+  from tip, SHA link in history) and raw2 (flat bg lum 229-231,
+  adopted). make_chair_cutout.py cuts it (border-plane bg fit);
+  seater draws it before p02/p11 at the FG corners, grade 0.72.
+- Place settings: polish_settings_source generated from the polished
+  final; polish_settings.py harvests plates/goblets with a
+  trapezoid-minus-hands mask (v3 excludes the source's shifted
+  right-lobe table apron). Hands/faces pixel-identical.
+- Canonical pipeline is now: seat_receding_hall.py ->
+  polish_tabletop.py -> polish_settings.py (rebuilds must re-run
+  both polishes; see SKILL.md warning).
+- Gate 2x after integration: all final_emb >= .952, source worst
+  .944 PASS — no identity cost from BG/chairs/settings.
