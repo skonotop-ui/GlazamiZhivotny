@@ -168,12 +168,13 @@ def _cpu_flags():
     # differently from what ORT's runtime CPUID dispatch actually selects;
     # flags therefore never guarantee kernel identity across environments.
     try:
-        for line in open('/proc/cpuinfo'):
-            if line.startswith('flags'):
-                have = set(line.split(':', 1)[1].split())
-                want = ['avx2', 'avx512f', 'avx512bw', 'avx512vnni',
-                        'amx_bf16', 'fma', 'sse4_2']
-                return sorted(f for f in want if f in have)
+        with open('/proc/cpuinfo') as fh:
+            for line in fh:
+                if line.startswith('flags'):
+                    have = set(line.split(':', 1)[1].split())
+                    want = ['avx2', 'avx512f', 'avx512bw', 'avx512vnni',
+                            'amx_bf16', 'fma', 'sse4_2']
+                    return sorted(f for f in want if f in have)
     except OSError:
         pass
     return ['unknown']

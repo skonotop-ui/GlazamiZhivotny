@@ -1189,3 +1189,42 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   never substitute for the weights file or promote a gate.
 - Canon FROZEN unchanged (both hashes verified per order above in
   the v11 report); BLOCKED exit 2 remains штатное until weights.
+
+## 2026-12-26 — arcface harness v12: audit-of-v11 corrections (rationale, archive, distinct rc, FS limits, CI fact level)
+- Rationale correction (audit #1): deferring the /proc/cpuinfo
+  ResourceWarning fix in v11 was a conscious scope-stop for that
+  batch, NOT a principle "no code changes without external data"
+  (v11 itself changed 4 files without external data). Label
+  corrected; the one-line `with open(...)` fix is applied in v12.
+- Full-log archive (audit #2 + user question): the pre-fix uncut
+  stdout+stderr archive is committed as
+  faces_output/arcface_unittest_archive_20261227T031836Z_6436.txt
+  (captured on v11 HEAD f79584e; .txt because *.log is gitignored),
+  containing the ResourceWarning line verbatim. PROTOCOL for the
+  first weights run: full uncut stdout+stderr go to a run-archive
+  file paired with the manifest (same run_id) and are committed
+  alongside it; the chat report carries only an excerpt + pointer
+  to the archive — excerpt-only evidence is a reporting defect.
+- Distinct-rc WARN proof (audit #3): cleanup commands themselves
+  return rc=1 (rm/find on read-only dir); pre-trap rc was 7;
+  both trap snippets exited 7 with WARN "(rc=7 preserved)" —
+  preservation proven, not coincident with cleanup rc. (Snippet
+  test suppressed the cleanup command's own stderr for readability;
+  real traps leave it visible, as shown in the v11 run.)
+- FS-error-kind limit (audit #4), stated not hidden: WARN branch
+  verified mechanically against unwritable-directory failure as an
+  unprivileged user. NOT verified: EIO, ENOSPC, hung/NFS mount
+  (rm inside a trap could block on a hung mount — accepted
+  residual; unique mktemp + PID-aware sweep remain the backstop).
+  Under root, chmod-based denial does not apply; semantics differ.
+- CI fact level for v11 (audit #5): run 52049303794 completed
+  success — all three Validator jobs and the Smoke gate step
+  (compile_check incl. unittest block) success, confirmed via
+  api.github.com step conclusions. The raw log BODY is not
+  retrievable from this sandbox (log/result hosts outside the
+  egress allowlist return EOF), so the CI skipped line's TEXT is
+  still not directly observed here; local bare-runner simulation
+  (no deps) yields "OK (skipped=1)". Fact and simulation are
+  reported at their own levels, never merged.
+- Canon FROZEN; verification order unchanged (unittest -> both
+  MD5s -> clean tree) on the v12 HEAD in the v12 report.

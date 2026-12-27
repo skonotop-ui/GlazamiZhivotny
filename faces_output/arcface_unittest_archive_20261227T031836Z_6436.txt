@@ -1,0 +1,36 @@
+arcface unittest FULL RAW ARCHIVE (unredacted stdout+stderr, captured pre-fix)
+captured_at_utc=20261227T031836Z
+source_head=f79584e25f3d3a9c969310bae589eae9f9413602
+command=PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 -m unittest discover -s tests -p 'test_arcface_harness_smoke.py' -v
+unittest_exit=0
+note=pre-fix capture on v11 HEAD: /proc/cpuinfo ResourceWarning EXPECTED present in STDERR section; fix applied in v12 after this capture
+----- STDOUT verbatim -----
+[arcface-test] TEST_MODE=runtime-executed (deps present in this runner)
+[arc](calibrate) model manifest onnxruntime=1.19.2 graph_opt_level=99 providers=['CPUExecutionProvider']
+[arc](calibrate) model manifest note: providers list is the session configuration, not per-node placement proof; int8 semantics can still vary — probe+tails remain mandatory
+[arc](calibrate) cpu telemetry flags=['avx2', 'avx512bw', 'avx512f', 'fma', 'sse4_2'] note: host /proc flags only; under VM/container masking these do NOT guarantee ORT kernel dispatch — probe+tails on the actual execution host remain the arbiter
+[arc](calibrate) model manifest opsets={'ai.onnx': 11}
+[arc](calibrate) model manifest input X shape=[1, 3, 112, 112] type=tensor(float)
+[arc](calibrate) model manifest output Y shape=[1, 512] type=tensor(float)
+[arc](calibrate) CONTRACT_MATCH: opset/input/providers as expected (sha gate already pins exact bytes; node-level placement remains unproven — probe+tails mandatory)
+----- STDERR verbatim -----
+test_constructor_contract_and_embed (test_arcface_harness_smoke.TestArcFaceConstructorSmoke.test_constructor_contract_and_embed) ... INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+W0000 00:00:1798341517.205862    6457 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798341517.236591    6459 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798341517.245841    6460 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798341517.246249    6462 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798341517.292063    6461 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798341517.384750    6456 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+/home/user/GlazamiZhivotny/skills/castle-inpaint-refine/scripts/arcface_calibrate.py:176: ResourceWarning: unclosed file <_io.TextIOWrapper name='/proc/cpuinfo' mode='r' encoding='utf-8'>
+  return sorted(f for f in want if f in have)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+W0000 00:00:1798341517.514552    6459 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798341517.534624    6457 landmark_projection_calculator.cc:186] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 1.224s
+
+OK
+----- END ARCHIVE -----
