@@ -304,44 +304,82 @@ def main():
     # torsos always in front of slats)
     for _s in SLOTS:
         _n, _cx, _cy, _fh, _ek, _dir = _s
-        if _dir != 0:
+        # v23 pilot (user): coded chairs REMOVED on the right row —
+        # rails showed through/under the table extension ("ghost
+        # table") and gave nothing behind the table. Left row kept
+        # until the transfer review.
+        if _dir == 1:
             # v18: FG pair chairs narrower and lower so the top rail
             # corner no longer protrudes past the p12/p01 shoulder
             _cw = 1.78 if _n in (1, 12) else 2.11
             _ct = 0.42 if _n in (1, 12) else 0.32
             _draw_chair(canvas, _cx + 0.11 * _fh * (1 if _cx >= 896 else -1),
                         _cy + _ct * _fh, _cw * _fh)
-    # v22 pilot: extend the plate tabletop plane 300px right along
-    # the R edge so p12's mask-removed tabletop has plate wood under
-    # the hands (the plate trapezoid ends at x1377; p12 sits past
-    # it). Same-plane homography: src strip translated to dst strip.
-    # Drawn before figures, so every bust composites over it.
-    _srcq = np.array([[777, 645], [1077, 645], [1377, 875],
-                      [1077, 875]], np.float32) * OUT_SCALE
-    _dstq = np.array([[1077, 645], [1377, 645], [1677, 875],
+    # v23 pilot (right side): ONE opaque table contour continuing
+    # the plate — top quad to x1685, front apron, end leg — filled
+    # with plate wood texture (same-plane strip tiles). Alpha 255
+    # inside; feather 1.2px only at the contour edge (v22's 8px
+    # feather + chair rails read as a translucent ghost table).
+    _tex = base.astype(np.float32).copy()
+    _topq = np.array([[1077, 645], [1685, 645], [1685, 875],
                       [1377, 875]], np.float32) * OUT_SCALE
-    _M = cv2.getPerspectiveTransform(_srcq, _dstq)
-    _warp = cv2.warpPerspective(base, _M, (W, H),
-                                borderValue=(0, 0, 0))
-    _emask = np.zeros((H, W), np.float32)
-    cv2.fillPoly(_emask, [_dstq.astype(np.int32)], 1.0)
-    _emask = cv2.GaussianBlur(_emask, (0, 0), 8 * OUT_SCALE)
-    canvas = (canvas * (1 - _emask[:, :, None]) +
-              _warp.astype(np.float32) * _emask[:, :, None])
-    # apron strip under the extended front edge (same +300 shift of
-    # the plate apron texture) so the extension ends as table, not slab
-    _sqa = np.array([[1077, 875], [1377, 875], [1377, 935],
-                     [1077, 935]], np.float32) * OUT_SCALE
-    _dqa = np.array([[1377, 875], [1677, 875], [1677, 935],
+    # top texture: mirror the plate wood across the R edge line so
+    # the seam at the plate corner is continuous (tile-repeat jumped
+    # from edge to strip interior and read as a dark slab)
+    _bx0, _bx1 = int(1077 * OUT_SCALE), int(1685 * OUT_SCALE)
+    _by0, _by1 = int(645 * OUT_SCALE), int(875 * OUT_SCALE)
+    _gx, _gy = np.meshgrid(
+        np.arange(_bx0, _bx1, dtype=np.float32),
+        np.arange(_by0, _by1, dtype=np.float32))
+    _A = np.array([1077, 645], np.float32) * OUT_SCALE
+    _B = np.array([1377, 875], np.float32) * OUT_SCALE
+    _d = _B - _A; _d = _d / np.linalg.norm(_d)
+    _t = (_gx - _A[0]) * _d[0] + (_gy - _A[1]) * _d[1]
+    _mx = (2 * (_A[0] + _t * _d[0]) - _gx).astype(np.float32)
+    _my = (2 * (_A[1] + _t * _d[1]) - _gy).astype(np.float32)
+    _tex[_by0:_by1, _bx0:_bx1] = cv2.remap(
+        base, _mx, _my, cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_REFLECT_101).astype(np.float32)
+    _apq = np.array([[1377, 875], [1685, 875], [1685, 935],
                      [1377, 935]], np.float32) * OUT_SCALE
-    _Ma = cv2.getPerspectiveTransform(_sqa, _dqa)
-    _warpa = cv2.warpPerspective(base, _Ma, (W, H),
-                                 borderValue=(0, 0, 0))
-    _amask = np.zeros((H, W), np.float32)
-    cv2.fillPoly(_amask, [_dqa.astype(np.int32)], 1.0)
-    _amask = cv2.GaussianBlur(_amask, (0, 0), 6 * OUT_SCALE)
-    canvas = (canvas * (1 - _amask[:, :, None]) +
-              _warpa.astype(np.float32) * _amask[:, :, None])
+    # apron texture: mirror across the plate front corner x=1377
+    _ax0, _ax1 = int(1377 * OUT_SCALE), int(1685 * OUT_SCALE)
+    _ay0, _ay1 = int(875 * OUT_SCALE), int(935 * OUT_SCALE)
+    _gx, _gy = np.meshgrid(
+        np.arange(_ax0, _ax1, dtype=np.float32),
+        np.arange(_ay0, _ay1, dtype=np.float32))
+    _mx = (2 * int(1377 * OUT_SCALE) - _gx).astype(np.float32)
+    _tex[_ay0:_ay1, _ax0:_ax1] = cv2.remap(
+        base, _mx, _gy.astype(np.float32), cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_REFLECT_101).astype(np.float32)
+    _legq = np.array([[1575, 935], [1665, 935], [1665, 1008],
+                      [1575, 1008]], np.float32) * OUT_SCALE
+    _slq = np.array([[1240, 935], [1320, 935], [1320, 1008],
+                     [1240, 1008]], np.float32) * OUT_SCALE
+    _Ml = cv2.getPerspectiveTransform(_slq, _legq)
+    _wl = cv2.warpPerspective(base, _Ml, (W, H),
+                              borderValue=(0, 0, 0))
+    _legm = np.zeros((H, W), np.float32)
+    cv2.fillPoly(_legm, [_legq.astype(np.int32)], 1.0)
+    _tex[_legm > 0] = _wl[_legm > 0].astype(np.float32) * 0.85
+    _cmask = np.zeros((H, W), np.float32)
+    for _q in (_topq, _apq, _legq):
+        cv2.fillPoly(_cmask, [_q.astype(np.int32)], 1.0)
+    _cmask = cv2.GaussianBlur(_cmask, (0, 0), 1.2 * OUT_SCALE)
+    canvas = (canvas * (1 - _cmask[:, :, None]) +
+              _tex * _cmask[:, :, None])
+    # narrow contact shadows under p12 goblet foot + hands (1x
+    # coords; drawn on the table before figures composite over, so
+    # a halo outlines foot/fingers against the wood)
+    for (_cx, _cy, _rx, _ry, _st) in [(1445, 840, 42, 10, 0.40),
+                                     (1398, 824, 58, 12, 0.30),
+                                     (1548, 836, 62, 12, 0.30)]:
+        _sm = np.zeros((H, W), np.float32)
+        cv2.ellipse(_sm, (int(_cx * OUT_SCALE), int(_cy * OUT_SCALE)),
+                    (int(_rx * OUT_SCALE), int(_ry * OUT_SCALE)),
+                    0, 0, 360, 1.0, -1)
+        _sm = cv2.GaussianBlur(_sm, (0, 0), 4 * OUT_SCALE)
+        canvas *= (1 - _st * _sm[:, :, None])
     for n in ORDER:
         _, cx0, cy0, fh0, ekey, direction = slotmap[n]
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
