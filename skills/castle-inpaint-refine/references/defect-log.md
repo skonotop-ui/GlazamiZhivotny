@@ -851,3 +851,26 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   agreement on FINAL faces vs dlib 0.85 (calibration pairs are raw/gen;
   finals are composited/graded — domain shift) 5) only then propose
   gate change. dlib is never disabled on calibration-set evidence alone.
+
+## 2026-12-26 — arcface harness v3: coverage symmetry, preprocessing probe, step-4 rule
+- Symmetry: genuine/impostor stats now computed ONLY on the symmetric
+  subset (persons with BOTH raw and gen embeds). Manifest prints
+  raw_present/gen_present/symmetric_subset/raw_only/gen_only and warns
+  that comparisons cluster by identity (not independent trials). A
+  one-sided NO_EMBED can no longer shift Youden J toward a "convenient"
+  threshold by unbalancing the matrices.
+- Preprocessing invariants are now MEASURED, not assumed: with weights
+  present, a probe embeds the first genuine pairs under
+  (RGB|BGR) x ((x-127.5)/127.5, (x-127.5)/128, [0,1]) and adopts the
+  best-separating configuration, printing the full table. Opset/IO
+  manifest retained. HONEST CAVEAT: probe path untested against real
+  weights (none in sandbox; BLOCKED path re-verified exit 2) — first
+  real run must inspect the probe table before trusting any threshold.
+- Step-4 disagreement rule PRE-REGISTERED (user question answered):
+  four-quadrant reporting vs dlib (bothPASS / bothFAIL / ArcPASS+dlibFAIL
+  / ArcFAIL+dlibPASS); neither embedding is ground truth; disagreements
+  arbitrated by human visual review recorded in defect-log; until a
+  case is cleared in writing the CONSERVATIVE verdict governs (any FAIL
+  blocks adoption of that seat); both-FAIL is a hard reject. This avoids
+  inheriting dlib blind zones (far 67-75px faces) as truth while never
+  letting an ArcFace PASS silently override a dlib FAIL.

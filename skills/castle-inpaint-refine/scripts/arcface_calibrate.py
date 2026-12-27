@@ -18,6 +18,15 @@ Protocol (integration contract from models/README.md):
   - 5-point alignment from MediaPipe landmarks (iris centres, nose
     tip, mouth corners) via similarity transform to the standard
     112x112 ArcFace template.
+  - PREPROCESSING PROBE: channel order (RGB/BGR) and scaling
+    ((x-127.5)/127.5, (x-127.5)/128, or [0,1]) are the two invariants
+    that opset/shape metadata cannot guarantee. With weights present
+    the harness measures genuine-pair cosine separation under each
+    candidate configuration on the first genuine pairs and adopts the
+    best, printing the full probe table into the manifest. (--no-probe
+    forces the --norm configuration.) NOTE: the probe path has not yet
+    been exercised against real weights (none in sandbox) — the first
+    real run MUST inspect the probe table before trusting stats.
   - GENUINE pairs: RAW person_NN.png -> operative generation
     (side_gen for side seats, seated_gen for far row) for the 11
     persons whose raw crop meshes (p02/p03 raw pairs are legitimate:
@@ -28,22 +37,34 @@ Protocol (integration contract from models/README.md):
     directed (by image role) comparisons over C(11,2)=55 unique
     identity pairs. Directed pairs are NOT duplicates —
     (raw_i, gen_j) and (raw_j, gen_i) involve different image sets —
-    but the manifest reports BOTH units (comparisons and unique
-    identity pairs, plus per-person coverage) so NO_EMBED dropouts
-    cannot silently unbalance ROC/Youden statistics.
+    but they are also NOT independent trials (comparisons cluster by
+    identity). The manifest therefore reports both units (comparisons
+    and unique identity pairs), per-person coverage, and SYMMETRY of
+    coverage: genuine/impostor statistics are computed ONLY on the
+    symmetric subset (persons with BOTH raw and gen embeds). Persons
+    present on one side only are listed as raw_only/gen_only and
+    excluded from stats, so a one-sided NO_EMBED cannot shift Youden J.
   - Output: genuine/impostor cosine distributions and a suggested
     threshold (midpoint of the separation gap, or best Youden J).
     ArcFace cosines are NOT comparable to dlib cosines — the dlib
     0.85 gate stays until this calibration passes.
 
-Preprocessing norm is flagged (--norm 127.5 default | 128): if the
-genuine distribution does not separate from impostors, try the other
-norm before doubting the model.
+Step-4 disagreement rule (pre-registered 2026-12-26, user-approved):
+final-face agreement vs dlib is reported as a four-quadrant table
+(both PASS / both FAIL / ArcFace PASS + dlib FAIL / ArcFace FAIL +
+dlib PASS). Neither embedding is ground truth (dlib is weak at
+67-75px far faces; ArcFace calibration domain is raw/gen, not
+composited finals). Disagreement cases are arbitrated by HUMAN visual
+review (source vs final side-by-side, recorded in defect-log). Until
+review clears a case in writing, the CONSERVATIVE verdict governs:
+any FAIL blocks adoption of that seat. both-FAIL is a hard reject
+(documented, not overridable by review alone).
 
 Run from repo root:
   PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 \\
-    skills/castle-inpaint-refine/scripts/arcface_calibrate.py [--norm 128]
-Exit codes: 0 calibrated; 2 BLOCKED (model missing/mismatched).
+    skills/castle-inpaint-refine/scripts/arcface_calibrate.py [--norm 128] [--no-probe]
+Exit codes: 0 calibrated; 2 BLOCKED (model missing/mismatched);
+3 NO_GENUINE_PAIRS (symmetric subset empty).
 """
 import argparse, hashlib, os, sys
 import cv2, numpy as np
@@ -62,7 +83,9 @@ UP = os.path.join(ROOT, 'faces_input', 'new_20261226')
 TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.6963],
                      [56.0252, 71.7366], [41.5493, 92.3655],
                      [70.7299, 92.3655]], np.float32)
-SIDE = {1, 2, 3, 4, 9, 10, 11, 12}  # seats using side_gen busts
+SIDE = {1, 2, 3, 4, 9, 10, 11, 12}
+CONFIGS = [('RGB', 127.5, False), ('BGR', 127.5, False),
+           ('RGB', 128.0, False), ('RGB', None, True)]  # last: [0,1]
 
 
 def gen_path(n):
@@ -75,11 +98,9 @@ def align112(img):
     pts = ft.source_landmarks(img)
     if pts is None or len(pts) < 474:
         return None
-    def P(i):
-        return pts[i]
-    irises = sorted([P(468), P(473)], key=lambda p: p[0])   # image-left first
-    mouth = sorted([P(61), P(291)], key=lambda p: p[0])
-    src = np.array([irises[0], irises[1], P(1), mouth[0], mouth[1]],
+    irises = sorted([pts[468], pts[473]], key=lambda p: p[0])
+    mouth = sorted([pts[61], pts[291]], key=lambda p: p[0])
+    src = np.array([irises[0], irises[1], pts[1], mouth[0], mouth[1]],
                    np.float32)
     M, _ = cv2.estimateAffinePartial2D(src, TEMPLATE)
     if M is None:
@@ -87,15 +108,17 @@ def align112(img):
     return cv2.warpAffine(img, M, (112, 112))
 
 
+def cos(a, b):
+    return float(a @ b)
+
+
 class ArcFace:
-    def __init__(self, norm):
+    def __init__(self):
         import onnxruntime as ort
         self.sess = ort.InferenceSession(MODEL, providers=['CPUExecutionProvider'])
         self.inp = self.sess.get_inputs()[0].name
-        self.norm = norm
         # Manifest: record opset + IO tensors so "same sha256" is tied
-        # to the exact runtime contract this calibration assumes
-        # (input NCHW 112x112). Mismatch = stop and reconcile --norm.
+        # to the exact runtime contract assumed here (input NCHW 112).
         try:
             import onnx
             proto = onnx.load(MODEL, load_external_data=False)
@@ -107,33 +130,33 @@ class ArcFace:
         for io in self.sess.get_inputs():
             print(f'[arc](calibrate) model manifest input {io.name} '
                   f'shape={io.shape} type={io.type}')
-            shp = [d for d in io.shape if isinstance(d, int)]
-            if 112 not in shp:
+            if 112 not in [d for d in io.shape if isinstance(d, int)]:
                 print('[arc](calibrate) WARNING input shape has no 112 '
                       'dimension — alignment/template mismatch, stop')
         for oo in self.sess.get_outputs():
             print(f'[arc](calibrate) model manifest output {oo.name} '
                   f'shape={oo.shape} type={oo.type}')
 
-    def embed(self, img_bgr):
-        face = align112(img_bgr)
-        if face is None:
-            return None
-        rgb = cv2.cvtColor(face, cv2.COLOR_RGB2BGR)  # warp keeps BGR; model wants RGB
-        x = (rgb.astype(np.float32) - 127.5) / self.norm
+    def embed_aligned(self, face_bgr, cfg):
+        order, norm, unit = cfg
+        img = (cv2.cvtColor(face_bgr, cv2.COLOR_BGR2RGB)
+               if order == 'RGB' else face_bgr)
+        if unit:
+            x = img.astype(np.float32) / 255.0
+        else:
+            x = (img.astype(np.float32) - 127.5) / norm
         x = np.transpose(x, (2, 0, 1))[None]
         e = self.sess.run(None, {self.inp: x})[0][0].astype(np.float64)
         return e / (np.linalg.norm(e) + 1e-12)
 
 
-def cos(a, b):
-    return float(a @ b)
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--norm', type=float, default=127.5,
-                    choices=[127.5, 128.0])
+                    choices=[127.5, 128.0],
+                    help='scaling divisor when --no-probe (channel order RGB)')
+    ap.add_argument('--no-probe', action='store_true',
+                    help='skip preprocessing probe; use --norm config')
     args = ap.parse_args()
 
     persons = [n for n in range(1, 13) if n != 9]  # p09: NO_PAIR (see docstring)
@@ -158,35 +181,77 @@ def main():
         return 2
     print('[arc](calibrate) provenance OK (sha256 == publisher oid)')
 
-    arc = ArcFace(args.norm)
-    emb_raw, emb_gen = {}, {}
-    for n in range(1, 13):
-        rp = os.path.join(UP, f'person_{n:02d}.png')
-        gp = gen_path(n)
-        for store, p in ((emb_raw, rp), (emb_gen, gp)):
-            img = cv2.imread(p)
-            e = arc.embed(img) if img is not None else None
-            store[n] = e
-            if e is None:
-                print(f'[arc](calibrate) p{n:02d} NO_EMBED {os.path.basename(p)}')
+    arc = ArcFace()
 
-    genuine = [cos(emb_raw[n], emb_gen[n]) for n in persons
-               if emb_raw[n] is not None and emb_gen[n] is not None]
-    impostor = [cos(emb_raw[i], emb_gen[j]) for i in persons for j in persons
-                if i != j and emb_raw[i] is not None and emb_gen[j] is not None]
-    g = np.array(genuine); im = np.array(impostor)
-    have = [n for n in persons
-            if emb_raw[n] is not None and emb_gen[n] is not None]
+    # Align once per image; embeddings/probe reuse aligned faces.
+    aligned_raw, aligned_gen = {}, {}
+    for n in range(1, 13):
+        for store, p in ((aligned_raw, os.path.join(UP, f'person_{n:02d}.png')),
+                         (aligned_gen, gen_path(n))):
+            img = cv2.imread(p)
+            store[n] = align112(img) if img is not None else None
+            if store[n] is None:
+                print(f'[arc](calibrate) p{n:02d} NO_ALIGN {os.path.basename(p)}')
+
+    # Preprocessing probe: choose (channel order, scaling) by measured
+    # genuine separation on the first genuine pairs — never assumed.
+    probe_persons = [n for n in persons
+                     if aligned_raw[n] is not None
+                     and aligned_gen[n] is not None][:4]
+    if args.no_probe or not probe_persons:
+        cfg = ('RGB', args.norm, False)
+        print(f'[arc](calibrate) preprocessing forced: {cfg}')
+    else:
+        scored = []
+        for cand in CONFIGS:
+            vals = [cos(arc.embed_aligned(aligned_raw[n], cand),
+                        arc.embed_aligned(aligned_gen[n], cand))
+                    for n in probe_persons]
+            scored.append((float(np.mean(vals)), cand, vals))
+            print(f'[arc](calibrate) probe cfg={cand} genuine_mean='
+                  f'{scored[-1][0]:.3f} vals={[round(v, 3) for v in vals]}')
+        scored.sort(reverse=True)
+        cfg = scored[0][1]
+        print(f'[arc](calibrate) preprocessing CHOSEN by probe: {cfg} '
+              f'(inspect this table on first real-weights run)')
+
+    emb_raw = {n: (arc.embed_aligned(a, cfg) if a is not None else None)
+               for n, a in aligned_raw.items()}
+    emb_gen = {n: (arc.embed_aligned(a, cfg) if a is not None else None)
+               for n, a in aligned_gen.items()}
+    for n in range(1, 13):
+        if emb_raw[n] is None:
+            print(f'[arc](calibrate) p{n:02d} NO_EMBED raw')
+        if emb_gen[n] is None:
+            print(f'[arc](calibrate) p{n:02d} NO_EMBED gen')
+
+    # Symmetry manifest: stats ONLY on persons with BOTH embeds.
+    raw_ok = [n for n in persons if emb_raw[n] is not None]
+    gen_ok = [n for n in persons if emb_gen[n] is not None]
+    have = [n for n in persons if emb_raw[n] is not None
+            and emb_gen[n] is not None]
+    raw_only = sorted(set(raw_ok) - set(have))
+    gen_only = sorted(set(gen_ok) - set(have))
     uniq = len(have) * (len(have) - 1) // 2
-    per = {n: sum(1 for j in have if j != n) * 2 for n in have}
-    print(f'[arc](calibrate) manifest: persons_with_both_embeds={have} '
-          f'unique_identity_pairs={uniq} directed_comparisons={len(im)} '
-          f'per_person_impostor_counts={per}')
-    if len(have) < len(persons):
-        print('[arc](calibrate) WARNING manifest imbalance: dropped '
-              f'{sorted(set(persons) - set(have))} — ROC/Youden are '
-              'computed on the covered subset only; do not generalize')
-    print(f'[arc](calibrate) norm={args.norm} genuine n={len(g)} '
+    per = {n: 2 * (len(have) - 1) for n in have}
+    print(f'[arc](calibrate) symmetry manifest: raw_present={raw_ok} '
+          f'gen_present={gen_ok} symmetric_subset={have} '
+          f'raw_only={raw_only} gen_only={gen_only} '
+          f'symmetric={not raw_only and not gen_only}')
+    print(f'[arc](calibrate) unique_identity_pairs={uniq} '
+          f'directed_comparisons={len(have) * (len(have) - 1)} '
+          f'per_person_impostor_counts={per} (comparisons cluster by '
+          f'identity — not independent trials)')
+    if not have:
+        print('[arc](calibrate) NO_GENUINE_PAIRS: symmetric subset empty — '
+              'inspect NO_ALIGN/NO_EMBED above before any threshold talk')
+        return 3
+
+    genuine = [cos(emb_raw[n], emb_gen[n]) for n in have]
+    impostor = [cos(emb_raw[i], emb_gen[j]) for i in have for j in have
+                if i != j]
+    g = np.array(genuine); im = np.array(impostor)
+    print(f'[arc](calibrate) cfg={cfg} genuine n={len(g)} '
           f'min={g.min():.3f} mean={g.mean():.3f} | impostor n={len(im)} '
           f'max={im.max():.3f} mean={im.mean():.3f}')
     if g.min() > im.max():
@@ -198,11 +263,14 @@ def main():
         best = max(grid, key=lambda t: (g >= t).mean() + (im < t).mean())
         print(f'[arc](calibrate) OVERLAP: best Youden threshold = {best:.3f} '
               f'FRR={(g < best).mean():.3f} FAR={(im >= best).mean():.3f} — '
-              f'if separation is poor, retry with --norm {128.0 if args.norm == 127.5 else 127.5}')
-    print('[arc](calibrate) keep dlib gate until this calibration is '
-          're-run on the shipped final faces (cosines not comparable)')
+              'inspect probe table / norm before trusting this threshold')
+    print('[arc](calibrate) keep dlib gate until step-4 quadrant agreement '
+          'on final faces is reviewed (cosines not comparable)')
     return 0
 
 
 if __name__ == '__main__':
     sys.exit(main())
+EOF
+python3 -m py_compile skills/castle-inpaint-refine/scripts/arcface_calibrate.py && echo COMPILE_OK
+PYTHONPATH=/tmp/pylibs:/tmp/idpkgs timeout 600 python3 skills/castle-inpaint-refine/scripts/arcface_calibrate.py 2>/dev/null; echo "exit=$?"
