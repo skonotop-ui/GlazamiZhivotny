@@ -1,0 +1,196 @@
+arcface inspect archive captured_at_utc=20261227T053958Z
+model=skills/castle-inpaint-refine/models/arcfaceresnet100-11-int8.onnx sha256=c625ca68a422418c48aa84f73341337e0a92b111f327909005d1eec07c95f936 size=65764892
+=== RUN1 inspect (no --dequant) ===
+IR version: 3 | Producer: onnx.quantize 0.1.0
+Opsets: {'ai.onnx': 11, 'com.microsoft': 1}
+Nodes: 459 | Initializers: 1184
+
+Top operators:
+  ai.onnx:QLinearConv: 103
+  ai.onnx:QuantizeLinear: 101
+  ai.onnx:DequantizeLinear: 100
+  ai.onnx:BatchNormalization: 51
+  ai.onnx:PRelu: 50
+  com.microsoft:QLinearAdd: 50
+  ai.onnx:Sub: 1
+  ai.onnx:Mul: 1
+  ai.onnx:Flatten: 1
+  ai.onnx:QLinearMatMul: 1
+
+Scale tensors: 360 | Zero-point tensors: 360
+  SCALE _mulscalar0_scale: shape=(), dtype=float32, min=0.0078125, max=0.0078125
+  SCALE ConvBnFusion_W_conv0_weight_scale: shape=(64,), dtype=float32, min=3.73685e-07, max=0.00426688
+  SCALE bn0_scale: shape=(), dtype=float32, min=0.0140801, max=0.0140801
+  SCALE relu0_scale: shape=(), dtype=float32, min=0.00965309, max=0.00965309
+  SCALE ConvBnFusion_W_stage1_unit1_conv1sc_weight_scale: shape=(64,), dtype=float32, min=6.7517e-07, max=0.0163149
+  SCALE stage1_unit1_sc_scale: shape=(), dtype=float32, min=0.0175564, max=0.0175564
+  SCALE stage1_unit1_bn1_scale: shape=(), dtype=float32, min=0.0293221, max=0.0293221
+  SCALE ConvBnFusion_W_stage1_unit1_conv1_weight_scale: shape=(64,), dtype=float32, min=0.000565849, max=0.00416416
+  SCALE stage1_unit1_bn2_scale: shape=(), dtype=float32, min=0.0237371, max=0.0237371
+  SCALE stage1_unit1_relu1_scale: shape=(), dtype=float32, min=0.0101296, max=0.0101296
+  SCALE ConvBnFusion_W_stage1_unit1_conv2_weight_scale: shape=(64,), dtype=float32, min=2.7595e-06, max=0.00323422
+  SCALE stage1_unit1_bn3_scale: shape=(), dtype=float32, min=0.0225802, max=0.0225802
+  SCALE _plus0_scale: shape=(), dtype=float32, min=0.0237924, max=0.0237924
+  SCALE stage1_unit2_bn1_scale: shape=(), dtype=float32, min=0.00976069, max=0.00976069
+  SCALE ConvBnFusion_W_stage1_unit2_conv1_weight_scale: shape=(64,), dtype=float32, min=1.36638e-05, max=0.0025295
+  SCALE stage1_unit2_bn2_scale: shape=(), dtype=float32, min=0.0160811, max=0.0160811
+  SCALE stage1_unit2_relu1_scale: shape=(), dtype=float32, min=0.0102631, max=0.0102631
+  SCALE ConvBnFusion_W_stage1_unit2_conv2_weight_scale: shape=(64,), dtype=float32, min=1.18382e-06, max=0.00312584
+  SCALE stage1_unit2_bn3_scale: shape=(), dtype=float32, min=0.0184579, max=0.0184579
+  SCALE _plus1_scale: shape=(), dtype=float32, min=0.025554, max=0.025554
+  SCALE stage1_unit3_bn1_scale: shape=(), dtype=float32, min=0.0168208, max=0.0168208
+  SCALE ConvBnFusion_W_stage1_unit3_conv1_weight_scale: shape=(64,), dtype=float32, min=0.00053396, max=0.00239065
+  SCALE stage1_unit3_bn2_scale: shape=(), dtype=float32, min=0.0208417, max=0.0208417
+  SCALE stage1_unit3_relu1_scale: shape=(), dtype=float32, min=0.0105018, max=0.0105018
+  SCALE ConvBnFusion_W_stage1_unit3_conv2_weight_scale: shape=(64,), dtype=float32, min=2.47169e-06, max=0.00788569
+  SCALE stage1_unit3_bn3_scale: shape=(), dtype=float32, min=0.0364898, max=0.0364898
+  SCALE _plus2_scale: shape=(), dtype=float32, min=0.0544915, max=0.0544915
+  SCALE ConvBnFusion_W_stage2_unit1_conv1sc_weight_scale: shape=(128,), dtype=float32, min=2.99911e-07, max=0.00497092
+  SCALE stage2_unit1_sc_scale: shape=(), dtype=float32, min=0.0273557, max=0.0273557
+  SCALE stage2_unit1_bn1_scale: shape=(), dtype=float32, min=0.0264094, max=0.0264094
+  ZP    _mulscalar0_zero_point: shape=(), dtype=uint8, unique=[128]
+  ZP    ConvBnFusion_W_conv0_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    bn0_zero_point: shape=(), dtype=uint8, unique=[120]
+  ZP    relu0_zero_point: shape=(), dtype=uint8, unique=[58]
+  ZP    ConvBnFusion_W_stage1_unit1_conv1sc_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    stage1_unit1_sc_zero_point: shape=(), dtype=uint8, unique=[145]
+  ZP    stage1_unit1_bn1_zero_point: shape=(), dtype=uint8, unique=[89]
+  ZP    ConvBnFusion_W_stage1_unit1_conv1_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    stage1_unit1_bn2_zero_point: shape=(), dtype=uint8, unique=[151]
+  ZP    stage1_unit1_relu1_zero_point: shape=(), dtype=uint8, unique=[12]
+  ZP    ConvBnFusion_W_stage1_unit1_conv2_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    stage1_unit1_bn3_zero_point: shape=(), dtype=uint8, unique=[144]
+  ZP    _plus0_zero_point: shape=(), dtype=uint8, unique=[150]
+  ZP    stage1_unit2_bn1_zero_point: shape=(), dtype=uint8, unique=[136]
+  ZP    ConvBnFusion_W_stage1_unit2_conv1_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    stage1_unit2_bn2_zero_point: shape=(), dtype=uint8, unique=[139]
+  ZP    stage1_unit2_relu1_zero_point: shape=(), dtype=uint8, unique=[73]
+  ZP    ConvBnFusion_W_stage1_unit2_conv2_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    stage1_unit2_bn3_zero_point: shape=(), dtype=uint8, unique=[132]
+  ZP    _plus1_zero_point: shape=(), dtype=uint8, unique=[140]
+  ZP    stage1_unit3_bn1_zero_point: shape=(), dtype=uint8, unique=[135]
+  ZP    ConvBnFusion_W_stage1_unit3_conv1_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    stage1_unit3_bn2_zero_point: shape=(), dtype=uint8, unique=[127]
+  ZP    stage1_unit3_relu1_zero_point: shape=(), dtype=uint8, unique=[0]
+  ZP    ConvBnFusion_W_stage1_unit3_conv2_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    stage1_unit3_bn3_zero_point: shape=(), dtype=uint8, unique=[41]
+  ZP    _plus2_zero_point: shape=(), dtype=uint8, unique=[66]
+  ZP    ConvBnFusion_W_stage2_unit1_conv1sc_weight_zero_point: shape=(128,), dtype=int8, unique=[0]
+  ZP    stage2_unit1_sc_zero_point: shape=(), dtype=uint8, unique=[120]
+  ZP    stage2_unit1_bn1_zero_point: shape=(), dtype=uint8, unique=[84]
+
+Quantized / QLinear nodes sample:
+  _mulscalar0_conv0_QuantizeLinear [QuantizeLinear] inputs=['_mulscalar0', '_mulscalar0_scale', '_mulscalar0_zero_point'] -> outputs=['_mulscalar0_conv0_QuantizeLinear']
+  conv0_quant [QLinearConv] inputs=['_mulscalar0_conv0_QuantizeLinear', '_mulscalar0_scale', '_mulscalar0_zero_point', 'ConvBnFusion_W_conv0_weight_quantized', 'ConvBnFusion_W_conv0_weight_scale', 'ConvBnFusion_W_conv0_weight_zero_point', 'bn0_scale', 'bn0_zero_point', 'ConvBnFusion_BN_B_bn0_beta_quantized'] -> outputs=['bn0_quantized']
+  bn0_conv0_DequantizeLinear [DequantizeLinear] inputs=['bn0_quantized', 'bn0_scale', 'bn0_zero_point'] -> outputs=['bn0']
+  relu0_stage1_unit1_conv1sc_QuantizeLinear [QuantizeLinear] inputs=['relu0', 'relu0_scale', 'relu0_zero_point'] -> outputs=['relu0_stage1_unit1_conv1sc_QuantizeLinear']
+  stage1_unit1_bn1_stage1_unit1_conv1_QuantizeLinear [QuantizeLinear] inputs=['stage1_unit1_bn1', 'stage1_unit1_bn1_scale', 'stage1_unit1_bn1_zero_point'] -> outputs=['stage1_unit1_bn1_stage1_unit1_conv1_QuantizeLinear']
+  stage1_unit1_conv1sc_quant [QLinearConv] inputs=['relu0_stage1_unit1_conv1sc_QuantizeLinear', 'relu0_scale', 'relu0_zero_point', 'ConvBnFusion_W_stage1_unit1_conv1sc_weight_quantized', 'ConvBnFusion_W_stage1_unit1_conv1sc_weight_scale', 'ConvBnFusion_W_stage1_unit1_conv1sc_weight_zero_point', 'stage1_unit1_sc_scale', 'stage1_unit1_sc_zero_point', 'ConvBnFusion_BN_B_stage1_unit1_sc_beta_quantized'] -> outputs=['stage1_unit1_sc_quantized']
+  stage1_unit1_conv1_quant [QLinearConv] inputs=['stage1_unit1_bn1_stage1_unit1_conv1_QuantizeLinear', 'stage1_unit1_bn1_scale', 'stage1_unit1_bn1_zero_point', 'ConvBnFusion_W_stage1_unit1_conv1_weight_quantized', 'ConvBnFusion_W_stage1_unit1_conv1_weight_scale', 'ConvBnFusion_W_stage1_unit1_conv1_weight_zero_point', 'stage1_unit1_bn2_scale', 'stage1_unit1_bn2_zero_point', 'ConvBnFusion_BN_B_stage1_unit1_bn2_beta_quantized'] -> outputs=['stage1_unit1_bn2_quantized']
+  stage1_unit1_bn2_stage1_unit1_conv1_DequantizeLinear [DequantizeLinear] inputs=['stage1_unit1_bn2_quantized', 'stage1_unit1_bn2_scale', 'stage1_unit1_bn2_zero_point'] -> outputs=['stage1_unit1_bn2']
+  stage1_unit1_relu1_stage1_unit1_conv2_QuantizeLinear [QuantizeLinear] inputs=['stage1_unit1_relu1', 'stage1_unit1_relu1_scale', 'stage1_unit1_relu1_zero_point'] -> outputs=['stage1_unit1_relu1_stage1_unit1_conv2_QuantizeLinear']
+  stage1_unit1_conv2_quant [QLinearConv] inputs=['stage1_unit1_relu1_stage1_unit1_conv2_QuantizeLinear', 'stage1_unit1_relu1_scale', 'stage1_unit1_relu1_zero_point', 'ConvBnFusion_W_stage1_unit1_conv2_weight_quantized', 'ConvBnFusion_W_stage1_unit1_conv2_weight_scale', 'ConvBnFusion_W_stage1_unit1_conv2_weight_zero_point', 'stage1_unit1_bn3_scale', 'stage1_unit1_bn3_zero_point', 'ConvBnFusion_BN_B_stage1_unit1_bn3_beta_quantized'] -> outputs=['stage1_unit1_bn3_quantized']
+  _plus0_quant [QLinearAdd] inputs=['stage1_unit1_bn3_quantized', 'stage1_unit1_bn3_scale', 'stage1_unit1_bn3_zero_point', 'stage1_unit1_sc_quantized', 'stage1_unit1_sc_scale', 'stage1_unit1_sc_zero_point', '_plus0_scale', '_plus0_zero_point'] -> outputs=['_plus0_quantized']
+  _plus0__plus0_DequantizeLinear [DequantizeLinear] inputs=['_plus0_quantized', '_plus0_scale', '_plus0_zero_point'] -> outputs=['_plus0']
+  stage1_unit2_bn1_stage1_unit2_conv1_QuantizeLinear [QuantizeLinear] inputs=['stage1_unit2_bn1', 'stage1_unit2_bn1_scale', 'stage1_unit2_bn1_zero_point'] -> outputs=['stage1_unit2_bn1_stage1_unit2_conv1_QuantizeLinear']
+  stage1_unit2_conv1_quant [QLinearConv] inputs=['stage1_unit2_bn1_stage1_unit2_conv1_QuantizeLinear', 'stage1_unit2_bn1_scale', 'stage1_unit2_bn1_zero_point', 'ConvBnFusion_W_stage1_unit2_conv1_weight_quantized', 'ConvBnFusion_W_stage1_unit2_conv1_weight_scale', 'ConvBnFusion_W_stage1_unit2_conv1_weight_zero_point', 'stage1_unit2_bn2_scale', 'stage1_unit2_bn2_zero_point', 'ConvBnFusion_BN_B_stage1_unit2_bn2_beta_quantized'] -> outputs=['stage1_unit2_bn2_quantized']
+  stage1_unit2_bn2_stage1_unit2_conv1_DequantizeLinear [DequantizeLinear] inputs=['stage1_unit2_bn2_quantized', 'stage1_unit2_bn2_scale', 'stage1_unit2_bn2_zero_point'] -> outputs=['stage1_unit2_bn2']
+  stage1_unit2_relu1_stage1_unit2_conv2_QuantizeLinear [QuantizeLinear] inputs=['stage1_unit2_relu1', 'stage1_unit2_relu1_scale', 'stage1_unit2_relu1_zero_point'] -> outputs=['stage1_unit2_relu1_stage1_unit2_conv2_QuantizeLinear']
+  stage1_unit2_conv2_quant [QLinearConv] inputs=['stage1_unit2_relu1_stage1_unit2_conv2_QuantizeLinear', 'stage1_unit2_relu1_scale', 'stage1_unit2_relu1_zero_point', 'ConvBnFusion_W_stage1_unit2_conv2_weight_quantized', 'ConvBnFusion_W_stage1_unit2_conv2_weight_scale', 'ConvBnFusion_W_stage1_unit2_conv2_weight_zero_point', 'stage1_unit2_bn3_scale', 'stage1_unit2_bn3_zero_point', 'ConvBnFusion_BN_B_stage1_unit2_bn3_beta_quantized'] -> outputs=['stage1_unit2_bn3_quantized']
+  _plus1_quant [QLinearAdd] inputs=['stage1_unit2_bn3_quantized', 'stage1_unit2_bn3_scale', 'stage1_unit2_bn3_zero_point', '_plus0_quantized', '_plus0_scale', '_plus0_zero_point', '_plus1_scale', '_plus1_zero_point'] -> outputs=['_plus1_quantized']
+  _plus1__plus1_DequantizeLinear [DequantizeLinear] inputs=['_plus1_quantized', '_plus1_scale', '_plus1_zero_point'] -> outputs=['_plus1']
+  stage1_unit3_bn1_stage1_unit3_conv1_QuantizeLinear [QuantizeLinear] inputs=['stage1_unit3_bn1', 'stage1_unit3_bn1_scale', 'stage1_unit3_bn1_zero_point'] -> outputs=['stage1_unit3_bn1_stage1_unit3_conv1_QuantizeLinear']
+  stage1_unit3_conv1_quant [QLinearConv] inputs=['stage1_unit3_bn1_stage1_unit3_conv1_QuantizeLinear', 'stage1_unit3_bn1_scale', 'stage1_unit3_bn1_zero_point', 'ConvBnFusion_W_stage1_unit3_conv1_weight_quantized', 'ConvBnFusion_W_stage1_unit3_conv1_weight_scale', 'ConvBnFusion_W_stage1_unit3_conv1_weight_zero_point', 'stage1_unit3_bn2_scale', 'stage1_unit3_bn2_zero_point', 'ConvBnFusion_BN_B_stage1_unit3_bn2_beta_quantized'] -> outputs=['stage1_unit3_bn2_quantized']
+  stage1_unit3_bn2_stage1_unit3_conv1_DequantizeLinear [DequantizeLinear] inputs=['stage1_unit3_bn2_quantized', 'stage1_unit3_bn2_scale', 'stage1_unit3_bn2_zero_point'] -> outputs=['stage1_unit3_bn2']
+  stage1_unit3_relu1_stage1_unit3_conv2_QuantizeLinear [QuantizeLinear] inputs=['stage1_unit3_relu1', 'stage1_unit3_relu1_scale', 'stage1_unit3_relu1_zero_point'] -> outputs=['stage1_unit3_relu1_stage1_unit3_conv2_QuantizeLinear']
+  stage1_unit3_conv2_quant [QLinearConv] inputs=['stage1_unit3_relu1_stage1_unit3_conv2_QuantizeLinear', 'stage1_unit3_relu1_scale', 'stage1_unit3_relu1_zero_point', 'ConvBnFusion_W_stage1_unit3_conv2_weight_quantized', 'ConvBnFusion_W_stage1_unit3_conv2_weight_scale', 'ConvBnFusion_W_stage1_unit3_conv2_weight_zero_point', 'stage1_unit3_bn3_scale', 'stage1_unit3_bn3_zero_point', 'ConvBnFusion_BN_B_stage1_unit3_bn3_beta_quantized'] -> outputs=['stage1_unit3_bn3_quantized']
+  _plus2_quant [QLinearAdd] inputs=['stage1_unit3_bn3_quantized', 'stage1_unit3_bn3_scale', 'stage1_unit3_bn3_zero_point', '_plus1_quantized', '_plus1_scale', '_plus1_zero_point', '_plus2_scale', '_plus2_zero_point'] -> outputs=['_plus2_quantized']
+  _plus2__plus2_DequantizeLinear [DequantizeLinear] inputs=['_plus2_quantized', '_plus2_scale', '_plus2_zero_point'] -> outputs=['_plus2']
+  stage2_unit1_conv1sc_quant [QLinearConv] inputs=['_plus2_quantized', '_plus2_scale', '_plus2_zero_point', 'ConvBnFusion_W_stage2_unit1_conv1sc_weight_quantized', 'ConvBnFusion_W_stage2_unit1_conv1sc_weight_scale', 'ConvBnFusion_W_stage2_unit1_conv1sc_weight_zero_point', 'stage2_unit1_sc_scale', 'stage2_unit1_sc_zero_point', 'ConvBnFusion_BN_B_stage2_unit1_sc_beta_quantized'] -> outputs=['stage2_unit1_sc_quantized']
+  stage2_unit1_bn1_stage2_unit1_conv1_QuantizeLinear [QuantizeLinear] inputs=['stage2_unit1_bn1', 'stage2_unit1_bn1_scale', 'stage2_unit1_bn1_zero_point'] -> outputs=['stage2_unit1_bn1_stage2_unit1_conv1_QuantizeLinear']
+  stage2_unit1_conv1_quant [QLinearConv] inputs=['stage2_unit1_bn1_stage2_unit1_conv1_QuantizeLinear', 'stage2_unit1_bn1_scale', 'stage2_unit1_bn1_zero_point', 'ConvBnFusion_W_stage2_unit1_conv1_weight_quantized', 'ConvBnFusion_W_stage2_unit1_conv1_weight_scale', 'ConvBnFusion_W_stage2_unit1_conv1_weight_zero_point', 'stage2_unit1_bn2_scale', 'stage2_unit1_bn2_zero_point', 'ConvBnFusion_BN_B_stage2_unit1_bn2_beta_quantized'] -> outputs=['stage2_unit1_bn2_quantized']
+  stage2_unit1_bn2_stage2_unit1_conv1_DequantizeLinear [DequantizeLinear] inputs=['stage2_unit1_bn2_quantized', 'stage2_unit1_bn2_scale', 'stage2_unit1_bn2_zero_point'] -> outputs=['stage2_unit1_bn2']
+run1_exit=0
+=== RUN2 inspect --dequant --top-k 15 ===
+IR version: 3 | Producer: onnx.quantize 0.1.0
+Opsets: {'ai.onnx': 11, 'com.microsoft': 1}
+Nodes: 459 | Initializers: 1184
+
+Top operators:
+  ai.onnx:QLinearConv: 103
+  ai.onnx:QuantizeLinear: 101
+  ai.onnx:DequantizeLinear: 100
+  ai.onnx:BatchNormalization: 51
+  ai.onnx:PRelu: 50
+  com.microsoft:QLinearAdd: 50
+  ai.onnx:Sub: 1
+  ai.onnx:Mul: 1
+  ai.onnx:Flatten: 1
+  ai.onnx:QLinearMatMul: 1
+
+Scale tensors: 360 | Zero-point tensors: 360
+  SCALE _mulscalar0_scale: shape=(), dtype=float32, min=0.0078125, max=0.0078125
+  SCALE ConvBnFusion_W_conv0_weight_scale: shape=(64,), dtype=float32, min=3.73685e-07, max=0.00426688
+  SCALE bn0_scale: shape=(), dtype=float32, min=0.0140801, max=0.0140801
+  SCALE relu0_scale: shape=(), dtype=float32, min=0.00965309, max=0.00965309
+  SCALE ConvBnFusion_W_stage1_unit1_conv1sc_weight_scale: shape=(64,), dtype=float32, min=6.7517e-07, max=0.0163149
+  SCALE stage1_unit1_sc_scale: shape=(), dtype=float32, min=0.0175564, max=0.0175564
+  SCALE stage1_unit1_bn1_scale: shape=(), dtype=float32, min=0.0293221, max=0.0293221
+  SCALE ConvBnFusion_W_stage1_unit1_conv1_weight_scale: shape=(64,), dtype=float32, min=0.000565849, max=0.00416416
+  SCALE stage1_unit1_bn2_scale: shape=(), dtype=float32, min=0.0237371, max=0.0237371
+  SCALE stage1_unit1_relu1_scale: shape=(), dtype=float32, min=0.0101296, max=0.0101296
+  SCALE ConvBnFusion_W_stage1_unit1_conv2_weight_scale: shape=(64,), dtype=float32, min=2.7595e-06, max=0.00323422
+  SCALE stage1_unit1_bn3_scale: shape=(), dtype=float32, min=0.0225802, max=0.0225802
+  SCALE _plus0_scale: shape=(), dtype=float32, min=0.0237924, max=0.0237924
+  SCALE stage1_unit2_bn1_scale: shape=(), dtype=float32, min=0.00976069, max=0.00976069
+  SCALE ConvBnFusion_W_stage1_unit2_conv1_weight_scale: shape=(64,), dtype=float32, min=1.36638e-05, max=0.0025295
+  ZP    _mulscalar0_zero_point: shape=(), dtype=uint8, unique=[128]
+  ZP    ConvBnFusion_W_conv0_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    bn0_zero_point: shape=(), dtype=uint8, unique=[120]
+  ZP    relu0_zero_point: shape=(), dtype=uint8, unique=[58]
+  ZP    ConvBnFusion_W_stage1_unit1_conv1sc_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    stage1_unit1_sc_zero_point: shape=(), dtype=uint8, unique=[145]
+  ZP    stage1_unit1_bn1_zero_point: shape=(), dtype=uint8, unique=[89]
+  ZP    ConvBnFusion_W_stage1_unit1_conv1_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    stage1_unit1_bn2_zero_point: shape=(), dtype=uint8, unique=[151]
+  ZP    stage1_unit1_relu1_zero_point: shape=(), dtype=uint8, unique=[12]
+  ZP    ConvBnFusion_W_stage1_unit1_conv2_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+  ZP    stage1_unit1_bn3_zero_point: shape=(), dtype=uint8, unique=[144]
+  ZP    _plus0_zero_point: shape=(), dtype=uint8, unique=[150]
+  ZP    stage1_unit2_bn1_zero_point: shape=(), dtype=uint8, unique=[136]
+  ZP    ConvBnFusion_W_stage1_unit2_conv1_weight_zero_point: shape=(64,), dtype=int8, unique=[0]
+
+Quantized / QLinear nodes sample:
+  _mulscalar0_conv0_QuantizeLinear [QuantizeLinear] inputs=['_mulscalar0', '_mulscalar0_scale', '_mulscalar0_zero_point'] -> outputs=['_mulscalar0_conv0_QuantizeLinear']
+  conv0_quant [QLinearConv] inputs=['_mulscalar0_conv0_QuantizeLinear', '_mulscalar0_scale', '_mulscalar0_zero_point', 'ConvBnFusion_W_conv0_weight_quantized', 'ConvBnFusion_W_conv0_weight_scale', 'ConvBnFusion_W_conv0_weight_zero_point', 'bn0_scale', 'bn0_zero_point', 'ConvBnFusion_BN_B_bn0_beta_quantized'] -> outputs=['bn0_quantized']
+  bn0_conv0_DequantizeLinear [DequantizeLinear] inputs=['bn0_quantized', 'bn0_scale', 'bn0_zero_point'] -> outputs=['bn0']
+  relu0_stage1_unit1_conv1sc_QuantizeLinear [QuantizeLinear] inputs=['relu0', 'relu0_scale', 'relu0_zero_point'] -> outputs=['relu0_stage1_unit1_conv1sc_QuantizeLinear']
+  stage1_unit1_bn1_stage1_unit1_conv1_QuantizeLinear [QuantizeLinear] inputs=['stage1_unit1_bn1', 'stage1_unit1_bn1_scale', 'stage1_unit1_bn1_zero_point'] -> outputs=['stage1_unit1_bn1_stage1_unit1_conv1_QuantizeLinear']
+  stage1_unit1_conv1sc_quant [QLinearConv] inputs=['relu0_stage1_unit1_conv1sc_QuantizeLinear', 'relu0_scale', 'relu0_zero_point', 'ConvBnFusion_W_stage1_unit1_conv1sc_weight_quantized', 'ConvBnFusion_W_stage1_unit1_conv1sc_weight_scale', 'ConvBnFusion_W_stage1_unit1_conv1sc_weight_zero_point', 'stage1_unit1_sc_scale', 'stage1_unit1_sc_zero_point', 'ConvBnFusion_BN_B_stage1_unit1_sc_beta_quantized'] -> outputs=['stage1_unit1_sc_quantized']
+  stage1_unit1_conv1_quant [QLinearConv] inputs=['stage1_unit1_bn1_stage1_unit1_conv1_QuantizeLinear', 'stage1_unit1_bn1_scale', 'stage1_unit1_bn1_zero_point', 'ConvBnFusion_W_stage1_unit1_conv1_weight_quantized', 'ConvBnFusion_W_stage1_unit1_conv1_weight_scale', 'ConvBnFusion_W_stage1_unit1_conv1_weight_zero_point', 'stage1_unit1_bn2_scale', 'stage1_unit1_bn2_zero_point', 'ConvBnFusion_BN_B_stage1_unit1_bn2_beta_quantized'] -> outputs=['stage1_unit1_bn2_quantized']
+  stage1_unit1_bn2_stage1_unit1_conv1_DequantizeLinear [DequantizeLinear] inputs=['stage1_unit1_bn2_quantized', 'stage1_unit1_bn2_scale', 'stage1_unit1_bn2_zero_point'] -> outputs=['stage1_unit1_bn2']
+  stage1_unit1_relu1_stage1_unit1_conv2_QuantizeLinear [QuantizeLinear] inputs=['stage1_unit1_relu1', 'stage1_unit1_relu1_scale', 'stage1_unit1_relu1_zero_point'] -> outputs=['stage1_unit1_relu1_stage1_unit1_conv2_QuantizeLinear']
+  stage1_unit1_conv2_quant [QLinearConv] inputs=['stage1_unit1_relu1_stage1_unit1_conv2_QuantizeLinear', 'stage1_unit1_relu1_scale', 'stage1_unit1_relu1_zero_point', 'ConvBnFusion_W_stage1_unit1_conv2_weight_quantized', 'ConvBnFusion_W_stage1_unit1_conv2_weight_scale', 'ConvBnFusion_W_stage1_unit1_conv2_weight_zero_point', 'stage1_unit1_bn3_scale', 'stage1_unit1_bn3_zero_point', 'ConvBnFusion_BN_B_stage1_unit1_bn3_beta_quantized'] -> outputs=['stage1_unit1_bn3_quantized']
+  _plus0_quant [QLinearAdd] inputs=['stage1_unit1_bn3_quantized', 'stage1_unit1_bn3_scale', 'stage1_unit1_bn3_zero_point', 'stage1_unit1_sc_quantized', 'stage1_unit1_sc_scale', 'stage1_unit1_sc_zero_point', '_plus0_scale', '_plus0_zero_point'] -> outputs=['_plus0_quantized']
+  _plus0__plus0_DequantizeLinear [DequantizeLinear] inputs=['_plus0_quantized', '_plus0_scale', '_plus0_zero_point'] -> outputs=['_plus0']
+  stage1_unit2_bn1_stage1_unit2_conv1_QuantizeLinear [QuantizeLinear] inputs=['stage1_unit2_bn1', 'stage1_unit2_bn1_scale', 'stage1_unit2_bn1_zero_point'] -> outputs=['stage1_unit2_bn1_stage1_unit2_conv1_QuantizeLinear']
+  stage1_unit2_conv1_quant [QLinearConv] inputs=['stage1_unit2_bn1_stage1_unit2_conv1_QuantizeLinear', 'stage1_unit2_bn1_scale', 'stage1_unit2_bn1_zero_point', 'ConvBnFusion_W_stage1_unit2_conv1_weight_quantized', 'ConvBnFusion_W_stage1_unit2_conv1_weight_scale', 'ConvBnFusion_W_stage1_unit2_conv1_weight_zero_point', 'stage1_unit2_bn2_scale', 'stage1_unit2_bn2_zero_point', 'ConvBnFusion_BN_B_stage1_unit2_bn2_beta_quantized'] -> outputs=['stage1_unit2_bn2_quantized']
+  stage1_unit2_bn2_stage1_unit2_conv1_DequantizeLinear [DequantizeLinear] inputs=['stage1_unit2_bn2_quantized', 'stage1_unit2_bn2_scale', 'stage1_unit2_bn2_zero_point'] -> outputs=['stage1_unit2_bn2']
+
+Dequantizing matching static initializers (best-effort):
+  ConvBnFusion_W_conv0_weight_quantized [scale=ConvBnFusion_W_conv0_weight_scale, zp=ConvBnFusion_W_conv0_weight_zero_point]: int8 (64, 3, 3, 3) -> fp32 [min=-0.29894, max=0.54189, mean=0.001283]
+  ConvBnFusion_W_stage1_unit1_conv1sc_weight_quantized [scale=ConvBnFusion_W_stage1_unit1_conv1sc_weight_scale, zp=ConvBnFusion_W_stage1_unit1_conv1sc_weight_zero_point]: int8 (64, 64, 1, 1) -> fp32 [min=-2.072, max=1.5989, mean=-0.0052152]
+  ConvBnFusion_W_stage1_unit1_conv1_weight_quantized [scale=ConvBnFusion_W_stage1_unit1_conv1_weight_scale, zp=ConvBnFusion_W_stage1_unit1_conv1_weight_zero_point]: int8 (64, 64, 3, 3) -> fp32 [min=-0.37679, max=0.52885, mean=0.00012618]
+  ConvBnFusion_W_stage1_unit1_conv2_weight_quantized [scale=ConvBnFusion_W_stage1_unit1_conv2_weight_scale, zp=ConvBnFusion_W_stage1_unit1_conv2_weight_zero_point]: int8 (64, 64, 3, 3) -> fp32 [min=-0.41075, max=0.32026, mean=-0.00052186]
+  ConvBnFusion_W_stage1_unit2_conv1_weight_quantized [scale=ConvBnFusion_W_stage1_unit2_conv1_weight_scale, zp=ConvBnFusion_W_stage1_unit2_conv1_weight_zero_point]: int8 (64, 64, 3, 3) -> fp32 [min=-0.27297, max=0.32125, mean=0.00016509]
+  ConvBnFusion_W_stage1_unit2_conv2_weight_quantized [scale=ConvBnFusion_W_stage1_unit2_conv2_weight_scale, zp=ConvBnFusion_W_stage1_unit2_conv2_weight_zero_point]: int8 (64, 64, 3, 3) -> fp32 [min=-0.26958, max=0.39698, mean=4.4214e-05]
+  ConvBnFusion_W_stage1_unit3_conv1_weight_quantized [scale=ConvBnFusion_W_stage1_unit3_conv1_weight_scale, zp=ConvBnFusion_W_stage1_unit3_conv1_weight_zero_point]: int8 (64, 64, 3, 3) -> fp32 [min=-0.22233, max=0.30361, mean=0.0005313]
+  ConvBnFusion_W_stage1_unit3_conv2_weight_quantized [scale=ConvBnFusion_W_stage1_unit3_conv2_weight_scale, zp=ConvBnFusion_W_stage1_unit3_conv2_weight_zero_point]: int8 (64, 64, 3, 3) -> fp32 [min=-0.51042, max=1.0015, mean=0.00010458]
+  ConvBnFusion_W_stage2_unit1_conv1sc_weight_quantized [scale=ConvBnFusion_W_stage2_unit1_conv1sc_weight_scale, zp=ConvBnFusion_W_stage2_unit1_conv1sc_weight_zero_point]: int8 (128, 64, 1, 1) -> fp32 [min=-0.63131, max=0.57805, mean=5.8345e-05]
+  ConvBnFusion_W_stage2_unit1_conv1_weight_quantized [scale=ConvBnFusion_W_stage2_unit1_conv1_weight_scale, zp=ConvBnFusion_W_stage2_unit1_conv1_weight_zero_point]: int8 (128, 64, 3, 3) -> fp32 [min=-0.22448, max=0.41924, mean=0.00017547]
+  ConvBnFusion_W_stage2_unit1_conv2_weight_quantized [scale=ConvBnFusion_W_stage2_unit1_conv2_weight_scale, zp=ConvBnFusion_W_stage2_unit1_conv2_weight_zero_point]: int8 (128, 128, 3, 3) -> fp32 [min=-0.47316, max=0.40046, mean=4.0908e-05]
+  ConvBnFusion_W_stage2_unit2_conv1_weight_quantized [scale=ConvBnFusion_W_stage2_unit2_conv1_weight_scale, zp=ConvBnFusion_W_stage2_unit2_conv1_weight_zero_point]: int8 (128, 128, 3, 3) -> fp32 [min=-0.55887, max=0.58658, mean=0.00012975]
+  ConvBnFusion_W_stage2_unit2_conv2_weight_quantized [scale=ConvBnFusion_W_stage2_unit2_conv2_weight_scale, zp=ConvBnFusion_W_stage2_unit2_conv2_weight_zero_point]: int8 (128, 128, 3, 3) -> fp32 [min=-0.50415, max=0.57022, mean=4.3194e-05]
+  ConvBnFusion_W_stage2_unit3_conv1_weight_quantized [scale=ConvBnFusion_W_stage2_unit3_conv1_weight_scale, zp=ConvBnFusion_W_stage2_unit3_conv1_weight_zero_point]: int8 (128, 128, 3, 3) -> fp32 [min=-0.3096, max=0.23578, mean=0.00012357]
+  ConvBnFusion_W_stage2_unit3_conv2_weight_quantized [scale=ConvBnFusion_W_stage2_unit3_conv2_weight_scale, zp=ConvBnFusion_W_stage2_unit3_conv2_weight_zero_point]: int8 (128, 128, 3, 3) -> fp32 [min=-0.49148, max=0.63349, mean=0.00021168]
+run2_exit=0
