@@ -50,7 +50,7 @@ def main():
     mask = np.zeros((H, W), np.float32)
     poly = np.array(POLY_1X, np.float32) * scale
     cv2.fillPoly(mask, [poly.astype(np.int32)], 1.0)
-    mask = cv2.GaussianBlur(mask, (0, 0), 26 * scale)
+    mask = cv2.GaussianBlur(mask, (0, 0), 7 * scale)  # v25: 26px feather made the translucent ghost band before the far row
     # v19: feathered FG hand/goblet exclusions (source hands/goblets
     # in the harvested edit must not bleed through the feather)
     excl = np.zeros((H, W), np.float32)

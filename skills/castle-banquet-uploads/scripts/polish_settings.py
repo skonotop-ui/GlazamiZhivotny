@@ -126,11 +126,17 @@ def main():
     for (x0, y0, x1, y1) in HAND_RECTS:
         cv2.rectangle(mask, (int(x0 * scale), int(y0 * scale)),
                       (int(x1 * scale), int(y1 * scale)), 0.0, -1)
+    # v25: clean the far band beside the bread/candles — the source's
+    # offset far plates ghosted translucent there (user item 3);
+    # centre (bread+candles) and foreground settings untouched.
+    for (_x0, _y0, _x1, _y1) in [(380, 690, 700, 770), (1090, 690, 1410, 770)]:
+        cv2.rectangle(mask, (int(_x0 * scale), int(_y0 * scale)),
+                      (int(_x1 * scale), int(_y1 * scale)), 0.0, -1)
     # source table near-edge sits ~10px above ours at the right lobe:
     # exclude the apron band under the FG-right plate (bar artifact)
     cv2.rectangle(mask, (int(1180 * scale), int(855 * scale)),
                   (int(1420 * scale), int(1008 * scale)), 0.0, -1)
-    mask = cv2.GaussianBlur(mask, (0, 0), 9 * scale)
+    mask = cv2.GaussianBlur(mask, (0, 0), 3.5 * scale)  # v25: 9px feather ghosted far settings
     mask = np.clip(mask, 0, 1)[:, :, None]
     out = fin.astype(np.float32) * (1 - mask) + \
         src_r.astype(np.float32) * mask

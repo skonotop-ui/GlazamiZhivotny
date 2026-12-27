@@ -117,7 +117,9 @@ TAPER = {1: 0.48, 12: 0.48}  # FG pair deep hand taper; v6 diag: global 0.35 can
 # edges/perspective). Tableline at 878/1034 of the cut height measured
 # on bust_cutout(12, side_dir=-1); protector = GrabCut hands+goblet
 # in the lower band (see _p12_wood_keep). Pilot seat only until VIEW.
-WOOD_MASK_TABLELINE = {12: 878 / 1034}  # fraction of cut height
+WOOD_MASK_TABLELINE = {1: 0.81, 2: 0.83, 3: 0.84, 4: 0.86, 5: 0.86,
+                       6: 0.85, 7: 0.84, 8: 0.84, 9: 0.87, 10: 0.88,
+                       11: 0.85, 12: 878 / 1034}  # fraction of cut height, measured per bust (v25 proto sheet)
 STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12: 2.25}  # cut just below gen hands on each side seat (measured hand depths); far row unaffected; p12 1.78->1.95 (audit 2026-12-27: fist bottom sliced); v17 p12 1.95->2.25 so the strip-cut edge falls behind table/chair instead of diagonal across the fur at 2x
 EXT_OV = {1: 1.45, 2: 0.9, 3: 0.9, 4: 1.35, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.75}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30; p04 0.9->1.35 (audit 2026-12-27: fingertips clipped to a fist, natural fingertip dist ~1.14fh); v17 p12 1.2->1.75 so the natural fur contour, not the table-edge clip line, bounds the torso (straight diagonal cut at 2x)
 
@@ -285,6 +287,62 @@ def _p12_wood_keep(cut, m, ov):
     return full.astype(np.float32)
 
 
+def _auto_wood_keep(cut, m, ov):
+    # v25: generic protector for non-p12 seats — GrabCut seeded by
+    # skin/metal components in the lower band (hands/goblets),
+    # prototyped on all 12 cutouts (diag v25_maskproto2_sheet).
+    alpha = (m > 128).astype(np.uint8)
+    fh = float(ov[:, 1].max() - ov[:, 1].min())
+    chin = float(ov[:, 1].max())
+    y0 = int(chin + 0.75 * fh)
+    crop = cut[y0:]
+    am = alpha[y0:]
+    hsv = cv2.cvtColor(cut, cv2.COLOR_BGR2HSV)
+    ycrcb = cv2.cvtColor(cut, cv2.COLOR_BGR2YCrCb)
+    Y, Cr, Cb = cv2.split(ycrcb)
+    _H, S, V = cv2.split(hsv)
+    skin = ((Y > 45) & (Cr >= 130) & (Cr <= 180) & (Cb >= 70) &
+            (Cb <= 135) &
+            ((Cr.astype(int) - Cb.astype(int)) >= 22)).astype(np.uint8)
+    metal = ((S < 95) & (V > 55)).astype(np.uint8)
+    sm = np.maximum(skin, metal)[y0:] * am
+    sm = cv2.morphologyEx(sm, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    mask = np.full(crop.shape[:2], cv2.GC_PR_BGD, np.uint8)
+    num, lab, stats, _c = cv2.connectedComponentsWithStats(sm, 8)
+    fgseed = np.zeros_like(sm)
+    for i in range(1, num):
+        if stats[i, cv2.CC_STAT_AREA] >= 250:
+            fgseed[lab == i] = 1
+            x, y, w, h = [int(v) for v in stats[i, :4]]
+            cv2.rectangle(mask, (max(0, x - 15), max(0, y - 15)),
+                          (min(mask.shape[1], x + w + 15),
+                           min(mask.shape[0], y + h + 15)),
+                          cv2.GC_PR_FGD, -1)
+    mask[fgseed > 0] = cv2.GC_FGD
+    mask[am == 0] = cv2.GC_BGD
+    mask[int(crop.shape[0] * 0.94):, :] = cv2.GC_BGD
+    bgd = np.zeros((1, 65), np.float64)
+    fgd = np.zeros((1, 65), np.float64)
+    try:
+        cv2.grabCut(crop, mask, None, bgd, fgd, 5, cv2.GC_INIT_WITH_MASK)
+        fg = np.where((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD),
+                      1, 0).astype(np.uint8)
+    except Exception:
+        fg = fgseed.copy()
+    fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    num, lab, stats, _c = cv2.connectedComponentsWithStats(fg, 8)
+    keep = np.zeros_like(fg)
+    for i in range(1, num):
+        comp = (lab == i)
+        if stats[i, cv2.CC_STAT_AREA] >= 200 and \
+                np.any(comp & (fgseed > 0)):
+            keep[comp] = 1
+    full = np.zeros_like(alpha)
+    full[y0:] = keep
+    full = cv2.dilate(full, np.ones((9, 9), np.uint8))
+    return full.astype(np.float32)
+
+
 def line_AB(key):
     (x1, y1), (x2, y2) = LINES[key]
     return (np.array([x1, y1], float) * OUT_SCALE,
@@ -337,6 +395,20 @@ def main():
     _tm = np.zeros((H, W), np.float32)
     cv2.fillPoly(_tm, [_topq.astype(np.int32)], 1.0)
     _tex[_tm > 0] = _w[_tm > 0].astype(np.float32)
+    # v25: lift seater tabletop tone toward the polished centre
+    # (measured ratio on the overlap rect) so the single contour
+    # does not seam against polish_tabletop's paste.
+    _ptp = os.path.join(ROOT, 'faces_input', 'clean_start',
+                        'polish_tabletop_source.jpg')
+    _pt = cv2.imread(_ptp)
+    if _pt is not None:
+        _pt = cv2.resize(_pt, (W, H), interpolation=cv2.INTER_LANCZOS4)
+        _rx0, _rx1 = int(700 * OUT_SCALE), int(1100 * OUT_SCALE)
+        _ry0, _ry1 = int(720 * OUT_SCALE), int(850 * OUT_SCALE)
+        _pm = _pt[_ry0:_ry1, _rx0:_rx1].reshape(-1, 3).mean(axis=0).astype(np.float32)
+        _bm = base[_ry0:_ry1, _rx0:_rx1].reshape(-1, 3).mean(axis=0).astype(np.float32)
+        _ratio = np.clip(_pm / np.maximum(_bm, 1.0), 0.85, 1.35)
+        _tex[_tm > 0] = np.clip(_tex[_tm > 0] * _ratio[None, :], 0, 255)
     _apq = np.array([[173, 853], [1678, 853], [1678, 913],
                      [173, 913]], np.float32) * OUT_SCALE
     _platea = np.array([[700, 885], [1100, 885], [1100, 935],
@@ -401,7 +473,9 @@ def main():
                            interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
         keep_w = None
         if n in WOOD_MASK_TABLELINE:
-            keep_w = cv2.resize(_p12_wood_keep(cut, m, ov), (w2, h2),
+            _keeper = _p12_wood_keep(cut, m, ov) if n == 12 else \
+                _auto_wood_keep(cut, m, ov)
+            keep_w = cv2.resize(_keeper, (w2, h2),
                                 interpolation=cv2.INTER_LINEAR)
         alpha = cv2.GaussianBlur(alpha, (0, 0), 1.4 * OUT_SCALE)
         alpha = ft.guided_alpha(fig, alpha,
@@ -526,7 +600,8 @@ def main():
             _rem = np.zeros((h2, keep_w.shape[1]), np.float32)
             _rem[_trow:, :] = np.clip(1.0 - keep_w[_trow:, :], 0.0, 1.0)
             _rem = cv2.GaussianBlur(_rem, (0, 0),
-                                    max(1.0, 0.012 * faceH_t))
+                                    max(1.0, (0.06 if n in (5, 6, 7, 8)
+                                              else 0.012) * faceH_t))  # v25: far torso mask edge feathered wider
             alpha = alpha * (1.0 - _rem)
             print(f'[receding] p{n:02d} wood-mask pilot row {_trow}')
         if direction != 0 and n not in WOOD_MASK_TABLELINE:
