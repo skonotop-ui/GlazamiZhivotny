@@ -92,11 +92,16 @@ no GitHub CDN), `github.com` / `codeload.github.com` / `api.github.com`
 (git clone path, e.g. LaMa split repo), `registry.npmjs.org` (unused here).
 
 Worth adding, in priority order:
-1. `objects.githubusercontent.com` — GitHub release assets (currently
-   curl 35): would allow a manual `buffalo_s.zip` ArcFace fetch
-   (stronger verifier than dlib, recipe above) and other
-   release-hosted weights. `download_models.py` deliberately does not
-   auto-attempt blocked downloads.
+1. `objects.githubusercontent.com` **and**
+   `cdn-lfs.githubusercontent.com` — GitHub release assets + Git LFS
+   endpoints (currently curl 35 / HTTP 000). BOTH are required:
+   `git lfs pull` for the preferred ArcFace route (onnx/models) talks
+   to LFS endpoints, not only the objects host; opening one host
+   alone still fails at the LFS stage (audit 2026-12-26). Would also
+   allow a manual `buffalo_s.zip` ArcFace fetch (stronger verifier
+   than dlib, recipe above) and other release-hosted weights.
+   `download_models.py` deliberately does not auto-attempt blocked
+   downloads.
 2. `huggingface.co` + `cdn-lfs.huggingface.co` — main model-mirror
    ecosystem: InsightFace ArcFace ONNX (buffalo_l), ESRGAN/CodeFormer
    weights, inpainting models. Only embeddings are actually needed now.

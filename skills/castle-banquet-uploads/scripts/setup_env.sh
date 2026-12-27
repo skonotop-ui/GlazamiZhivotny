@@ -12,7 +12,7 @@ if python3 -c "import cv2, mediapipe, onnxruntime, dlib" 2>/dev/null; then
 fi
 echo "[setup_env] installing stack into /tmp/pylibs + /tmp/idpkgs ..."
 python3 -m pip install -q --target /tmp/pylibs \
-  opencv-python-headless==4.10.0.84 numpy==1.26.4 mediapipe==0.10.21 onnxruntime==1.19.2
+  opencv-python-headless==4.10.0.84 numpy==1.26.4 mediapipe==0.10.21 onnxruntime==1.19.2 onnx==1.16.2
 # mediapipe transitively installs opencv-contrib (non-headless, needs
 # libGL.so.1) which shadows the headless build -> remove and reinstall
 # headless with --no-deps (proven fix, 2026-12-26).

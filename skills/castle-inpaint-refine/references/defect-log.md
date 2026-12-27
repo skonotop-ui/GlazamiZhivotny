@@ -952,3 +952,31 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   tests.yml runs compile_check.sh as its own step (bare runner: deps
   absent => SKIP line in log + summary, BLOCKED path unverified there —
   stated, never silent).
+
+## 2026-12-26 — weights-path corrections (user audit of the UNBLOCK message)
+- Correction 1 (my simplification): git lfs pull needs BOTH
+  objects.githubusercontent.com AND cdn-lfs.githubusercontent.com;
+  opening one host alone still fails at the LFS stage. README UNBLOCK
+  #1 amended accordingly.
+- Correction 2 (my overpromise): "calibration in the same turn after a
+  manual file" is CONDITIONAL — attachment limits for a 65.76 MB binary
+  in this interface are unknown, and runtime deps must be present.
+  Verified present now: cv2 4.10.0, mediapipe 0.10.21, onnxruntime
+  1.19.2, dlib 20.0.1; onnx was MISSING -> onnx==1.16.2 installed into
+  /tmp/pylibs and pinned in setup_env.sh (opset manifest now possible).
+  Fallbacks if one 65 MB attachment is rejected: split parts (sha256
+  after reassembly still gates integrity), or an external run whose
+  output manifest is treated as EXTERNAL evidence only (labelled, not
+  sandbox-verified; gate promotion still requires a sandbox re-run).
+- Runtime contract pinned in harness EXPECTED_OPSET=11 /
+  EXPECT_INPUT_TYPE='tensor(float)' with CONTRACT_MATCH/MISMATCH
+  printed at load and abort on mismatch — a manually supplied file
+  cannot silently substitute opset/input (sha gate pins bytes; the
+  contract pins interpretation). Contract code unexercised until
+  weights exist (BLOCKED path verified; __init__ path compile-only).
+- Stop-step decision (user question): neither egress raising (platform
+  allowlist, not reachable from inside) nor a local run (no weights, no
+  file) is unilaterally available; preparedness is now complete
+  (deps + contract + both-hosts recipe), so the harness rests at the
+  BLOCKED gate by design until UNBLOCK #1 (both hosts) or a file
+  delivery that fits the interface.

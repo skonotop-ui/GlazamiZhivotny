@@ -112,6 +112,11 @@ MODEL = os.path.join(ROOT, 'skills', 'castle-inpaint-refine', 'models',
                      'arcfaceresnet100-11-int8.onnx')
 EXPECT_SHA = ('c625ca68a422418c48aa84f73341337e0a92b111f327909005d1eec07c95f936')
 EXPECT_SIZE = 65764892
+# Target runtime contract (pinned; sha256 already pins the exact bytes,
+# this guards the interpretation): ai.onnx opset 11, float32 NCHW input
+# with a 112 dimension. Mismatch aborts before any embedding is computed.
+EXPECT_OPSET = 11
+EXPECT_INPUT_TYPE = 'tensor(float)'
 UP = os.path.join(ROOT, 'faces_input', 'new_20261226')
 TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.6963],
                      [56.0252, 71.7366], [41.5493, 92.3655],
@@ -164,25 +169,39 @@ class ArcFace:
         import onnxruntime as ort
         self.sess = ort.InferenceSession(MODEL, providers=['CPUExecutionProvider'])
         self.inp = self.sess.get_inputs()[0].name
-        # Manifest: record opset + IO tensors so "same sha256" is tied
-        # to the exact runtime contract assumed here (input NCHW 112).
+        # Manifest + contract assert: record opset/IO and abort on any
+        # mismatch with the ONE target runtime contract, so a manually
+        # supplied file cannot silently substitute a different
+        # opset/input than the calibration assumes.
         try:
             import onnx
             proto = onnx.load(MODEL, load_external_data=False)
             opsets = {o.domain or 'ai.onnx': o.version
                       for o in proto.opset_import}
             print(f'[arc](calibrate) model manifest opsets={opsets}')
+            if opsets.get('ai.onnx') != EXPECT_OPSET:
+                print(f'[arc](calibrate) CONTRACT_MISMATCH opset '
+                      f'{opsets.get("ai.onnx")} != expected {EXPECT_OPSET} — aborting')
+                sys.exit(2)
+        except SystemExit:
+            raise
         except Exception as e:
-            print(f'[arc](calibrate) model manifest opset unavailable ({e})')
+            print(f'[arc](calibrate) model manifest opset UNVERIFIABLE ({e}) '
+                  '— contract check degraded to IO tensors only')
         for io in self.sess.get_inputs():
             print(f'[arc](calibrate) model manifest input {io.name} '
                   f'shape={io.shape} type={io.type}')
-            if 112 not in [d for d in io.shape if isinstance(d, int)]:
-                print('[arc](calibrate) WARNING input shape has no 112 '
-                      'dimension — alignment/template mismatch, stop')
+            if io.type != EXPECT_INPUT_TYPE or \
+                    112 not in [d for d in io.shape if isinstance(d, int)]:
+                print(f'[arc](calibrate) CONTRACT_MISMATCH input '
+                      f'{io.name} type={io.type} shape={io.shape} '
+                      f'(expected {EXPECT_INPUT_TYPE} with 112) — aborting')
+                sys.exit(2)
         for oo in self.sess.get_outputs():
             print(f'[arc](calibrate) model manifest output {oo.name} '
                   f'shape={oo.shape} type={oo.type}')
+        print('[arc](calibrate) CONTRACT_MATCH: opset/input as expected '
+              '(sha gate already pins exact bytes)')
 
     def embed_aligned(self, face_bgr, cfg):
         order, norm, unit = cfg
