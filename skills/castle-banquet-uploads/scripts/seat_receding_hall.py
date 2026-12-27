@@ -104,6 +104,7 @@ EYE_Y = {1: 489, 2: 504, 3: 511, 4: 516, 5: 518, 6: 518, 7: 518,
          8: 518, 9: 516, 10: 511, 11: 504, 12: 489}  # 1x eye-line targets (user 3584x2016 /2); horizon y535
 ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 FAR_NOELLIPSE = (5, 6, 7, 8)  # v29: segmentation alpha for the whole far row (ellipse union slices garments AND lets the frame-wide bottom strip through; frame-edge cuts are re-shaped by _far_frame_trim instead)
+CHAIR_SEATS = {1: (2.5, -0.35, -0.35), 12: (2.5, -0.35, 0.35)}  # v30b pilot tuned: rail above shoulders wider than head (v30 pilot rail hid behind torso, slat fragments only)  # v30 pilot (user-authorized): whole-image chair backs behind FG end guests; (width_fh, top_offset_fh rel slot cy, centre_offset_fh outward)
 # below-chin warp overrides (horiz compression k, shear cap in faceH).
 # Side seats use TURNED busts (person_NN_side_gen.jpg, generated
 # 2026-12-26 after the user lifted the no-new-crops ban: torso turned
@@ -480,6 +481,37 @@ def main():
     # feather. Texture = plate tabletop/apron/legs warped by the
     # plane homography plate-quad -> new-quad. No annex patches.
     # Drawn before figures; busts composite over it.
+    # v30: whole-image chair backs (photo cutout asset, not coded
+    # slats) behind the FG end guests p01/p12, who still float after
+    # v29. Pasted BEFORE the table contour (table covers seat and
+    # lower slats) and before all figures (torsos cover the centre).
+    # Pilot seats CHAIR_SEATS only; extended only after VIEW.
+    global CHAIR
+    if CHAIR is None:
+        CHAIR = cv2.imread(os.path.join(ROOT, 'faces_input', 'clean_start',
+                                        'chair_back_cutout.png'),
+                           cv2.IMREAD_UNCHANGED)
+        assert CHAIR is not None and CHAIR.shape[2] == 4
+    for _cn, (_cwfh, _topfh, _offfh) in CHAIR_SEATS.items():
+        _s = slotmap[_cn]
+        _ccx, _ccy, _cfh = _s[1] * OUT_SCALE, _s[2] * OUT_SCALE, _s[3] * OUT_SCALE
+        _cw = int(round(_cwfh * _cfh))
+        _chh = int(round(_cw * CHAIR.shape[0] / CHAIR.shape[1]))
+        _cx0 = int(round(_ccx + _offfh * _cfh - _cw / 2))
+        _cy0 = int(round(_ccy + _topfh * _cfh))
+        _ch = cv2.resize(CHAIR, (_cw, _chh), interpolation=cv2.INTER_AREA)
+        _ca = cv2.GaussianBlur(_ch[:, :, 3].astype(np.float32) / 255.0,
+                               (0, 0), 1.0 * OUT_SCALE)
+        _xs0, _xs1 = max(0, _cx0), min(W, _cx0 + _cw)
+        _ys0, _ys1 = max(0, _cy0), min(H, _cy0 + _chh)
+        if _xs1 <= _xs0 or _ys1 <= _ys0:
+            continue
+        _sub = _ch[_ys0 - _cy0:_ys1 - _cy0, _xs0 - _cx0:_xs1 - _cx0]
+        _a3 = _ca[_ys0 - _cy0:_ys1 - _cy0, _xs0 - _cx0:_xs1 - _cx0][:, :, None]
+        canvas[_ys0:_ys1, _xs0:_xs1] = (
+            canvas[_ys0:_ys1, _xs0:_xs1] * (1 - _a3) +
+            _sub[:, :, :3].astype(np.float32) * np.array([0.84, 0.95, 1.05], np.float32) * _a3)  # warmth tint to scene (asset reads grey otherwise)
+        print(f'[receding] chair-back p{_cn:02d} {_cw}x{_chh} @({_cx0},{_cy0})')
     _tex = base.astype(np.float32).copy()
     _topq = np.array([[700, 630], [1150, 630], [1678, 853],
                       [173, 853]], np.float32) * OUT_SCALE

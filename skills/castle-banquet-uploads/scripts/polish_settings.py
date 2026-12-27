@@ -222,6 +222,28 @@ def main():
     bh, bw = ba.shape[:2]
     out[by0:by0 + bh, bx0:bx0 + bw] = \
         roi.astype(np.float32) * ba + out[by0:by0 + bh, bx0:bx0 + bw] * (1 - ba)
+    # --- v30: food abundance (user-authorized): two smaller loaf clones
+    # from the same GrabCut loaf (one flipped) with contact shadows, in
+    # the open tabletop between the FG chargers and the candles.
+    for _lcx, _lcy, _lw, _flip in [(758, 768, 95, False), (1108, 762, 95, True)]:
+        shadow(sc(_lcx), sc(_lcy + 26), sc(_lw * 0.5), sc(10), 0.30)
+        _tw2 = sc(_lw)
+        _th2 = max(2, int(round(bh * _tw2 / bw)))
+        _interp = cv2.INTER_AREA if _tw2 < bw else cv2.INTER_LINEAR
+        _r2 = cv2.resize(roi, (_tw2, _th2), interpolation=_interp)
+        _a2 = cv2.resize(ba, (_tw2, _th2), interpolation=_interp)
+        if _flip:
+            _r2 = _r2[:, ::-1]
+            _a2 = _a2[:, ::-1]
+        _x0 = sc(_lcx) - _tw2 // 2
+        _y0 = sc(_lcy) - _th2 // 2
+        _xa, _ya = max(0, _x0), max(0, _y0)
+        _xb, _yb = min(W, _x0 + _tw2), min(H, _y0 + _th2)
+        if _xb > _xa and _yb > _ya:
+            _aa = _a2[_ya - _y0:_yb - _y0, _xa - _x0:_xb - _x0][:, :, None]  # resize drops the singleton channel
+            out[_ya:_yb, _xa:_xb] = \
+                _r2[_ya - _y0:_yb - _y0, _xa - _x0:_xb - _x0].astype(np.float32) * _aa + \
+                out[_ya:_yb, _xa:_xb] * (1 - _aa)
     # --- candles on saucers (plate sprite darkened as holder dish)
     # v28 (user): saucer FIRST, candle anchored by its bottom-centre
     # point on the saucer; right candle moved away from the bread.
