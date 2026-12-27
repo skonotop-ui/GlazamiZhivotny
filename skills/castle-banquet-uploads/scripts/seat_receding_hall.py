@@ -42,7 +42,7 @@ import face_tools as ft  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 BG = os.path.join(ROOT, 'faces_input', 'clean_start',
-                  'castle_hall_clean_v6.jpg')
+                  'castle_hall_clean_v7.jpg')
 _arg = sys.argv[1].rstrip('x') if len(sys.argv) > 1 else '1'
 try:
     OUT_SCALE = float(_arg)
