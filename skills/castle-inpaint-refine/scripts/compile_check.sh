@@ -25,6 +25,7 @@ if python3 -c "import cv2" 2>/dev/null; then
       exit 1
     fi
   fi
+  python3 -c "import onnx; print('[compile_check] onnx', onnx.__version__, 'present')" 2>/dev/null || echo "[compile_check] onnx MISSING (run setup_env.sh; opset manifest degrades to unavailable)"
   echo "[compile_check] smoke OK (--help + BLOCKED exit2)"
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     echo "arcface smoke: EXECUTED (--help + BLOCKED exit2) in this runner" >> "$GITHUB_STEP_SUMMARY"

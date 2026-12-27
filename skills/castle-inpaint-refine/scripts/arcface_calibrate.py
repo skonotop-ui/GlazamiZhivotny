@@ -167,6 +167,9 @@ def cos(a, b):
 class ArcFace:
     def __init__(self):
         import onnxruntime as ort
+        print(f'[arc](calibrate) model manifest onnxruntime={ort.__version__} '
+              '(int8 semantics can vary by runtime version; sha pins the '
+              'publisher file, probe+tails remain mandatory)')
         self.sess = ort.InferenceSession(MODEL, providers=['CPUExecutionProvider'])
         self.inp = self.sess.get_inputs()[0].name
         # Manifest + contract assert: record opset/IO and abort on any

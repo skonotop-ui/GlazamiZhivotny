@@ -980,3 +980,33 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   (deps + contract + both-hosts recipe), so the harness rests at the
   BLOCKED gate by design until UNBLOCK #1 (both hosts) or a file
   delivery that fits the interface.
+
+## 2026-12-26 — Path-2 delivery protocol pre-registered (user question)
+- DECISION: if the 65.76 MB weights file does not fit the chat
+  interface whole, it is delivered in PARTS in this chat (not demoted
+  to external evidence): user splits with a per-part sha256 list +
+  part count + total size; each part is verified on arrival, parts are
+  reassembled in order, and the assembled file must pass the SAME
+  provenance gate (size 65,764,892 and sha256 == publisher oid
+  c625ca68...) before calibration runs. Per-part sha localizes any
+  truncation/permutation to one chunk instead of failing only at the
+  end; interface timeout/size limits per part remain a delivery risk
+  acknowledged upfront.
+- External JSON evidence (user-side run output) is ONLY the fallback
+  if chunked delivery also fails: it stays labelled EXTERNAL/
+  UNVERIFIED and cannot promote the gate — sandbox re-run on the
+  sha-verified file is required for promotion. No silent substitution
+  of external numbers for sandbox calibration.
+- Reproducibility nuance (user): /tmp installs are ephemeral per
+  sandbox recreation; setup_env.sh is the source of truth (onnx==1.16.2
+  now pinned there). compile_check smoke now prints onnx
+  present/missing explicitly so a bare environment is visible, not
+  silently degraded (opset manifest prints UNVERIFIABLE when absent).
+- int8 residual (user): CONTRACT_MATCH checks schema (opset/input),
+  not quantization semantics; sha pins the exact publisher file, and
+  onnxruntime version is now printed in the model manifest (pinned
+  1.19.2 in setup_env). Probe table + genuine/impostor tails remain
+  mandatory on first run regardless of contract match.
+- Redirect note (user): git lfs pull redirect chains are irrelevant to
+  integrity because the harness sha256+size gate runs on the downloaded
+  file afterwards; a corrupted/substituted object fails there.
