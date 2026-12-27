@@ -775,3 +775,33 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
 - Preview: faces_output/preview_fargrade_AB.jpg (non-canonical).
   Canon finals untouched. Proper adoption route if approved: fix the
   seater grade statistic (face-based) rather than a post-hoc patch.
+
+## 2026-12-26 — variant (b) clean run: face-oval grade statistic — measured, NOT adopted (backlog)
+- Design run exactly as specified: seater grade statistic switched from
+  whole-figure mask to shrunk (x0.85) FACE_OVAL intersection, formula and
+  clip [0.80,1.02] unchanged; full rebuild (seater 1x+2x ->
+  polish_tabletop -> polish_settings). Pre-registered adoption criteria:
+  far-row oval spread <=1.30, gate drop <=0.01/min>=.949, clean
+  face->neck transition at 100% on 2x.
+- Measured: lumF hit the 0.80 lower clip for 11/12 seats (only p02 0.884):
+  face-vs-BG-behind-head ratios are all below clip because the background
+  behind heads is dark hall/fireplace. Far oval medians: p05 147->125,
+  p06 96=, p07 100=, p08 87=; spread 1.69->1.437 FAIL (<=1.30 required).
+  Side ovals also darkened: p02 134->105, p03 134->105, p12 142->117,
+  p01 73->71. Gate PASS (all final_emb >=.952; worst drops p05 -.002,
+  p12 -.003). Face->neck transitions clean on p05/p01 100% crops
+  (uniform scalar, no spatial mask). Visual gain on far band: modest.
+- VERDICT per user condition: gain below threshold -> (b) to BACKLOG,
+  frozen canon restored byte-identical (md5 1x d8fc5c9f.., 2x 1b81c48b..),
+  seater patch reverted. Evidence: faces_output/preview_b_facegrade_AB.jpg.
+- Root-cause refinement: the aggregation bug was only half the story.
+  BG-matching as the grade TARGET cannot fix peer spread (all far heads
+  sit against similarly dark BG -> uniform clip). Correct future design
+  ("b2"): peer-group normalization inside the seater — pre-pass oval
+  medians per depth-row group (far p05-p08; side rows by seat depth),
+  per-figure factor to group median clamped, applied pre-composite with
+  an oval-derived feathered mask; same guardrails (spread, gate, hood
+  contrast, neck transition). Post-hoc preview fargrade_ab.py already
+  proved the peer target works (spread 1.16, gate PASS) but stays
+  non-canonical per architecture rule. Cycle closed on (c): frozen canon
+  until ArcFace egress + clean p09 source (the two architectural gates).
