@@ -371,13 +371,31 @@ def main():
         if direction != 0:
             # darken the remaining gen-tabletop strip toward the dark
             # hall-table tone (audit defects 1/3: light-oak patches)
-            # v18: strip darkened harder and earlier (0.38@1.50fh ->
-            # 0.52@1.35fh) — the light gen-tabletop strip below the
-            # FG hands read as a flat light rectangle (priority 2)
+            # v21: tone-match the strip to the plate wood measured
+            # beside the seat at the same rows (v18 uniform 0.52
+            # still left a foreign-tabletop rectangle around hands;
+            # user probe review 2026-12-27 priority 1)
             _g = np.clip((rows - (chin_s + 1.35 * faceH_t)) /
                          (0.55 * faceH_t), 0.0, 1.0)
-            fig = np.clip(fig.astype(np.float32) *
-                          (1.0 - 0.52 * _g[:, None, None]), 0, 255).astype(np.uint8)
+            _y0e = int(round(fcy - ocy * scale))
+            _r0 = max(0, _y0e + int(chin_s + 1.50 * faceH_t))
+            _r1 = min(H, _y0e + int(chin_s + 2.10 * faceH_t))
+            _c0 = max(0, int(fcx - 1.2 * faceH_t))
+            _c1 = min(W, int(fcx + 1.2 * faceH_t))
+            _fr0 = int(chin_s + 1.50 * faceH_t)
+            _fr1 = min(fig.shape[0], int(chin_s + 2.10 * faceH_t))
+            _ratio = np.array([0.48, 0.48, 0.48], np.float32)
+            if _r1 > _r0 and _c1 > _c0 and _fr1 > _fr0:
+                _fm = alpha[_fr0:_fr1] > 0.5
+                if _fm.sum() > 100:
+                    _tgt = base[_r0:_r1, _c0:_c1].reshape(-1, 3).mean(axis=0).astype(np.float32)
+                    _srcm = fig[_fr0:_fr1][_fm].reshape(-1, 3).mean(axis=0).astype(np.float32)
+                    _ratio = np.clip(_tgt / np.maximum(_srcm, 1.0),
+                                     0.45, 1.0)
+            fig = np.clip(fig.astype(np.float32)
+                          * (1.0 - _g[:, None, None]
+                             * (1.0 - _ratio[None, None, :])),
+                          0, 255).astype(np.uint8)
         x0 = int(round(fcx - ocx_s)) - pad_l; y0 = int(round(fcy - ocy * scale))
         # clip by signed distance to the seat's table-edge line
         A, Bp = line_AB(ekey)
