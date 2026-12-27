@@ -151,6 +151,14 @@ def _draw_chair(canvas, cx1x, top1x, w1x):
     for _r in np.where((_a0 > 0.25).any(axis=1))[0]:
         _xs = np.where(_a0[_r] > 0.25)[0]
         _panel[_r, _xs.min():_xs.max() + 1] = 1.0
+    # v18: blur the panel silhouette and taper its bottom third away
+    # — the hard row-span rectangle read as a flat block over the
+    # floor at the frame corners (critique pass priority 4)
+    _panel = cv2.GaussianBlur(_panel, (0, 0), 2.2 * OUT_SCALE)
+    _ph = _panel.shape[0]
+    _tap = np.clip((_ph - np.arange(_ph, dtype=np.float32))
+                   / max(2.0, 0.35 * _ph), 0.0, 1.0)
+    _panel = _panel * _tap[:, None]
     _pa = (_panel * _fade[:, None] * 0.97)[:, :, None]
     # panel colour from the slat wood itself (median where alpha~1):
     # per-pixel rgb in the gaps is the beige asset background, which
@@ -191,8 +199,12 @@ def main():
     for _s in SLOTS:
         _n, _cx, _cy, _fh, _ek, _dir = _s
         if _dir != 0:
+            # v18: FG pair chairs narrower and lower so the top rail
+            # corner no longer protrudes past the p12/p01 shoulder
+            _cw = 1.78 if _n in (1, 12) else 2.11
+            _ct = 0.42 if _n in (1, 12) else 0.32
             _draw_chair(canvas, _cx + 0.11 * _fh * (1 if _cx >= 896 else -1),
-                        _cy + 0.32 * _fh, 2.11 * _fh)
+                        _cy + _ct * _fh, _cw * _fh)
     for n in ORDER:
         _, cx0, cy0, fh0, ekey, direction = slotmap[n]
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
@@ -308,13 +320,23 @@ def main():
             _soft = np.clip(0.5 + (_cut - rows) /
                             max(2.0, faceH_t * _rw), 0.0, 1.0)
             alpha = alpha * _soft[:, None].astype(np.float32)
+        if n == 12:
+            # v18: soften the fur silhouette itself — the straight
+            # diagonal source contour against the wall read as a cut
+            # (critique priority 5); face interior alpha stays 1
+            _b = cv2.GaussianBlur(alpha, (0, 0),
+                                  max(2.0, faceH_t * 0.10))
+            alpha = alpha * np.clip(_b * 1.5, 0.0, 1.0)
         if direction != 0:
             # darken the remaining gen-tabletop strip toward the dark
             # hall-table tone (audit defects 1/3: light-oak patches)
-            _g = np.clip((rows - (chin_s + 1.50 * faceH_t)) /
+            # v18: strip darkened harder and earlier (0.38@1.50fh ->
+            # 0.52@1.35fh) — the light gen-tabletop strip below the
+            # FG hands read as a flat light rectangle (priority 2)
+            _g = np.clip((rows - (chin_s + 1.35 * faceH_t)) /
                          (0.55 * faceH_t), 0.0, 1.0)
             fig = np.clip(fig.astype(np.float32) *
-                          (1.0 - 0.38 * _g[:, None, None]), 0, 255).astype(np.uint8)
+                          (1.0 - 0.52 * _g[:, None, None]), 0, 255).astype(np.uint8)
         x0 = int(round(fcx - ocx_s)) - pad_l; y0 = int(round(fcy - ocy * scale))
         # clip by signed distance to the seat's table-edge line
         A, Bp = line_AB(ekey)

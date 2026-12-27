@@ -25,9 +25,13 @@ SRC = os.path.join(ROOT, 'faces_input', 'clean_start',
 # mask polygon in 1792x1008 (1x) coords: tabletop centre below hands.
 # Top edge y=705 clears far-row fingertips; left notch hugs below
 # p03's hand (bottom ~775 at x<=685); right edge clears p11's fist.
-POLY_1X = [(700, 710), (1100, 710), (1128, 800), (1155, 905),
-           (1275, 985), (575, 985), (455, 905), (478, 835),
-           (565, 792), (695, 768)]
+# v18 (critique pass): bottom corners extended under the FG hands
+# (left to x300, right via (1360,830)) so the light gen-strip below
+# p01/p12 hands is covered by the same harvested tabletop wood
+# instead of reading as a flat light rectangle.
+POLY_1X = [(700, 710), (1100, 710), (1128, 800), (1360, 830),
+           (1500, 900), (1480, 985), (300, 985), (330, 905),
+           (478, 835), (565, 792), (695, 768)]
 
 
 def main():
