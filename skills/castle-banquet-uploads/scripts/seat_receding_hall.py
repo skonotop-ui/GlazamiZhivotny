@@ -73,6 +73,7 @@ OUT = os.path.join(ROOT, 'faces_output',
                    'masterpiece_hall_costumed.jpg' if OUT_SCALE == 1 else
                    f'masterpiece_hall_costumed_{OUT_SCALE:g}x.jpg')
 BASE_W, BASE_H = 1792, 1008
+_STAGE_DUMP = os.environ.get('SEATER_STAGE_DUMP')  # v29: env-gated stage dumps (native/placed alpha + after-insert canvas crop); no pixel effect when unset
 
 # Table edge segments in 1792x1008 coords (measured on the 1280x720
 # v3 generation, x1.4): L/R long edges, F far short edge. The table
@@ -102,6 +103,7 @@ SLOTS = [  # v24 user perspective pass (2026-12-27): cx/fh from
 EYE_Y = {1: 489, 2: 504, 3: 511, 4: 516, 5: 518, 6: 518, 7: 518,
          8: 518, 9: 516, 10: 511, 11: 504, 12: 489}  # 1x eye-line targets (user 3584x2016 /2); horizon y535
 ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
+FAR_NOELLIPSE = (5, 6, 7, 8)  # v29: segmentation alpha for the whole far row (ellipse union slices garments AND lets the frame-wide bottom strip through; frame-edge cuts are re-shaped by _far_frame_trim instead)
 # below-chin warp overrides (horiz compression k, shear cap in faceH).
 # Side seats use TURNED busts (person_NN_side_gen.jpg, generated
 # 2026-12-26 after the user lifted the no-new-crops ban: torso turned
@@ -361,6 +363,51 @@ def _auto_wood_keep(cut, m, ov):
     return full.astype(np.float32)
 
 
+def _far_frame_trim(cut, m, seed):
+    # v29 (stage diagnosis in diag_resid/v20/v29/): far-row generated
+    # busts fill their source frame, so segmentation alpha touches the
+    # crop borders over long runs (measured native: p07 left edge x=0
+    # for 363 rows; ellipse versions 13-22% of torso rows at borders).
+    # bust_cutout returns a tight bbox, so those frame cuts become
+    # ruler-vertical seams after placement (placed-alpha runs @2x:
+    # p05 100/66, p06 75/127, p07 118, p08 108/110 rows at the border).
+    # Ellipse restriction does not fix it (steep ellipse sides + the
+    # same border runs).
+    # v29 first attempt mirror-extended garment texels past the frame
+    # and cut the contour inside the mirrored zone — VIEW showed the
+    # mirrored sleeve as a ghost "butterfly" blob covering p06's cup
+    # and hand (diag_resid/v20/v29/v29_final_2x_p67.jpg). v29b: inset
+    # only. Border-touching rows are cut back into the garment by a
+    # smooth irregular depth (max 0.05*cutW native px, ~9px @1x placed)
+    # so the silhouette boundary vs the neighbour behind is wavy
+    # garment edge, never the frame edge; keep-mask blurred vertically
+    # (sigma 6 rows) blends segment ends into the natural contour.
+    H, W = m.shape[:2]
+    a = (m > 127)
+    lt = np.where(a[:, 0])[0]
+    rt = np.where(a[:, -1])[0]
+    keep = np.ones((H, W), np.float32)
+    rng = np.random.default_rng(seed * 7 + 1)
+    maxd = max(10, int(round(0.05 * W)))
+    for rows, side in ((lt, 'L'), (rt, 'R')):
+        if not len(rows):
+            continue
+        noise = rng.normal(0, 1, H).astype(np.float32)
+        noise = cv2.GaussianBlur(noise.reshape(-1, 1), (1, 0), 9)[:, 0]
+        noise = noise / (np.abs(noise).max() + 1e-6)
+        depth = maxd * np.clip(0.5 + 0.5 * noise, 0.10, 1.0)
+        for r in rows:
+            d = max(2, int(round(depth[r])))
+            if side == 'L':
+                keep[r, :d] = 0.0
+            else:
+                keep[r, W - d:] = 0.0
+    keep = cv2.GaussianBlur(keep, (0, 0), sigmaX=2, sigmaY=6)
+    m2 = np.clip(a.astype(np.float32) * keep * 255.0, 0, 255).astype(np.uint8)
+    print(f'[receding] frame-trim seed={seed} maxd={maxd} Lrows={len(lt)} Rrows={len(rt)}')
+    return cut, m2
+
+
 def line_AB(key):
     (x1, y1), (x2, y2) = LINES[key]
     return (np.array([x1, y1], float) * OUT_SCALE,
@@ -380,7 +427,9 @@ def main():
     figs = {}
     for n in range(1, 13):
         figs[n] = B.bust_cutout(n, side_dir=slotmap[n][5],
-                                no_ellipse=(n == 7))  # v28 trial adopted: segmentation alpha, no ellipse slice
+                                no_ellipse=(n in FAR_NOELLIPSE))  # v29: segmentation alpha far row + frame-edge re-cut below
+        if n in FAR_NOELLIPSE:
+            figs[n] = _far_frame_trim(figs[n][0], figs[n][1], seed=100 + n)
         print(f'[receding] p{n:02d} cut {figs[n][0].shape[1]}x{figs[n][0].shape[0]}')
     # chair backs for ALL side seats (hist pass 2026-12-27: mid seats
     # read as hovering torsos cut by the table edge; drawn before any
@@ -400,11 +449,31 @@ def main():
                         _cy + _ct * _fh, _cw * _fh)
     # v26: erase the plate's own legs under the new contour (clone
     # adjacent floor over them) so only the new four legs show.
-    for (_lx0, _lx1) in [(430, 560), (1255, 1345)]:
+    # v29c: feathered translation-clone floor patch replaces the v26 hard
+    # clone rectangles, the v29 Telea inpaint (pale smear) and the
+    # v29b mirror donor (mirrored grout chevron + seam). Donor = same
+    # rows translated 260px toward the outer side (clean floor tiles,
+    # grout orientation preserved), alpha
+    # feathered sigma 14px, per-channel gain matched on the feather
+    # ring so no patch boundary survives. Zones = plate-leg erases.
+    _fm = np.zeros(canvas.shape[:2], np.float32)
+    _clone = canvas.copy()
+    for (_lx0, _lx1, _mleft) in [(430, 560, True), (1255, 1345, False)]:
         _y0, _y1 = int(925 * OUT_SCALE), int(1008 * OUT_SCALE)
         _x0, _x1 = int(_lx0 * OUT_SCALE), int(_lx1 * OUT_SCALE)
-        _sx0 = _x0 + int(170 * OUT_SCALE)
-        canvas[_y0:_y1, _x0:_x1] = canvas[_y0:_y1, _sx0:_sx0 + (_x1 - _x0)]
+        _w = _x1 - _x0
+        _doff = int((-260 if _mleft else 260) * OUT_SCALE)
+        _clone[_y0:_y1, _x0:_x1] = canvas[_y0:_y1,
+                                          _x0 + _doff:_x1 + _doff]
+        _fm[_y0:_y1, _x0:_x1] = 1.0
+    _fb = cv2.GaussianBlur(_fm, (0, 0), 22 * OUT_SCALE)
+    _ring = (_fb > 0.05) & (_fb < 0.95)
+    if _ring.sum() > 100:
+        _ratio = canvas[_ring].mean(axis=0) / np.maximum(
+            _clone[_ring].mean(axis=0), 1.0)
+        _clone = np.clip(_clone * np.clip(_ratio, 0.7, 1.4)[None, None, :],
+                         0, 255)
+    canvas = _clone * _fb[:, :, None] + canvas * (1 - _fb[:, :, None])
     # v24 (user perspective pass): ONE table contour whole width
     # at the measured corners (far y630 x700-1150, near y853
     # x173-1678), apron + corner legs, alpha 255 inside, 1.2px
@@ -487,48 +556,13 @@ def main():
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
         faceH_t = fh0 * OUT_SCALE
         cut, m = figs[n]
-        if n == 6:  # v28: p07 handled by no-ellipse cutout above
-            # v27 (user): masks WITH MARGIN at the seam edges, native
-            # space. bust_cutout's torso-ellipse union slices p07's
-            # left fur shoulder / p06's right shoulder with straight
-            # segments (bright-bg check v27_p06/p07_bright.jpg; raw
-            # RGB beyond alpha is real garment). Expand alpha into
-            # the shoulder region keeping garment texels (colour
-            # continuation or local texture vs plain wall), with a
-            # jittered reach so the new boundary is irregular fur.
-            _Hc, _Wc = m.shape[:2]
-            _bin = (m <= 127).astype(np.uint8)
-            _dist, _lab = cv2.distanceTransformWithLabels(
-                _bin, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
-            if n == 7:
-                _poly = [(0.0, 0.08), (0.45, 0.10), (0.42, 0.75), (0.0, 0.78)]
-            else:
-                _poly = [(0.55, 0.25), (1.0, 0.28), (1.0, 0.62), (0.58, 0.60)]
-            _reg = np.zeros((_Hc, _Wc), np.uint8)
-            cv2.fillPoly(_reg, [np.array(
-                [(int(px * _Wc), int(py * _Hc)) for px, py in _poly],
-                np.int32)], 1)
-            _rng = np.random.default_rng(7 + n)
-            _noise = _rng.normal(0, 1, _Hc).astype(np.float32)
-            _noise = cv2.GaussianBlur(_noise.reshape(-1, 1), (1, 25), 6)[:, 0]
-            _noise = _noise / (np.abs(_noise).max() + 1e-6)
-            _Drow = 58.0 * (0.7 + 0.6 * _noise)
-            _band = (_dist > 0) & (_dist <= _Drow[:, None])
-            _near_y = (_lab // max(1, _Wc)).astype(int)
-            _near_x = (_lab % max(1, _Wc)).astype(int)
-            _near = cut[_near_y, _near_x].astype(np.float32)
-            _cdiff = np.abs(cut.astype(np.float32) - _near).max(axis=2)
-            _gray = cv2.cvtColor(cut, cv2.COLOR_BGR2GRAY).astype(np.float32)
-            _m1 = cv2.boxFilter(_gray, -1, (15, 15))
-            _m2 = cv2.boxFilter(_gray * _gray, -1, (15, 15))
-            _std = np.sqrt(np.maximum(0.0, _m2 - _m1 * _m1))
-            _keep = _band & (_reg > 0) & ((_cdiff < 60) | (_std > 10))
-            _keepf = np.clip(cv2.GaussianBlur(
-                _keep.astype(np.float32), (0, 0), 3) * 1.5, 0, 1)
-            _ramp = np.clip((_Drow[:, None] - _dist) / 20.0, 0.0, 1.0)
-            _add = (_keepf * _ramp * 255).astype(np.uint8)
-            m = np.maximum(m, _add)
-            print(f'[receding] p{n:02d} native mask-margin px={int(_keep.sum())}')
+        # v29: v27/v28 p06 native mask-margin REMOVED — uniform far-row
+        # no-ellipse segmentation + _far_frame_trim supersedes it (the margin
+        # expansion pushed p06's right alpha run at the crop border from
+        # 41 to 148 native rows, worsening the vertical seam).
+        if _STAGE_DUMP and n in (5, 6, 7, 8):
+            os.makedirs(_STAGE_DUMP, exist_ok=True)
+            cv2.imwrite(os.path.join(_STAGE_DUMP, f'native_alpha_p{n:02d}.png'), m)
         pts = ft.source_landmarks(cut)
         assert pts is not None, n
         ov = np.array([pts[i] for i in ft.FACE_OVAL], float)
@@ -743,6 +777,31 @@ def main():
             continue
         fy0, fy1 = ys0 - y0, ys1 - y0; fx0, fx1 = xs0 - x0, xs1 - x0
         sub_a = alpha[fy0:fy1, fx0:fx1]
+        if n in FAR_NOELLIPSE:
+            # v29c: placed-space frame-edge trim. Native-space trim is
+            # partly undone downstream (guided_alpha + far-row steepen
+            # re-extend alpha to the fig border wherever the border
+            # texel is garment; measured placed border runs persisted:
+            # p05 L 81 rows, p07 L 77 rows @2x). Cut border-touching
+            # rows back here, in placed space, by a smooth meandering
+            # depth (2.5..7px @1x, wavelength ~100+px @2x) so the seam
+            # contour wanders instead of tracking the frame edge.
+            _ph = sub_a.shape[0]
+            _rngp = np.random.default_rng(700 + n)
+            _nn = _rngp.normal(0, 1, _ph).astype(np.float32)
+            _nn = cv2.GaussianBlur(_nn.reshape(-1, 1), (1, 0),
+                                   10 * OUT_SCALE)[:, 0]
+            _nn = _nn / (np.abs(_nn).max() + 1e-6)
+            _dep = (2.5 + 4.5 * (0.5 + 0.5 * _nn)) * OUT_SCALE
+            _r_edge = (w2 - 1) - fx0
+            if fx0 == 0:
+                for _r in np.where(sub_a[:, 0] > 0.3)[0]:
+                    sub_a[_r, :max(1, int(round(_dep[_r])))] = 0.0
+            if 0 <= _r_edge < sub_a.shape[1]:
+                for _r in np.where(sub_a[:, _r_edge] > 0.3)[0]:
+                    _d = max(1, int(round(_dep[_r])))
+                    sub_a[_r, max(0, _r_edge - _d + 1):_r_edge + 1] = 0.0
+            sub_a = cv2.GaussianBlur(sub_a, (0, 0), 0.7 * OUT_SCALE)
         sel = sub_a > 0.5
         f = 1.0
         if sel.sum() > 100:
@@ -783,6 +842,11 @@ def main():
         canvas[ys0:ys1, xs0:xs1] = (canvas[ys0:ys1, xs0:xs1] * (1 - a3) +
                                     figf * a3)
         print(f'[receding] p{n:02d} cx={fcx:.0f} lumF={f:.3f}')
+        if _STAGE_DUMP and n in (5, 6, 7, 8):
+            cv2.imwrite(os.path.join(_STAGE_DUMP, f'placed_alpha_p{n:02d}.png'), (sub_a * 255).astype(np.uint8))
+            _hx = int(faceH_t * 2.2); _cx0 = max(0, int(fcx) - _hx); _cx1 = min(W, int(fcx) + _hx)
+            _cy0 = max(0, int(fcy - faceH_t * 0.8)); _cy1 = min(H, int(fcy + faceH_t * 3.4))
+            cv2.imwrite(os.path.join(_STAGE_DUMP, f'after_insert_p{n:02d}.jpg'), np.clip(canvas[_cy0:_cy1, _cx0:_cx1], 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
     # v20 table-over-busts apron redraw REVERTED after VIEW: pasting
     # the plate's apron/front over the bust bottoms also pasted the
     # plate's floor wedge outside the table tips under the end seats
