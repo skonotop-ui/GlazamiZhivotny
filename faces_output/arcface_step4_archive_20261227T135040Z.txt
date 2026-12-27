@@ -1,0 +1,58 @@
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+W0000 00:00:1798379430.737578    1981 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379430.755502    1983 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379430.767133    1984 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379430.786158    1986 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379430.797301    1982 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379430.805724    1985 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379430.820927    1980 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379432.337929    1980 landmark_projection_calculator.cc:186] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+W0000 00:00:1798379432.517873    1990 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379432.531738    1989 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379433.462289    1992 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379433.480443    1991 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379434.216009    1994 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379434.226203    1994 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379434.918885    1996 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379434.930877    1995 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379435.553684    1998 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379435.561890    1998 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379436.155907    2000 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379436.164926    2000 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379436.762604    2002 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379436.772451    2001 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379437.379694    2004 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379437.387263    2003 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379438.045375    2006 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379438.055137    2005 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379438.508696    2008 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379438.520772    2008 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379439.208647    2010 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379439.216618    2009 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379440.026516    2012 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798379440.038389    2012 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[arcgate] provenance OK (sha256 == publisher oid)
+[arc](calibrate) model manifest onnxruntime=1.19.2 graph_opt_level=99 providers=['CPUExecutionProvider']
+[arc](calibrate) model manifest note: providers list is the session configuration, not per-node placement proof; int8 semantics can still vary — probe+tails remain mandatory
+[arc](calibrate) cpu telemetry flags=['avx2', 'avx512bw', 'avx512f', 'fma', 'sse4_2'] note: host /proc flags only; under VM/container masking these do NOT guarantee ORT kernel dispatch — probe+tails on the actual execution host remain the arbiter
+[arc](calibrate) model manifest opsets={'ai.onnx': 11, 'com.microsoft': 1}
+[arc](calibrate) model manifest input data shape=[1, 3, 112, 112] type=tensor(float)
+[arc](calibrate) model manifest output fc1 shape=[1, 512] type=tensor(float)
+[arc](calibrate) CONTRACT_MATCH: opset/input/providers as expected (sha gate already pins exact bytes; node-level placement remains unproven — probe+tails mandatory)
+[arcgate] final=faces_output/masterpiece_hall_costumed_2x.jpg shape=(2016, 3584, 3) slotf=2.0 cfg=('BGR', 'range255') thr_arc=0.358 thr_dlib=0.85
+p01 arc_final_vs_raw=0.676 dlib_final_vs_raw=0.971 quad=A+D+ fin_align=OK roi_dist=62.6px eye=122.7px second=None verdict=OK
+p02 arc_final_vs_raw=0.709 dlib_final_vs_raw=0.981 quad=A+D+ fin_align=OK roi_dist=50.5px eye=89.8px second=183.8 verdict=OK
+p03 arc_final_vs_raw=0.454 dlib_final_vs_raw=0.953 quad=A+D+ fin_align=OK roi_dist=38.3px eye=79.9px second=None verdict=OK
+p04 arc_final_vs_raw=0.549 dlib_final_vs_raw=0.959 quad=A+D+ fin_align=OK roi_dist=28.6px eye=62.8px second=None verdict=OK
+p05 arc_final_vs_raw=0.594 dlib_final_vs_raw=0.953 quad=A+D+ fin_align=OK roi_dist=27.4px eye=53.9px second=None verdict=OK
+p06 arc_final_vs_raw=0.601 dlib_final_vs_raw=0.972 quad=A+D+ fin_align=OK roi_dist=26.4px eye=47.3px second=None verdict=OK
+p07 arc_final_vs_raw=0.595 dlib_final_vs_raw=0.953 quad=A+D+ fin_align=OK roi_dist=30.3px eye=48.1px second=None verdict=OK
+p08 arc_final_vs_raw=0.689 dlib_final_vs_raw=0.956 quad=A+D+ fin_align=OK roi_dist=28.6px eye=56.7px second=None verdict=OK
+p09 arc_final_vs_raw=-0.035 dlib_final_vs_raw=None quad=BLOCKED_NO_CLEAN_REF fin_align=OK roi_dist=31.7px eye=60.9px second=None verdict=OK
+p10 arc_final_vs_raw=0.578 dlib_final_vs_raw=0.951 quad=A+D+ fin_align=OK roi_dist=41.1px eye=69.9px second=None verdict=OK
+p11 arc_final_vs_raw=0.64 dlib_final_vs_raw=0.951 quad=A+D+ fin_align=OK roi_dist=43.9px eye=86.8px second=147.7 verdict=OK
+p12 arc_final_vs_raw=0.708 dlib_final_vs_raw=0.969 quad=A+D+ fin_align=OK roi_dist=53.8px eye=105.8px second=None verdict=OK
+[arcgate] quadrants={'A+D+': [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12], 'BLOCKED_NO_CLEAN_REF': [9]}
+[arcgate] agreement: A+D+ on 11/11 measurable seats; disagreements: {'BLOCKED_NO_CLEAN_REF': [9]}
+[arcgate] manifest -> /home/user/GlazamiZhivotny/faces_output/arcface_gate_manifest_20261227T135040Z_1963.json
