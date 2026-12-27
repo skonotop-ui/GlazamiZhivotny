@@ -41,13 +41,13 @@ for _d in /tmp/weights_assembly.*; do
     echo "[assemble] sweep skip (live pid $_pid): $_d"; continue
   fi
   echo "[assemble] sweep remove (${_why:-DEAD_PID} pid=${_pid:-}): $_d"
-  rm -rf "$_d"
+  rm -rf "$_d" || echo "[assemble] WARN sweep remove failed: $_d" >&2
 done
 WORK="$(mktemp -d /tmp/weights_assembly.XXXXXX)"
 echo "$$" > "$WORK/pid"
 # Cleanup guard: preserve the original exit code; unique mktemp dir
 # means even SIGKILL (untrappable) cannot collide with the next attempt.
-trap 'rc=$?; { [ -n "${WORK:-}" ] && rm -rf "$WORK"; } || true; exit "$rc"' EXIT
+trap 'rc=$?; if [ -n "${WORK:-}" ] && [ -d "$WORK" ]; then rm -rf "$WORK" || echo "[assemble] WARN cleanup failed: workdir $WORK still present (rc=$rc preserved)" >&2; fi; exit "$rc"' EXIT
 echo "[assemble] workdir=$WORK dest=$DEST"
 NMAN=$(grep -c . "$MANIFEST" || true)
 NFILES=$(find "$PARTS_DIR" -maxdepth 1 -type f | wc -l)
@@ -64,5 +64,5 @@ SHA=$(sha256sum "$WORK/assembled.bin" | awk '{print $1}')
 [ "$SHA" = "$EXPECTED_SHA" ] || fail "assembled sha256 $SHA != publisher oid (truncation/permutation/corruption)"
 mkdir -p "$(dirname "$DEST")"
 mv "$WORK/assembled.bin" "$DEST"
-rm -rf "$WORK"
+rm -rf "$WORK" || echo "[assemble] WARN cleanup failed after success: $WORK" >&2
 echo "[assemble] OK sha256=$SHA -> $DEST"

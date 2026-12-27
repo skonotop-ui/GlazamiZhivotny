@@ -1155,3 +1155,37 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   d8fc5c9f2bb46727f15acc0b2894e189, 2x
   1b81c48b4a7e5d1ca9dbd3735f609d0b — FROZEN, unchanged. BLOCKED
   exit 2 remains штатное until weights arrive.
+
+## 2026-12-26 — arcface harness v11: trap WARN signals, raw unittest evidence, cpuinfo VM caveat, verification order
+- Trap cleanup failures are no longer silenced by bare `|| true`
+  (v10 audit #1): compile_check and assemble EXIT traps guard on the
+  target still existing (no spurious WARN on the consumed-marker
+  happy path) and print a short WARN to stderr on genuine cleanup
+  failure (EACCES/FS) while preserving the original exit code.
+  Sweep/success-path rm in assemble warn likewise.
+- TEST_MODE is a declaration, not a guarantee (v10 audit #2):
+  compile_check now runs the harness unittest and prints its RAW
+  output verbatim between begin/end markers, failing the gate on
+  nonzero exit; CI step summary carries exit code + matched
+  TEST_MODE/OK/skipped lines. Reports MUST quote the raw block
+  (runtime-executed vs skipped=1 stay visibly separate).
+- /proc/cpuinfo under hypervisor/container masking need not match
+  ORT runtime CPUID dispatch (v10 audit #3): manifest now carries
+  cpu_flags_note stating flags are host telemetry only and never
+  guarantee kernel identity; probe+tails on the actual execution
+  host remain the arbiter (restated in code, not only in prose).
+- Verification order (v10 audit #4), pre-registered: after commit,
+  on clean HEAD run (1) unittest raw output, (2) BOTH canon MD5s,
+  (3) git status clean — in that order, stated in the report.
+  MD5-before-unittest or unstated order is a reporting defect.
+- Weights-arrival order (user question, pre-registered): FIRST
+  probe_weights_hosts.sh (transport diagnostics only; HEAD proves
+  reachability, never POST/integrity), THEN integrity gate
+  (sha256+size vs publisher oid inside harness/assemble — the only
+  integrity arbiter), then contract (opset/IO), probe table,
+  tails, threshold, step-4 agreement LAST. If LFS fails again:
+  chunks + per-part sha256 via assemble_weights.sh (hard abort);
+  external JSON alone is EXTERNAL/UNVERIFIED evidence and can
+  never substitute for the weights file or promote a gate.
+- Canon FROZEN unchanged (both hashes verified per order above in
+  the v11 report); BLOCKED exit 2 remains штатное until weights.

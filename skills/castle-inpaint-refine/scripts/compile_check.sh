@@ -17,7 +17,7 @@ if python3 -c "import cv2" 2>/dev/null; then
   _model=skills/castle-inpaint-refine/models/arcfaceresnet100-11-int8.onnx
   if [ ! -f "$_model" ]; then
     _marker="$(mktemp)"; touch "$_marker"
-    trap 'rc=$?; find faces_output -maxdepth 1 -name "arcface_calibration_manifest_*" -newer "$_marker" -delete 2>/dev/null || true; rm -f "$_marker" || true; exit "$rc"' EXIT
+    trap 'rc=$?; if [ -f "$_marker" ]; then find faces_output -maxdepth 1 -name "arcface_calibration_manifest_*" -newer "$_marker" -delete || echo "[compile_check] WARN cleanup failed: smoke-manifest sweep (rc=$rc preserved)" >&2; rm -f "$_marker" || echo "[compile_check] WARN cleanup failed: marker $_marker (rc=$rc preserved)" >&2; fi; exit "$rc"' EXIT
     set +e
     python3 skills/castle-inpaint-refine/scripts/arcface_calibrate.py >/dev/null 2>&1
     _rc=$?
@@ -42,4 +42,20 @@ else
     echo "arcface smoke: NOT executed in this runner (deps unavailable; BLOCKED path unverified here)" >> "$GITHUB_STEP_SUMMARY"
   fi
 fi
+# Raw unittest evidence (v10 audit #2): verbatim output below, never a
+# paraphrase. TEST_MODE marker separates runtime-executed (deps present)
+# from skipUnless skipped (bare CI). Reports MUST quote this block.
+_um="$(mktemp)"
+set +e
+python3 -m unittest discover -s tests -p 'test_arcface_harness_smoke.py' -v >"$_um" 2>&1
+_urc=$?
+set -e
+echo "[compile_check] unittest raw output begin"
+cat "$_um"
+echo "[compile_check] unittest raw output end (exit=$_urc)"
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  { echo "arcface unittest exit=$_urc (raw output in job log above)"; grep -E "TEST_MODE|OK|skipped" "$_um" | sed 's/^/arcface unittest: /' || true; } >> "$GITHUB_STEP_SUMMARY"
+fi
+rm -f "$_um"
+if [ "$_urc" -ne 0 ]; then echo "[compile_check] UNITTEST FAIL exit=$_urc"; exit 1; fi
 echo "[compile_check] OK"

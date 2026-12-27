@@ -163,7 +163,10 @@ def load_aligned(path):
 
 def _cpu_flags():
     # Telemetry only (ISA flags can shift int8 kernels between hosts):
-    # recorded in the manifest, never claimed as identity proof.
+    # recorded in the manifest, never claimed as identity proof. Under a
+    # hypervisor/container /proc/cpuinfo flags may be masked or exposed
+    # differently from what ORT's runtime CPUID dispatch actually selects;
+    # flags therefore never guarantee kernel identity across environments.
     try:
         for line in open('/proc/cpuinfo'):
             if line.startswith('flags'):
@@ -200,13 +203,19 @@ class ArcFace:
                              'type': o.type} for o in self.sess.get_outputs()],
                 'opsets': 'unverified',
                 'machine': platform.machine(),
-                'cpu_flags': _cpu_flags()}
+                'cpu_flags': _cpu_flags(),
+                'cpu_flags_note': ('host /proc flags only; under VM/container '
+                                   'masking these do NOT guarantee ORT kernel '
+                                   'dispatch — probe+tails on the actual '
+                                   'execution host remain the arbiter')}
         print(f'[arc](calibrate) model manifest onnxruntime={info["onnxruntime"]} '
               f'graph_opt_level={info["graph_optimization_level"]} '
               f'providers={info["providers"]}')
         print('[arc](calibrate) model manifest note: providers list is the '
               'session configuration, not per-node placement proof; int8 '
               'semantics can still vary — probe+tails remain mandatory')
+        print(f'[arc](calibrate) cpu telemetry flags={info["cpu_flags"]} '
+              f'note: {info["cpu_flags_note"]}')
         if info['providers'] != ['CPUExecutionProvider']:
             print(f'[arc](calibrate) CONTRACT_MISMATCH providers={info["providers"]} '
                   '!= [CPUExecutionProvider] — silent EP fallback suspect; '
