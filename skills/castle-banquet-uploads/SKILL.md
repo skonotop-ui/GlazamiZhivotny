@@ -61,6 +61,10 @@ Outputs:
   Finals = `seat_receding_hall.py` output + tabletop polish blend
   (`polish_tabletop.py`, source `faces_input/clean_start/polish_tabletop_source.jpg`;
   master prompt in castle-inpaint-refine/references/final-polish-prompt.md)
+  WARNING: re-running the seater alone silently drops the polish
+  blend — always re-run `polish_tabletop.py` on both finals after
+  any seater rebuild (regression shipped in 2fbac72, caught by user
+  audit 2026-12-26).
 - (legacy `masterpiece_faces_castle*` / `masterpiece_hall_people.jpg`
   outputs were cleared 2026-12-26 — see Pipeline A legacy note)
 

@@ -647,3 +647,18 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
 - Accepted residual: fused fingertips visible only at 2x 100%
   (invisible at 1x). A real fix needs a bust regen with the hand
   larger in frame — identity risk not justified for this defect.
+
+## 2026-12-26 — polish regression caught by user audit; re-applied
+- User audit vs the classroom original exposed that the shipped
+  final (2fbac72) had a BARE tabletop: the p01 EXT_OV seater rebuild
+  overwrote the polished finals from a50b76e (blend lived only in
+  output pixels, not in the seater). Uploaded file md5 == repo file.
+- Fix: re-ran polish_tabletop.py on both seater outputs; SKILL.md
+  now warns that seater rebuilds must be followed by the polish.
+- Same audit vs original (pairs viewed): p05 sunglasses missing
+  (on his head in original, eyes half-closed; removed by earlier
+  gen instruction); p04 hair changed (up/back in original, loose
+  curls in castle); p09 is a reconstruction from a ~70%-hidden blurry
+  source crop (assignment verified in full original: fringe+bob
+  sliver between p08 and p10); p12 beard still neater/shorter than
+  the original's fuller goatee. All other faces match the original.
