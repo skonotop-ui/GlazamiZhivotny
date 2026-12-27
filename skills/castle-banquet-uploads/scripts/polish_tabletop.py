@@ -59,6 +59,7 @@ def main():
                       (int(x1 * scale), int(y1 * scale)), 1.0, -1)
     excl = cv2.GaussianBlur(excl, (0, 0), 8 * scale)
     mask = np.clip(mask * (1 - excl), 0, 1)
+    mask = mask * 0.0  # v26: centre paste DISABLED — single seater contour is the table (user: three-piece read)
     mask = mask[:, :, None]
     out = fin.astype(np.float32) * (1 - mask) + \
         src_r.astype(np.float32) * mask

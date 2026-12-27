@@ -287,6 +287,24 @@ def _p12_wood_keep(cut, m, ov):
     return full.astype(np.float32)
 
 
+def _p07_wood_keep(cut, m, ov):
+    # v26: p07 (cream fur) defeats skin/metal seeding (88% of the
+    # crop classifies as skin). Manual protector: flat-hand polygon
+    # measured on bust_cutout(7) (fh units rel. oval centre); the
+    # raised goblet/hands sit above the tableline and need no seed.
+    cx = float(ov[:, 0].mean()); cy = float(ov[:, 1].mean())
+    fh = float(ov[:, 1].max() - ov[:, 1].min())
+    poly = [(0.089, 3.247), (0.614, 3.105), (1.140, 3.166),
+            (1.241, 3.489), (1.140, 3.747), (0.816, 3.808),
+            (0.453, 3.768), (0.170, 3.646), (0.069, 3.545)]
+    pts = np.array([(cx + dx * fh, cy + dy * fh) for dx, dy in poly],
+                   np.int32)
+    keep = np.zeros(cut.shape[:2], np.uint8)
+    cv2.fillPoly(keep, [pts], 1)
+    keep = cv2.dilate(keep, np.ones((11, 11), np.uint8))
+    return keep.astype(np.float32)
+
+
 def _auto_wood_keep(cut, m, ov):
     # v25: generic protector for non-p12 seats — GrabCut seeded by
     # skin/metal components in the lower band (hands/goblets),
@@ -379,6 +397,13 @@ def main():
             _ct = 0.42 if _n in (1, 12) else 0.32
             _draw_chair(canvas, _cx + 0.11 * _fh * (1 if _cx >= 896 else -1),
                         _cy + _ct * _fh, _cw * _fh)
+    # v26: erase the plate's own legs under the new contour (clone
+    # adjacent floor over them) so only the new four legs show.
+    for (_lx0, _lx1) in [(430, 560), (1255, 1345)]:
+        _y0, _y1 = int(925 * OUT_SCALE), int(1008 * OUT_SCALE)
+        _x0, _x1 = int(_lx0 * OUT_SCALE), int(_lx1 * OUT_SCALE)
+        _sx0 = _x0 + int(170 * OUT_SCALE)
+        canvas[_y0:_y1, _x0:_x1] = canvas[_y0:_y1, _sx0:_sx0 + (_x1 - _x0)]
     # v24 (user perspective pass): ONE table contour whole width
     # at the measured corners (far y630 x700-1150, near y853
     # x173-1678), apron + corner legs, alpha 255 inside, 1.2px
@@ -409,8 +434,8 @@ def main():
         _bm = base[_ry0:_ry1, _rx0:_rx1].reshape(-1, 3).mean(axis=0).astype(np.float32)
         _ratio = np.clip(_pm / np.maximum(_bm, 1.0), 0.85, 1.35)
         _tex[_tm > 0] = np.clip(_tex[_tm > 0] * _ratio[None, :], 0, 255)
-    _apq = np.array([[173, 853], [1678, 853], [1678, 913],
-                     [173, 913]], np.float32) * OUT_SCALE
+    _apq = np.array([[173, 853], [1678, 853], [1678, 940],
+                     [173, 940]], np.float32) * OUT_SCALE  # v26: covers plate apron bottom (935)
     _platea = np.array([[700, 885], [1100, 885], [1100, 935],
                         [700, 935]], np.float32) * OUT_SCALE  # centre apron strip (ends of plate apron quad sample floor)
     _Ma = cv2.getPerspectiveTransform(_platea, _apq)
@@ -419,10 +444,14 @@ def main():
     cv2.fillPoly(_am, [_apq.astype(np.int32)], 1.0)
     _tex[_am > 0] = _wa[_am > 0].astype(np.float32)
     _legqs = []
-    for _sq, _dq in [([[800, 885], [900, 885], [900, 935], [800, 935]],  # centre apron wood as leg texture
-                      [[190, 913], [285, 913], [285, 1008], [190, 1008]]),
+    for _sq, _dq in [([[800, 885], [900, 885], [900, 935], [800, 935]],
+                      [[210, 940], [300, 940], [300, 1008], [210, 1008]]),
                      ([[950, 885], [1050, 885], [1050, 935], [950, 935]],
-                      [[1590, 913], [1685, 913], [1685, 1008], [1590, 1008]])]:
+                      [[620, 940], [710, 940], [710, 1008], [620, 1008]]),
+                     ([[800, 885], [900, 885], [900, 935], [800, 935]],
+                      [[1080, 940], [1170, 940], [1170, 1008], [1080, 1008]]),
+                     ([[950, 885], [1050, 885], [1050, 935], [950, 935]],
+                      [[1540, 940], [1630, 940], [1630, 1008], [1540, 1008]])]:  # v26 four legs, same contour
         _dq = np.array(_dq, np.float32) * OUT_SCALE
         _sq = np.array(_sq, np.float32) * OUT_SCALE
         _Ml = cv2.getPerspectiveTransform(_sq, _dq)
@@ -448,6 +477,10 @@ def main():
                     0, 0, 360, 1.0, -1)
         _sm = cv2.GaussianBlur(_sm, (0, 0), 4 * OUT_SCALE)
         canvas *= (1 - _st * _sm[:, :, None])
+    _dump = os.environ.get('SEATER_TABLE_DUMP')
+    if _dump:
+        cv2.imwrite(_dump, np.clip(canvas, 0, 255).astype(np.uint8),
+                    [cv2.IMWRITE_JPEG_QUALITY, 95])
     for n in ORDER:
         _, cx0, cy0, fh0, ekey, direction = slotmap[n]
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
@@ -473,8 +506,9 @@ def main():
                            interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
         keep_w = None
         if n in WOOD_MASK_TABLELINE:
-            _keeper = _p12_wood_keep(cut, m, ov) if n == 12 else \
-                _auto_wood_keep(cut, m, ov)
+            _keeper = (_p12_wood_keep(cut, m, ov) if n == 12 else
+                       _p07_wood_keep(cut, m, ov) if n == 7 else
+                       _auto_wood_keep(cut, m, ov))
             keep_w = cv2.resize(_keeper, (w2, h2),
                                 interpolation=cv2.INTER_LINEAR)
         alpha = cv2.GaussianBlur(alpha, (0, 0), 1.4 * OUT_SCALE)
@@ -690,6 +724,18 @@ def main():
                         _ang, 0, 360, 1.0, -1)
             _sm = cv2.GaussianBlur(_sm, (0, 0), max(2.0, faceH_t * 0.16))
             canvas[_py0:_py1, _px0:_px1] *= (1 - 0.24 * _sm[:, :, None])
+        # v26: far-row overlap contact shadow — darken the previous
+        # seat along this seat's left alpha edge so the seam reads as
+        # occlusion between people, not a vertical cut (p06/p07)
+        if n in (5, 6, 7, 8):
+            _bin = (sub_a > 0.5).astype(np.float32)
+            _k = max(3, int(round(5 * OUT_SCALE)) | 1)
+            _band = cv2.dilate(_bin, np.ones((_k, _k), np.uint8)) - _bin
+            _band = np.clip(_band, 0, 1)
+            _cols = np.arange(xs1 - xs0)[None, :]
+            _band[:, _cols[0] >= int(fcx - xs0)] = 0.0
+            _band = cv2.GaussianBlur(_band, (0, 0), 2.0 * OUT_SCALE)
+            canvas[ys0:ys1, xs0:xs1] *= (1 - 0.38 * _band[:, :, None])
         a3 = sub_a[:, :, None]
         canvas[ys0:ys1, xs0:xs1] = (canvas[ys0:ys1, xs0:xs1] * (1 - a3) +
                                     figf * a3)

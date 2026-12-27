@@ -112,6 +112,33 @@ def draw_fg_cutlery(img, scale):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+def _gc_cut(roi):
+    """GrabCut item cutout (sheet1-verified): rect init, keep
+    non-border components >60px, fill holes."""
+    h, w = roi.shape[:2]
+    gm = np.zeros((h, w), np.uint8)
+    cv2.grabCut(roi, gm, (4, 4, w - 8, h - 8),
+                np.zeros((1, 65), np.float64),
+                np.zeros((1, 65), np.float64), 5, cv2.GC_INIT_WITH_RECT)
+    fg = np.where((gm == cv2.GC_FGD) | (gm == cv2.GC_PR_FGD),
+                  255, 0).astype(np.uint8)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(fg, 8)
+    border = set(np.unique(np.concatenate(
+        [lab[0, :], lab[-1, :], lab[:, 0], lab[:, -1]])))
+    keep = np.zeros_like(fg)
+    for i in range(1, n):
+        if i not in border and stats[i, cv2.CC_STAT_AREA] > 60:
+            keep[lab == i] = 255
+    inv = np.where(keep > 0, 0, 255).astype(np.uint8)
+    n2, lab2 = cv2.connectedComponents(inv, 4)
+    bord = set(np.unique(np.concatenate(
+        [lab2[0, :], lab2[-1, :], lab2[:, 0], lab2[:, -1]])))
+    for i in range(1, n2):
+        if i not in bord:
+            keep[lab2 == i] = 255
+    return keep
+
+
 def main():
     fin_path, scale_s, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
     scale = float(scale_s)
@@ -120,35 +147,101 @@ def main():
     assert fin is not None and src is not None
     H, W = fin.shape[:2]
     src_r = cv2.resize(src, (W, H), interpolation=cv2.INTER_LANCZOS4)
-    mask = np.zeros((H, W), np.float32)
-    poly = (np.array(POLY_1X, np.float32) * scale).astype(np.int32)
-    cv2.fillPoly(mask, [poly], 1.0)
-    for (x0, y0, x1, y1) in HAND_RECTS:
-        cv2.rectangle(mask, (int(x0 * scale), int(y0 * scale)),
-                      (int(x1 * scale), int(y1 * scale)), 0.0, -1)
-    # v25: clean the far band beside the bread/candles — the source's
-    # offset far plates ghosted translucent there (user item 3);
-    # centre (bread+candles) and foreground settings untouched.
-    for (_x0, _y0, _x1, _y1) in [(380, 690, 700, 770), (1090, 690, 1410, 770)]:
-        cv2.rectangle(mask, (int(_x0 * scale), int(_y0 * scale)),
-                      (int(_x1 * scale), int(_y1 * scale)), 0.0, -1)
-    # source table near-edge sits ~10px above ours at the right lobe:
-    # exclude the apron band under the FG-right plate (bar artifact)
-    cv2.rectangle(mask, (int(1180 * scale), int(855 * scale)),
-                  (int(1420 * scale), int(1008 * scale)), 0.0, -1)
-    mask = cv2.GaussianBlur(mask, (0, 0), 3.5 * scale)  # v25: 9px feather ghosted far settings
-    mask = np.clip(mask, 0, 1)[:, :, None]
-    out = fin.astype(np.float32) * (1 - mask) + \
-        src_r.astype(np.float32) * mask
-    out = np.clip(out, 0, 255)
-    rng = np.random.default_rng(23)
-    noise = rng.normal(0, 2.2 * scale, (H, W, 1)).astype(np.float32)
-    out = np.clip(out + noise * mask, 0, 255).astype(np.uint8)
-    # v20: remove the settings-source ring artifact sitting on the
-    # right charger rim (1x ~(1195,835), user full-frame review)
+    out = fin.astype(np.float32)
+
+    def sc(v):
+        return int(round(v * scale))
+
+    def paste_alpha(x0, y0, alpha255):
+        """Composite src_r crop at (x0,y0) [final-scale coords] with
+        hard alpha: 1px erode + 1.1px feather (v26 user item 3)."""
+        h, w = alpha255.shape
+        a = alpha255.astype(np.float32) / 255.0
+        k = max(3, int(round(3 * scale)) | 1)
+        a = cv2.erode(a, np.ones((k, k), np.uint8))
+        a = cv2.GaussianBlur(a, (0, 0), 1.1 * scale)
+        a = np.clip(a, 0, 1)[:, :, None]
+        crop = src_r[y0:y0 + h, x0:x0 + w].astype(np.float32)
+        out[y0:y0 + h, x0:x0 + w] = crop * a + out[y0:y0 + h, x0:x0 + w] * (1 - a)
+
+    def gc_item(box1x):
+        x0, y0, x1, y1 = [sc(v) for v in box1x]
+        pad = sc(6)
+        x0 = max(0, x0 - pad); y0 = max(0, y0 - pad)
+        roi = src_r[y0:y1 + pad, x0:x1 + pad].copy()
+        return x0, y0, _gc_cut(roi)
+
+    # --- GrabCut items: FG chargers + centre bread (with its plate)
+    # boxes measured on v26 item crops (fractions of crop frames)
+    for box in [(510, 790, 715, 840), (1045, 810, 1285, 860),
+                (810, 718, 1040, 808)]:
+        x0, y0, m = gc_item(box)
+        paste_alpha(x0, y0, m)
+
+    # --- polygon silhouettes: standing goblets + candles (1x coords,
+    # fraction-measured on v26_crop_*.jpg item crops)
+    def poly_item(box1x, polys, ellipses):
+        bx0, by0, bx1, by1 = box1x
+        x0, y0 = sc(bx0), sc(by0)
+        w, h = sc(bx1 - bx0), sc(by1 - by0)
+        m = np.zeros((h, w), np.uint8)
+        for poly in polys:
+            pts = np.array([(sc(px - bx0), sc(py - by0))
+                            for px, py in poly], np.int32)
+            cv2.fillPoly(m, [pts], 255)
+        for (cx, cy, rx, ry) in ellipses:
+            cv2.ellipse(m, (sc(cx - bx0), sc(cy - by0)),
+                        (max(1, sc(rx)), max(1, sc(ry))), 0, 0, 360, 255, -1)
+        paste_alpha(x0, y0, m)
+
+    # goblet left: cup trapezoid + stem + foot dome (v26_crop_gobletL)
+    poly_item((678, 708, 742, 842),
+              [[(686, 720), (700, 714), (726, 713), (737, 720), (733, 760), (724, 778), (702, 780), (692, 762)],
+               [(707, 776), (720, 776), (720, 815), (707, 815)]],
+              [(713, 826, 24, 12)])
+    # goblet right (v26_crop_gobletR)
+    poly_item((1062, 710, 1118, 826),
+              [[(1069, 718), (1110, 716), (1106, 770), (1073, 772)],
+               [(1084, 770), (1096, 770), (1096, 810), (1084, 810)]],
+              [(1090, 815, 19, 9)])
+    # candles: flame teardrop + column + saucer (v26_crop_candleLR)
+    poly_item((790, 700, 850, 782),
+              [[(822, 706), (830, 718), (828, 728), (816, 726), (814, 715)],
+               [(808, 722), (836, 722), (837, 772), (807, 772)]],
+              [(822, 773, 26, 6)])
+    poly_item((960, 694, 1012, 774),
+              [[(989, 700), (997, 712), (995, 722), (985, 720), (983, 709)],
+               [(977, 716), (1003, 716), (1004, 764), (976, 764)]],
+              [(990, 765, 24, 5)])
+
+    # --- far-row place plates: ONE cut plate cloned per far seat
+    # (alternating mirror), aligned to seat centres on the far edge
+    _px0, _py0 = sc(620), sc(740)
+    _plate_roi = src_r[_py0:sc(770), _px0:sc(715)].astype(np.float32)
+    _pm = np.zeros(_plate_roi.shape[:2], np.uint8)
+    cv2.ellipse(_pm, (sc(667 - 620), sc(754 - 740)),
+                (max(1, sc(39)), max(1, sc(8))), 0, 0, 360, 255, -1)
+    _pa = cv2.GaussianBlur(_pm.astype(np.float32) / 255.0,
+                           (0, 0), 1.1 * scale)[:, :, None]
+    for idx, cx1x in enumerate([813, 888, 963, 1038]):
+        tw, th = sc(70), sc(15)
+        tim = cv2.resize(_plate_roi, (tw, th),
+                         interpolation=cv2.INTER_LINEAR)
+        ta = cv2.resize(_pa, (tw, th), interpolation=cv2.INTER_LINEAR)
+        if ta.ndim == 2: ta = ta[:, :, None]
+        if idx % 2:
+            tim = tim[:, ::-1]; ta = ta[:, ::-1]
+        tx, ty = sc(cx1x) - tw // 2, sc(664) - th // 2
+        out[ty:ty + th, tx:tx + tw] = tim * ta + out[ty:ty + th, tx:tx + tw] * (1 - ta)
+
+    out = np.clip(out, 0, 255).astype(np.uint8)
+    # v26: remove the settings-source lollipop artifact on the right
+    # charger (circle ~(1150,824) + stick to ~(1168,862), 1x coords;
+    # the old (1195,835) patch missed it, leaving the grey blur spot)
     _ring = np.zeros((H, W), np.uint8)
-    cv2.ellipse(_ring, (int(1195 * scale), int(835 * scale)),
-                (int(27 * scale), int(15 * scale)), 0, 0, 360, 1, -1)
+    cv2.ellipse(_ring, (sc(1189), sc(848)), (sc(13), sc(15)), 0, 0, 360, 1, -1)
+    cv2.line(_ring, (sc(1192), sc(858)), (sc(1225), sc(910)),
+             1, max(1, sc(5)))
     out = cv2.inpaint(out, _ring, 8 * scale, cv2.INPAINT_TELEA)
     _rb = cv2.GaussianBlur(out, (0, 0), 1.2 * scale).astype(np.float32)
     _rm = cv2.GaussianBlur(_ring.astype(np.float32) / 255.0,
