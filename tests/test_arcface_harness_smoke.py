@@ -94,7 +94,7 @@ class TestArcFaceConstructorSmoke(unittest.TestCase):
             face, why = mod.align112(img)
             self.assertEqual(why, 'OK')
             self.assertIsNotNone(face)
-            e = arc.embed_aligned(face, ('RGB', 127.5, False))
+            e = arc.embed_aligned(face, ('RGB', 'unit'))
             self.assertEqual(e.shape, (512,))
             self.assertTrue(np.all(np.isfinite(e)))
 

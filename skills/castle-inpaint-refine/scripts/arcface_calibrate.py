@@ -123,8 +123,14 @@ TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.6963],
                      [56.0252, 71.7366], [41.5493, 92.3655],
                      [70.7299, 92.3655]], np.float32)
 SIDE = {1, 2, 3, 4, 9, 10, 11, 12}
-CONFIGS = [('RGB', 127.5, False), ('BGR', 127.5, False),
-           ('RGB', 128.0, False), ('RGB', None, True)]  # last: [0,1]
+# cfg = (channel_order, scaling). 'range255' feeds raw [0,255] floats:
+# the published graph bakes (x-127.5)/127.5 in as its first Sub/Mul
+# (scalars 127.5, 1/128 => QuantizeLinear scale 1/128, zp 128), so any
+# externally pre-scaled input collapses embeddings (measured 2026-12-27:
+# genuine .842-.872 vs impostor mean .870 under unit/[0,1] scaling).
+CONFIGS = [('RGB', 'range255'), ('BGR', 'range255'),
+           ('RGB', 'm127.5'), ('BGR', 'm127.5'),
+           ('RGB', 'unit'), ('BGR', 'unit')]
 
 
 def gen_path(n):
@@ -260,13 +266,15 @@ class ArcFace:
         self.manifest_info = info
 
     def embed_aligned(self, face_bgr, cfg):
-        order, norm, unit = cfg
+        order, scaling = cfg
         img = (cv2.cvtColor(face_bgr, cv2.COLOR_BGR2RGB)
                if order == 'RGB' else face_bgr)
-        if unit:
+        if scaling == 'range255':
+            x = img.astype(np.float32)
+        elif scaling == 'unit':
             x = img.astype(np.float32) / 255.0
-        else:
-            x = (img.astype(np.float32) - 127.5) / norm
+        else:  # 'm127.5'
+            x = (img.astype(np.float32) - 127.5) / 127.5
         x = np.transpose(x, (2, 0, 1))[None]
         e = self.sess.run(None, {self.inp: x})[0][0].astype(np.float64)
         return e / (np.linalg.norm(e) + 1e-12)
@@ -274,11 +282,12 @@ class ArcFace:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--norm', type=float, default=127.5,
-                    choices=[127.5, 128.0],
-                    help='scaling divisor when --no-probe (channel order RGB)')
+    ap.add_argument('--scaling', default='range255',
+                    choices=['range255', 'm127.5', 'unit'],
+                    help='input scaling when --no-probe (channel order RGB); '
+                         'range255 = raw [0,255] floats, graph-normalized')
     ap.add_argument('--no-probe', action='store_true',
-                    help='skip preprocessing probe; use --norm config')
+                    help='skip preprocessing probe; use --scaling config')
     args = ap.parse_args()
 
     persons = [n for n in range(1, 13) if n != 9]  # p09: NO_PAIR (see docstring)
@@ -286,7 +295,7 @@ def main():
               + f'_{os.getpid()}')
     manifest = {'stage': 'init', 'run_id': run_id, 'model_path': MODEL,
                 'expected_sha256': EXPECT_SHA, 'expected_size': EXPECT_SIZE,
-                'norm_arg': args.norm, 'no_probe': bool(args.no_probe),
+                'scaling_arg': args.scaling, 'no_probe': bool(args.no_probe),
                 'probe': [], 'chosen_cfg': None}
 
     def dump_manifest(stage, code):
@@ -369,62 +378,87 @@ def main():
     manifest['sha256'] = sha; manifest['size'] = size
 
     # Preprocessing probe: choose (channel order, scaling) by measured
-    # MEDIAN genuine separation over ALL genuine pairs — never assumed.
+    # GENUINE/IMPOSTOR SEPARATION (Youden J over probe pairs, tie-break:
+    # min_genuine - p95_impostor tail margin) — never assumed, and never
+    # by genuine level alone: a collapsed embedding space (e.g. input
+    # pre-scaled into a near-constant under the graph's internal
+    # QuantizeLinear) INFLATES genuine cosines while impostors rise to
+    # meet them (both measured 2026-12-27). Genuine-only scoring picked
+    # exactly such a collapsed config; separation cannot.
     probe_persons = [n for n in persons
                      if aligned_raw[n] is not None
                      and aligned_gen[n] is not None]
     if args.no_probe or not probe_persons:
-        cfg = ('RGB', args.norm, False)
+        cfg = ('RGB', args.scaling)
         print(f'[arc](calibrate) preprocessing forced: {cfg}')
         manifest['chosen_cfg'] = str(cfg)
     else:
-        scored = []
+        scored = []  # (sort_key_tuple, cand, j_raw, sep_margin)
         probe_rows = []
-        for cand in CONFIGS:
+        for ci, cand in enumerate(CONFIGS):
             try:
-                vals = [cos(arc.embed_aligned(aligned_raw[n], cand),
-                            arc.embed_aligned(aligned_gen[n], cand))
-                        for n in probe_persons]
+                er = {n: arc.embed_aligned(aligned_raw[n], cand)
+                      for n in probe_persons}
+                eg = {n: arc.embed_aligned(aligned_gen[n], cand)
+                      for n in probe_persons}
+                g = np.array([cos(er[n], eg[n]) for n in probe_persons])
+                im = np.array([cos(er[i], eg[j]) for i in probe_persons
+                               for j in probe_persons if i != j])
             except Exception as e:
                 probe_rows.append({'cfg': str(cand),
                                    'error': f'{type(e).__name__}: {e}'})
                 print(f'[arc](calibrate) probe cfg={cand} FAILED '
                       f'{type(e).__name__}: {e}')
                 continue
-            v = np.array(vals)
-            scored.append((float(np.median(v)), cand, v))
-            probe_rows.append({'cfg': str(cand), 'min': float(v.min()),
-                               'median': float(np.median(v)),
-                               'mean': float(v.mean()),
-                               'vals': [float(x) for x in vals]})
+            grid = np.linspace(-1, 1, 401)
+            j_raw = float(max((g >= t).mean() + (im < t).mean()
+                              for t in grid)) if len(im) else 0.0
+            sep_margin = float(g.min() - np.percentile(im, 95)) \
+                if len(im) else float(g.min() + 1.0)
+            scored.append(((-j_raw, -sep_margin, ci), cand, j_raw,
+                           sep_margin))
+            probe_rows.append({'cfg': str(cand), 'gen_min': float(g.min()),
+                               'gen_median': float(np.median(g)),
+                               'imp_mean': float(im.mean()) if len(im) else None,
+                               'imp_p95': float(np.percentile(im, 95)) if len(im) else None,
+                               'imp_max': float(im.max()) if len(im) else None,
+                               'j_raw': j_raw, 'sep_margin': sep_margin,
+                               'gen_vals': [float(x) for x in g]})
             print(f'[arc](calibrate) probe cfg={cand} genuine '
-                  f'min={v.min():.3f} median={np.median(v):.3f} '
-                  f'mean={v.mean():.3f} vals={[round(x, 3) for x in vals]}')
+                  f'min={g.min():.3f} median={np.median(g):.3f} | '
+                  f'impostor mean={im.mean():.3f} p95={np.percentile(im, 95):.3f} '
+                  f'max={im.max():.3f} | J={j_raw - 1.0:.3f} '
+                  f'sep_margin={sep_margin:.3f}')
         manifest['probe'] = probe_rows
         if not scored:
             print('[arc](calibrate) PROBE_NO_SIGNAL: every config raised — '
                   'abort before stats')
             dump_manifest('probe_no_signal', 3)
             return 3
-        scored.sort(reverse=True)
+        scored.sort(key=lambda s: s[0])
         cfg = scored[0][1]
         manifest['chosen_cfg'] = str(cfg)
-        margin = scored[0][0] - (scored[1][0] if len(scored) > 1 else 0.0)
-        manifest['probe_margin'] = float(margin)
+        j_margin = scored[0][2] - (scored[1][2] if len(scored) > 1 else 0.0)
+        manifest['probe_margin'] = float(j_margin)
+        manifest['probe_sep_margin'] = float(scored[0][3])
         print(f'[arc](calibrate) preprocessing CHOSEN by probe: {cfg} '
-              f'(inspect this table on first real-weights run)')
-        if scored[0][0] < 0.35:
-            print('[arc](calibrate) PROBE_NO_SIGNAL: best genuine median '
-                  f'{scored[0][0]:.3f} < 0.35 — weights/template/'
-                  'preprocessing mismatch suspect; aborting before stats. '
+              f'(J={scored[0][2] - 1.0:.3f}, sep_margin={scored[0][3]:.3f}; '
+              f'inspect this table on first real-weights run)')
+        if scored[0][2] < 1.5:
+            print('[arc](calibrate) PROBE_NO_SIGNAL: best separation '
+                  f'J={scored[0][2] - 1.0:.3f} < 0.5 under EVERY config — '
+                  'embedding collapse; weights/template/preprocessing '
+                  'mismatch suspect; aborting before stats. '
                   'This gate is mandatory, not advisory.')
             dump_manifest('probe_no_signal', 3)
             return 3
-        if margin < 0.02:
-            print(f'[arc](calibrate) PROBE_AMBIGUOUS: median margin='
-                  f'{margin:.3f} < 0.02 — best config may be a scale '
-                  'coincidence on this pair set; human confirmation '
-                  'required before trusting the threshold (proceeding).')
+        if j_margin < 0.02 and len(scored) > 1 \
+                and abs(scored[0][3] - scored[1][3]) < 0.02:
+            print(f'[arc](calibrate) PROBE_AMBIGUOUS: top-2 J margin='
+                  f'{j_margin:.3f} and sep_margin within 0.02 — best '
+                  'config may be a coincidence on this pair set; human '
+                  'confirmation required before trusting the threshold '
+                  '(proceeding).')
 
     emb_raw, emb_gen = {}, {}
     for store_emb, store_al, tag in ((emb_raw, aligned_raw, 'raw'),

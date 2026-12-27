@@ -46,29 +46,48 @@ def source_landmarks(img):
     return [(p.x * W / 2, p.y * H / 2) for p in r.multi_face_landmarks[0].landmark]
 
 
-def mesh_roi(img, cx, cy, box, pad=0.35, up=3):
-    """Landmarks of the face whose iris-mid is closest to (cx,cy) in a tight ROI.
-    Returns (pts, (dist, pts, iris_mid, eye_dist)) or (None, None)."""
+def roi_faces(img, cx, cy, box, pad=0.35, up=3):
+    """ALL faces detected in the tight ROI around (cx,cy), sorted by
+    iris-mid distance to (cx,cy). Returns [(dist, pts, iris_mid,
+    eye_dist)]; detections with <474 landmarks (no irises) are skipped.
+    SINGLE SOURCE OF TRUTH for ROI enumeration + winner selection:
+    mesh_roi (winner) and fail-closed guardrails (candidate/second
+    distances) must both consume this — never reimplement ROI geometry
+    in callers (audit 2026-12-27: a mirrored copy in arcface_gate had
+    its own <474 filter, a silent-divergence risk)."""
     H, W = img.shape[:2]
     half = box / 2 + box * pad
     x0 = max(0, int(cx - half)); y0 = max(0, int(cy - half))
     x1 = min(W, int(cx + half)); y1 = min(H, int(cy + half))
     crop = img[y0:y1, x0:x1]
     if crop.size == 0:
-        return None, None
+        return []
     big = cv2.resize(crop, None, fx=up, fy=up, interpolation=cv2.INTER_CUBIC)
     r = _fm_multi.process(cv2.cvtColor(big, cv2.COLOR_BGR2RGB))
     if not r.multi_face_landmarks:
-        return None, None
+        return []
     hb, bw = big.shape[:2]
-    best = None
+    out = []
     for lm in r.multi_face_landmarks:
+        if len(lm.landmark) < 474:
+            continue
         pts = [(p.x * bw / up + x0, p.y * hb / up + y0) for p in lm.landmark]
         a, b = np.array(pts[468]), np.array(pts[473])
         mid = (a + b) / 2
         d = float(np.hypot(mid[0] - cx, mid[1] - cy))
-        if best is None or d < best[0]:
-            best = (d, pts, mid, float(np.hypot(*(b - a))))
+        out.append((d, pts, mid, float(np.hypot(*(b - a)))))
+    return sorted(out, key=lambda t: t[0])
+
+
+def mesh_roi(img, cx, cy, box, pad=0.35, up=3):
+    """Landmarks of the face whose iris-mid is closest to (cx,cy) in a tight ROI.
+    Returns (pts, (dist, pts, iris_mid, eye_dist)) or (None, None).
+    Winner is roi_faces(...)[0] by construction (shared contract);
+    ties keep detection order (stable sort = previous first-wins)."""
+    faces = roi_faces(img, cx, cy, box, pad=pad, up=up)
+    if not faces:
+        return None, None
+    best = faces[0]
     return best[1], best
 
 
