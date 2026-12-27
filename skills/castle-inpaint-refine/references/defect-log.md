@@ -874,3 +874,31 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   blocks adoption of that seat); both-FAIL is a hard reject. This avoids
   inheriting dlib blind zones (far 67-75px faces) as truth while never
   letting an ArcFace PASS silently override a dlib FAIL.
+
+## 2026-12-26 — arcface harness v4 + CI compile gate (user 10/10 review)
+- Step-4 rule amended: both-FAIL is a hard reject BY DEFAULT with one
+  narrow audited exception valve — corrected-crop re-embed + written
+  diagnosis (geometry/domain shift at 67-75px) + human recognizability
+  at 100%, recorded as an explicit EXCEPTION in defect-log. Without the
+  recorded audit the reject stands. (User: a no-exception hard reject
+  would be dogma, not a gate.)
+- Quadrant review order pre-registered for the first real run: FIRST
+  ArcFacePASS+dlibFAIL (expected weak-gate noise in the far row —
+  validates ArcFace sensitivity where dlib is blind). A CLUSTER of
+  ArcFaceFAIL+dlibPASS is a calibration stop-signal (probe/norm/domain
+  suspect) investigated globally before per-case review. All disagreements
+  block adoption until cleared; review order != unlock order.
+- Symmetric-core guard: manifest prints absolute core size
+  (symmetric_core n=X/11) BEFORE any threshold; if n<=6 the threshold is
+  WITHHELD (exit 4) — Youden on a tiny core is noise-dominated.
+- Probe hardening: probe now uses ALL genuine pairs (not first 4);
+  margin best-vs-runner-up <0.02 prints PROBE_AMBIGUOUS (mandatory human
+  confirmation); best genuine mean <0.35 aborts with PROBE_NO_SIGNAL
+  (exit 3) before stats — the "read the probe table" step is a gate,
+  not a formality. Probe path still unexercised on real weights.
+- Compile-before-commit gate (after d096683 tail corruption): CI
+  .github/workflows/tests.yml compile step extended to
+  skills/*/scripts/*.py (previously only tools/+audit/ — skills were
+  uncovered, which is how the corruption shipped); local mirror
+  skills/castle-inpaint-refine/scripts/compile_check.sh must pass
+  (chained with &&) before any commit touching .py files.

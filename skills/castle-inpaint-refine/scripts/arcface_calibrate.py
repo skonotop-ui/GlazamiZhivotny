@@ -57,14 +57,25 @@ dlib PASS). Neither embedding is ground truth (dlib is weak at
 composited finals). Disagreement cases are arbitrated by HUMAN visual
 review (source vs final side-by-side, recorded in defect-log). Until
 review clears a case in writing, the CONSERVATIVE verdict governs:
-any FAIL blocks adoption of that seat. both-FAIL is a hard reject
-(documented, not overridable by review alone).
+any FAIL blocks adoption of that seat. both-FAIL is a hard reject BY
+DEFAULT, with one narrow audited exception valve (amended 2026-12-26):
+if both embeddings fail plausibly from geometry/domain shift at
+67-75px (detector crop error, extreme light) while human
+recognizability at 100% is intact, a corrected-crop re-embed plus a
+written diagnosis in defect-log may record an EXCEPTION for that
+seat. Without that recorded audit the reject stands — the valve is
+documentation-gated, never an automatic pass. Review order on first
+real run: ArcFacePASS+dlibFAIL first (expected weak-gate noise in the
+far row; validates ArcFace sensitivity where dlib is blind). A CLUSTER
+of ArcFaceFAIL+dlibPASS is a calibration stop-signal (probe/norm/
+domain suspect) investigated globally before per-case review.
 
 Run from repo root:
   PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 \\
     skills/castle-inpaint-refine/scripts/arcface_calibrate.py [--norm 128] [--no-probe]
 Exit codes: 0 calibrated; 2 BLOCKED (model missing/mismatched);
-3 NO_GENUINE_PAIRS (symmetric subset empty).
+3 NO_GENUINE_PAIRS (symmetric subset empty) / PROBE_NO_SIGNAL;
+4 SMALL_CORE (threshold withheld: symmetric core too small).
 """
 import argparse, hashlib, os, sys
 import cv2, numpy as np
@@ -197,7 +208,7 @@ def main():
     # genuine separation on the first genuine pairs — never assumed.
     probe_persons = [n for n in persons
                      if aligned_raw[n] is not None
-                     and aligned_gen[n] is not None][:4]
+                     and aligned_gen[n] is not None]
     if args.no_probe or not probe_persons:
         cfg = ('RGB', args.norm, False)
         print(f'[arc](calibrate) preprocessing forced: {cfg}')
@@ -212,8 +223,20 @@ def main():
                   f'{scored[-1][0]:.3f} vals={[round(v, 3) for v in vals]}')
         scored.sort(reverse=True)
         cfg = scored[0][1]
+        margin = scored[0][0] - (scored[1][0] if len(scored) > 1 else 0.0)
         print(f'[arc](calibrate) preprocessing CHOSEN by probe: {cfg} '
               f'(inspect this table on first real-weights run)')
+        if scored[0][0] < 0.35:
+            print('[arc](calibrate) PROBE_NO_SIGNAL: best genuine mean '
+                  f'{scored[0][0]:.3f} < 0.35 — weights/template/'
+                  'preprocessing mismatch suspect; aborting before stats. '
+                  'This gate is mandatory, not advisory.')
+            return 3
+        if margin < 0.02:
+            print(f'[arc](calibrate) PROBE_AMBIGUOUS: margin={margin:.3f} '
+                  '< 0.02 — best config may be a scale coincidence on '
+                  'this pair set; human confirmation required before '
+                  'trusting the threshold (proceeding with best).')
 
     emb_raw = {n: (arc.embed_aligned(a, cfg) if a is not None else None)
                for n, a in aligned_raw.items()}
@@ -242,6 +265,8 @@ def main():
           f'directed_comparisons={len(have) * (len(have) - 1)} '
           f'per_person_impostor_counts={per} (comparisons cluster by '
           f'identity — not independent trials)')
+    print(f'[arc](calibrate) symmetric_core n={len(have)}/{len(persons)} '
+          f'(threshold stability depends on this absolute size)')
     if not have:
         print('[arc](calibrate) NO_GENUINE_PAIRS: symmetric subset empty — '
               'inspect NO_ALIGN/NO_EMBED above before any threshold talk')
@@ -254,6 +279,11 @@ def main():
     print(f'[arc](calibrate) cfg={cfg} genuine n={len(g)} '
           f'min={g.min():.3f} mean={g.mean():.3f} | impostor n={len(im)} '
           f'max={im.max():.3f} mean={im.mean():.3f}')
+    if len(have) <= 6:
+        print(f'[arc](calibrate) SMALL_CORE: symmetric core n={len(have)} '
+              '<= 6 — Youden/threshold on this core is noise-dominated; '
+              'threshold WITHHELD (stats above are indicative only)')
+        return 4
     if g.min() > im.max():
         thr = 0.5 * (g.min() + im.max())
         print(f'[arc](calibrate) SEPARABLE: suggested threshold = {thr:.3f} '
