@@ -1039,3 +1039,32 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   import; compile_check smoke green on the fresh stack; backups
   removed. setup_env.sh is now a verified image contract for this
   session shape (/tmp remains ephemeral across sessions by design).
+
+## 2026-12-26 — STATUS CORRECTION: canon remains FROZEN (wording error in prior message)
+- Correction: an earlier status line in this session's chat wrongly said
+  the canon was "unfrozen". The record is: canon FROZEN. Verified by
+  md5 again at correction time: 1x d8fc5c9f2bb46727f15acc0b2894e189,
+  2x 1b81c48b4a7e5d1ca9dbd3735f609d0b — unchanged since the frozen
+  finals; every commit since touched only scripts/docs/reports, never
+  the final images. No weights arrived, no clean p09 source arrived,
+  no calibration run happened. BLOCKED (exit 2) is the штатное
+  (normal) harness state until UNBLOCK #1 (both LFS hosts) or a manual
+  weights delivery passes the sha gate.
+- No unilateral next step exists on UNBLOCK #1 from inside the sandbox:
+  egress allowlist is platform-side (objects/cdn-lfs curl 35 probed
+  live). Ready sequence the moment either trigger fires: probe hosts
+  -> fetch (lfs pull or chunk assembly with abort-cleanup) -> sha/size
+  provenance gate -> contract assert -> probe table inspect ->
+  distributions/tails -> deterministic threshold -> step-4 quadrants.
+- Hardening from user audit (10/10): assemble_weights.sh gained an EXIT
+  trap preserving the original exit code while removing the workdir
+  (SIGKILL remains untrappable; unique mktemp dirs prevent collision
+  with the next attempt; abort path re-tested after the change).
+  probe_weights_hosts.sh header now states HEAD is reachability-only
+  (405 on batch endpoint proves nothing about the real POST flow).
+  Harness EP check strengthened: providers list must be EXACTLY
+  ['CPUExecutionProvider'], else CONTRACT_MISMATCH abort (silent EP
+  fallback suspect) — this EP assert, like the probe, is compile-
+  verified only until real weights exercise it. Cold-start note kept:
+  setup_env proven in-session (55s from empty /tmp); /tmp ephemerality
+  across sessions remains by design, script is the vehicle.

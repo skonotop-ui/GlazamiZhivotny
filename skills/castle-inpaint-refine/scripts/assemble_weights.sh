@@ -27,6 +27,9 @@ fail(){ echo "[assemble] ABORT: $*"; [ -n "$WORK" ] && rm -rf "$WORK"; exit 1; }
 [ -d "$PARTS_DIR" ] || fail "parts dir absent: $PARTS_DIR"
 [ -f "$MANIFEST" ] || fail "manifest absent: $MANIFEST"
 WORK="$(mktemp -d /tmp/weights_assembly.XXXXXX)"
+# Cleanup guard: preserve the original exit code; unique mktemp dir
+# means even SIGKILL (untrappable) cannot collide with the next attempt.
+trap 'rc=$?; [ -n "${WORK:-}" ] && rm -rf "$WORK"; exit "$rc"' EXIT
 echo "[assemble] workdir=$WORK dest=$DEST"
 NMAN=$(grep -c . "$MANIFEST" || true)
 NFILES=$(find "$PARTS_DIR" -maxdepth 1 -type f | wc -l)

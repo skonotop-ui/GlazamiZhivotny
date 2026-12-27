@@ -170,9 +170,15 @@ class ArcFace:
         print(f'[arc](calibrate) model manifest onnxruntime={ort.__version__} '
               '(int8 semantics can vary by runtime version; sha pins the '
               'publisher file, probe+tails remain mandatory)')
-        print(f'[arc](calibrate) model manifest providers='
-              f'{self.sess.get_providers()} (EP pinned in code to CPU; a '
-              'different EP is a different calibration universe)')
+        _prov = self.sess.get_providers()
+        print(f'[arc](calibrate) model manifest providers={_prov} '
+              '(EP pinned in code to CPU; a different EP is a different '
+              'calibration universe)')
+        if _prov != ['CPUExecutionProvider']:
+            print(f'[arc](calibrate) CONTRACT_MISMATCH providers={_prov} '
+                  '!= [CPUExecutionProvider] — silent EP fallback suspect; '
+                  'aborting')
+            sys.exit(2)
         self.sess = ort.InferenceSession(MODEL, providers=['CPUExecutionProvider'])
         self.inp = self.sess.get_inputs()[0].name
         # Manifest + contract assert: record opset/IO and abort on any

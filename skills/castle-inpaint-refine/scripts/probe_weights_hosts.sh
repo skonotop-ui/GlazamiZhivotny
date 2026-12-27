@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # Transport diagnostics for the weights fetch (UNBLOCK #1).
+# LIMIT: HEAD probes show reachability only (e.g. 405 on the LFS batch
+# endpoint, which expects POST). They do NOT prove the real
+# git-lfs POST batch + object download will succeed once egress
+# opens; that is tested only by the actual pull + sha gate.
 # Integrity is decided ONLY by the harness sha256+size gate on the
 # downloaded file; this probe exists so a blocked/substituted redirect
 # host LOCALIZES HERE (status per hop, content-type, redirects)
