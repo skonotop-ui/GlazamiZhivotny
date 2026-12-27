@@ -26,9 +26,17 @@ fail(){ echo "[assemble] ABORT: $*"; [ -n "$WORK" ] && rm -rf "$WORK"; exit 1; }
 [ -n "$PARTS_DIR" ] && [ -n "$MANIFEST" ] || fail "usage: assemble_weights.sh <parts_dir> <manifest.sha256> [dest]"
 [ -d "$PARTS_DIR" ] || fail "parts dir absent: $PARTS_DIR"
 [ -f "$MANIFEST" ] || fail "manifest absent: $MANIFEST"
-# TTL sweep: SIGKILLed runs cannot trap-clean; remove stale own dirs >24h.
-find /tmp -maxdepth 1 -type d -name 'weights_assembly.*' -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
+# TTL sweep: remove stale OWN dirs (>24h) unless their recorded PID is
+# alive (clock skew / long-running assembly in shared /tmp safe).
+for _d in /tmp/weights_assembly.*; do
+  [ -d "$_d" ] || continue
+  [ -n "$(find "$_d" -maxdepth 0 -mmin +1440 2>/dev/null)" ] || continue
+  _pid="$(cat "$_d/pid" 2>/dev/null || echo '')"
+  if [ -n "$_pid" ] && kill -0 "$_pid" 2>/dev/null; then continue; fi
+  rm -rf "$_d"
+done
 WORK="$(mktemp -d /tmp/weights_assembly.XXXXXX)"
+echo "$$" > "$WORK/pid"
 # Cleanup guard: preserve the original exit code; unique mktemp dir
 # means even SIGKILL (untrappable) cannot collide with the next attempt.
 trap 'rc=$?; [ -n "${WORK:-}" ] && rm -rf "$WORK"; exit "$rc"' EXIT

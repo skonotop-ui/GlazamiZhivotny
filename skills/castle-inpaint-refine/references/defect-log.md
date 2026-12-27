@@ -1093,3 +1093,36 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   weights_assembly.* dirs) at start; SIGKILL orphans thus bounded.
   HEAD-probe limit restated: only a live POST/LFS exchange after
   UNBLOCK #1 proves the channel.
+
+## 2026-12-26 — arcface harness v9: atomic run_id manifests (incl BLOCKED), constructor runtime test, PID-aware TTL
+- Manifest versioning/atomicity (user audit of v8): file is now
+  arcface_calibration_manifest_{UTCtimestamp}_{pid}.json — runs never
+  overwrite each other, comparative history preserved. Write is atomic
+  (same-dir tmp -> flush+fsync -> os.replace -> dir fsync); a crash
+  mid-write leaves at most a .tmp orphan, never a truncated manifest,
+  and previous manifests are untouched. BLOCKED and provenance-fail
+  paths now dump too (stage + alignment + expected/actual hashes), so
+  the reason for blocking is itself an artifact next to future runs;
+  compile_check smoke removes only the manifest created by its own
+  BLOCKED run (local hygiene; manual runs keep theirs). BLOCKED
+  manifest verified live (stage=blocked_model_missing, alignment ok).
+- Dead-code lesson closed: tests/test_arcface_harness_smoke.py builds a
+  tiny fake ONNX graph (opset 11, input [1,3,112,112] float, output
+  [1,512]) and exercises ArcFace.__init__ + embed_aligned on a real
+  crop — PASSES locally (providers exact, CONTRACT_MATCH printed,
+  embedding (512,) finite). This is the runtime test whose absence let
+  the v7 sess-before-init bug ship. Bare CI runner SKIPS it via
+  skipUnless (visible skip, deps absent) — honest limit restated.
+  tests/*.py added to compile_check.sh and CI compile step.
+- EP honesty restated in harness prints + here: get_providers() is
+  session configuration, not per-node placement proof for int8 ops;
+  graph_optimization_level (99) and thread counts are recorded from
+  the explicitly constructed SessionOptions, but compiled-graph
+  identity across ORT builds/CPU ISA is NOT claimed — probe table and
+  genuine/impostor tails on the actual run machine remain the arbiter.
+- assemble TTL sweep is now PID-aware: stale (>24h) own dirs are swept
+  only if their recorded PID is dead/missing; live-PID dirs kept
+  (tested: dead-pid fake swept, live-pid fake kept, abort path intact).
+- Canon report completeness (user point): BOTH hashes verified —
+  1x d8fc5c9f2bb46727f15acc0b2894e189, 2x 1b81c48b4a7e5d1ca9dbd3735f609d0b.
+  Canon FROZEN; BLOCKED exit 2 штатное.

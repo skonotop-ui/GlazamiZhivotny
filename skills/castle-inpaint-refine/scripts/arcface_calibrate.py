@@ -100,6 +100,7 @@ Exit codes: 0 calibrated; 2 BLOCKED (model missing/mismatched);
 4 SMALL_CORE (threshold withheld: symmetric core too small).
 """
 import argparse, hashlib, os, sys
+from datetime import datetime, timezone
 import cv2, numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -173,6 +174,8 @@ class ArcFace:
         self.inp = self.sess.get_inputs()[0].name
         info = {'onnxruntime': ort.__version__,
                 'graph_optimization_level': int(opts.graph_optimization_level),
+                'intra_op_threads': getattr(opts, 'intra_op_num_threads', None),
+                'inter_op_threads': getattr(opts, 'inter_op_num_threads', None),
                 'providers': list(self.sess.get_providers()),
                 'inputs': [{'name': i.name,
                             'shape': [str(x) for x in i.shape],
@@ -252,6 +255,39 @@ def main():
     args = ap.parse_args()
 
     persons = [n for n in range(1, 13) if n != 9]  # p09: NO_PAIR (see docstring)
+    run_id = (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+              + f'_{os.getpid()}')
+    manifest = {'stage': 'init', 'run_id': run_id, 'model_path': MODEL,
+                'expected_sha256': EXPECT_SHA, 'expected_size': EXPECT_SIZE,
+                'norm_arg': args.norm, 'no_probe': bool(args.no_probe),
+                'probe': [], 'chosen_cfg': None}
+
+    def dump_manifest(stage, code):
+        # Atomic, versioned by run_id: never overwrites a previous run;
+        # tmp in same dir -> fsync -> os.replace (final file is either
+        # absent or complete). Called on EVERY exit path after this
+        # point, BLOCKED included (audit record of why it blocked).
+        import json
+        manifest['stage'] = stage; manifest['exit_code'] = code
+        out = os.path.join(ROOT, 'faces_output',
+                           f'arcface_calibration_manifest_{run_id}.json')
+        tmp = out + f'.tmp{os.getpid()}'
+        try:
+            with open(tmp, 'w') as fh:
+                json.dump(manifest, fh, indent=1, default=str)
+                fh.flush(); os.fsync(fh.fileno())
+            os.replace(tmp, out)
+            try:
+                dfd = os.open(os.path.dirname(out), os.O_RDONLY)
+                os.fsync(dfd); os.close(dfd)
+            except OSError:
+                pass
+            print(f'[arc](calibrate) run manifest -> {out}')
+        except Exception as e:
+            print(f'[arc](calibrate) manifest write FAILED ({e}) — '
+                  'previous manifests untouched (atomic rename)')
+            try: os.remove(tmp)
+            except OSError: pass
     print('[arc](calibrate) p09 excluded: raw crop occluded, MESH_FAIL '
           '(circular if calibrated on her restored gen)')
     _u = len(persons) * (len(persons) - 1) // 2
@@ -280,41 +316,30 @@ def main():
     print(f'[arc](calibrate) p09 informational only (NO_PAIR, always '
           f'excluded): raw={reason_raw[9]} gen={reason_gen[9]} — a mesh '
           'here may lock onto a neighbour; never promote to a pair')
+    manifest['alignment'] = {'problems': align_bad,
+                             'p09_raw': reason_raw[9],
+                             'p09_gen': reason_gen[9]}
 
     if not os.path.exists(MODEL):
         print(f'[arc](calibrate) BLOCKED: model missing at {MODEL}')
         print('[arc](calibrate) fetch per models/README.md UNBLOCK #1, '
               f'then sha256 must equal {EXPECT_SHA[:16]}... '
               f'({EXPECT_SIZE} bytes)')
+        dump_manifest('blocked_model_missing', 2)
         return 2
     size = os.path.getsize(MODEL)
     sha = hashlib.sha256(open(MODEL, 'rb').read()).hexdigest()
     if size != EXPECT_SIZE or sha != EXPECT_SHA:
         print(f'[arc](calibrate) PROVENANCE FAIL size={size} sha={sha[:16]}... '
               f'(expected {EXPECT_SIZE} / {EXPECT_SHA[:16]}...) — aborting')
+        manifest['actual_size'] = size; manifest['actual_sha256'] = sha
+        dump_manifest('provenance_fail', 2)
         return 2
     print('[arc](calibrate) provenance OK (sha256 == publisher oid)')
 
     arc = ArcFace()
-    manifest = {'stage': 'init', 'model': arc.manifest_info,
-                'sha256': sha, 'size': size, 'norm_arg': args.norm,
-                'no_probe': bool(args.no_probe), 'probe': [],
-                'chosen_cfg': None}
-
-    def dump_manifest(stage, code):
-        # Raw run manifest saved on EVERY with-weights run (any exit
-        # path), even on first-try CONTRACT_MATCH: providers, session
-        # options, probe table and stats are evidence, not stdout vapor.
-        manifest['stage'] = stage; manifest['exit_code'] = code
-        out = os.path.join(ROOT, 'faces_output',
-                           'arcface_calibration_manifest.json')
-        try:
-            import json
-            with open(out, 'w') as fh:
-                json.dump(manifest, fh, indent=1, default=str)
-            print(f'[arc](calibrate) run manifest -> {out}')
-        except Exception as e:
-            print(f'[arc](calibrate) manifest write FAILED ({e})')
+    manifest['model'] = arc.manifest_info
+    manifest['sha256'] = sha; manifest['size'] = size
 
     # Preprocessing probe: choose (channel order, scaling) by measured
     # MEDIAN genuine separation over ALL genuine pairs — never assumed.

@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 python3 -m py_compile tools/*.py audit/*.py \
   skills/castle-banquet-uploads/scripts/*.py \
-  skills/castle-inpaint-refine/scripts/*.py
+  skills/castle-inpaint-refine/scripts/*.py tests/*.py
 # Smoke gate (with deps available): CLI --help must work and the
 # no-weights path must exit 2 (BLOCKED), not crash. Skipped honestly
 # when cv2/mediapipe are unavailable (e.g. bare CI runner: compile-only).
@@ -16,10 +16,15 @@ if python3 -c "import cv2" 2>/dev/null; then
   python3 skills/castle-inpaint-refine/scripts/arcface_calibrate.py --help >/dev/null
   _model=skills/castle-inpaint-refine/models/arcfaceresnet100-11-int8.onnx
   if [ ! -f "$_model" ]; then
+    _marker="$(mktemp)"; touch "$_marker"
     set +e
     python3 skills/castle-inpaint-refine/scripts/arcface_calibrate.py >/dev/null 2>&1
     _rc=$?
     set -e
+    # BLOCKED now writes a run manifest by design; remove the one from
+    # THIS smoke run only (manual BLOCKED runs keep theirs as record).
+    find faces_output -maxdepth 1 -name 'arcface_calibration_manifest_*.json' -newer "$_marker" -print -delete 2>/dev/null | sed 's/^/[compile_check] smoke manifest removed: /'
+    rm -f "$_marker"
     if [ "$_rc" -ne 2 ]; then
       echo "[compile_check] SMOKE FAIL: BLOCKED path exit=$_rc (expected 2)"
       exit 1
