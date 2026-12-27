@@ -684,3 +684,38 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   both polishes; see SKILL.md warning).
 - Gate 2x after integration: all final_emb >= .952, source worst
   .944 PASS — no identity cost from BG/chairs/settings.
+
+## 2026-12-26 — deep audit of assistant's own "what blocks natural seating" message
+- Full report: faces_output/audit_message_2026-12-26.md.
+- METHOD ERROR: whole-crop Laplacian variance was presented as face sharpness
+  (p01=36 inflated by scarf texture; p06/p07/p12 deflated by smooth walls).
+  Face-ROI normalized (inner FACE_OVAL @128): sources 2.5..20.7 vs generated
+  faces 167..403. Ranking changes: p07/p12 are 2nd/3rd sharpest source faces.
+  "Sources are soft" survives; per-person numbers/ranking did not.
+- CONFIRMED by measurement: crops upscaled 1.6-2.9x from native original faces
+  (114-170px wide, confident dlib matches cos>=.99 for p01/02/03/11/12; BlazeFace
+  found only 1 face full-frame / 5 tiled). Pixel counts suffice for final sizes
+  (crop faceH 221-487 > slot faceH 67-142 @1x): bottleneck is EFFECTIVE detail,
+  and generation INVENTS sharpness (10-30x), it does not recover it.
+- WRONG MECHANISM in message: seater warp/shear is below-chin only, face pixels
+  untouched; the historical shear artifact was the torso contour, not the face.
+  Real direct-crop obstacle = pose/gaze/hands, not warp distortion.
+- "Seater places any bust" overstated: bust_cutout raw-crop fallback exists but
+  STRIP_CUT/EXT_OV/WARP are tuned per current gens. ALSO: seater docstring is
+  STALE (claims side gens deleted, k=0.62, ext 0.30/0.45; code: side gens,
+  k=0.78, EXT_OV 0.9/1.45/1.2) — fix docstring opportunistically.
+- OMISSION: identity gate SRC[2,3,9] are restored_gen reconstructions, so
+  p09's .988 gate is self-consistency with a reconstruction (circular), not
+  recognizability vs the real person. dlib also weakest at far ~67-75px seats.
+- ArcFace HTTP 000 re-probed live (hf/cdn-lfs 000; github/pypi 200): blocker is
+  sandbox egress + LFS CDN + provenance refusal of mirrors + pending sha256/
+  calibration — not intrinsic. GFPGAN/CodeFormer policy claim untested this
+  session (repo record only).
+- Visual claims p04/p05/p03 confirmed; p02 "talking" unverifiable inference;
+  p09 "~70%" false precision; neighbours present in 10/12 crops, not 5.
+- Overpromises corrected: one sharp frontal photo would NOT remove pose/
+  costume/hands synthesis; far-row direct-crop A/B understated (p05 keeps its
+  half-closed eyes/tilt; valid mainly p06-p08). Far face size 67px is the
+  user-approved receding-hall composition choice, not physics.
+- Original photo actual size 4032x3024 landscape (records saying 3024x4032
+  have W/H swapped).
