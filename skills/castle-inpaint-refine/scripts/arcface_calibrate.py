@@ -24,7 +24,13 @@ Protocol (integration contract from models/README.md):
     dlib --raw-src verified .979/.953). p09 is EXCLUDED: her raw crop
     is occluded/blurry and fails meshing (MESH_FAIL) — calibrating on
     her restored generation would be circular (audit 2026-12-26).
-  - IMPOSTOR pairs: all cross-person raw_i vs gen_j (i != j).
+  - IMPOSTOR pairs: all cross-person raw_i vs gen_j (i != j): 110
+    directed (by image role) comparisons over C(11,2)=55 unique
+    identity pairs. Directed pairs are NOT duplicates —
+    (raw_i, gen_j) and (raw_j, gen_i) involve different image sets —
+    but the manifest reports BOTH units (comparisons and unique
+    identity pairs, plus per-person coverage) so NO_EMBED dropouts
+    cannot silently unbalance ROC/Youden statistics.
   - Output: genuine/impostor cosine distributions and a suggested
     threshold (midpoint of the separation gap, or best Youden J).
     ArcFace cosines are NOT comparable to dlib cosines — the dlib
@@ -87,6 +93,27 @@ class ArcFace:
         self.sess = ort.InferenceSession(MODEL, providers=['CPUExecutionProvider'])
         self.inp = self.sess.get_inputs()[0].name
         self.norm = norm
+        # Manifest: record opset + IO tensors so "same sha256" is tied
+        # to the exact runtime contract this calibration assumes
+        # (input NCHW 112x112). Mismatch = stop and reconcile --norm.
+        try:
+            import onnx
+            proto = onnx.load(MODEL, load_external_data=False)
+            opsets = {o.domain or 'ai.onnx': o.version
+                      for o in proto.opset_import}
+            print(f'[arc](calibrate) model manifest opsets={opsets}')
+        except Exception as e:
+            print(f'[arc](calibrate) model manifest opset unavailable ({e})')
+        for io in self.sess.get_inputs():
+            print(f'[arc](calibrate) model manifest input {io.name} '
+                  f'shape={io.shape} type={io.type}')
+            shp = [d for d in io.shape if isinstance(d, int)]
+            if 112 not in shp:
+                print('[arc](calibrate) WARNING input shape has no 112 '
+                      'dimension — alignment/template mismatch, stop')
+        for oo in self.sess.get_outputs():
+            print(f'[arc](calibrate) model manifest output {oo.name} '
+                  f'shape={oo.shape} type={oo.type}')
 
     def embed(self, img_bgr):
         face = align112(img_bgr)
@@ -112,8 +139,10 @@ def main():
     persons = [n for n in range(1, 13) if n != 9]  # p09: NO_PAIR (see docstring)
     print('[arc](calibrate) p09 excluded: raw crop occluded, MESH_FAIL '
           '(circular if calibrated on her restored gen)')
+    _u = len(persons) * (len(persons) - 1) // 2
     print(f'[arc](calibrate) genuine pairs (raw->operative gen): '
-          f'{len(persons)} persons; impostor pairs: {len(persons) * (len(persons) - 1)}')
+          f'{len(persons)} persons; impostor: {_u} unique identity pairs '
+          f'= {len(persons) * (len(persons) - 1)} directed comparisons')
 
     if not os.path.exists(MODEL):
         print(f'[arc](calibrate) BLOCKED: model missing at {MODEL}')
@@ -146,6 +175,17 @@ def main():
     impostor = [cos(emb_raw[i], emb_gen[j]) for i in persons for j in persons
                 if i != j and emb_raw[i] is not None and emb_gen[j] is not None]
     g = np.array(genuine); im = np.array(impostor)
+    have = [n for n in persons
+            if emb_raw[n] is not None and emb_gen[n] is not None]
+    uniq = len(have) * (len(have) - 1) // 2
+    per = {n: sum(1 for j in have if j != n) * 2 for n in have}
+    print(f'[arc](calibrate) manifest: persons_with_both_embeds={have} '
+          f'unique_identity_pairs={uniq} directed_comparisons={len(im)} '
+          f'per_person_impostor_counts={per}')
+    if len(have) < len(persons):
+        print('[arc](calibrate) WARNING manifest imbalance: dropped '
+              f'{sorted(set(persons) - set(have))} — ROC/Youden are '
+              'computed on the covered subset only; do not generalize')
     print(f'[arc](calibrate) norm={args.norm} genuine n={len(g)} '
           f'min={g.min():.3f} mean={g.mean():.3f} | impostor n={len(im)} '
           f'max={im.max():.3f} mean={im.mean():.3f}')

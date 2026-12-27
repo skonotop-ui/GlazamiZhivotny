@@ -832,3 +832,22 @@ Audit of 54d7ff3 at 100% found 8 defects; user authorized fixing all.
   manifest (command lines + stdout) alongside finals. (3) No more
   "smart patches" (brightness tuning) until the verifier is calibrated —
   tuning around incomplete biometrics is how the far-row cycle looped.
+
+## 2026-12-26 — arcface harness manifest hardening + verification sequence
+- User review (10/10) applied to arcface_calibrate.py:
+  (1) Impostor accounting now explicit: 110 directed (raw_i -> gen_j)
+  comparisons over C(11,2)=55 unique identity pairs. Directed pairs are
+  argued non-duplicate (different image sets), but the manifest reports
+  both units + per-person coverage and warns on NO_EMBED imbalance, so
+  ROC/Youden cannot silently calibrate on a dropped-identity subset.
+  (2) Model manifest recorded at load: opset imports + input/output
+  tensor names/shapes/types (112-dimension check) — sha equality alone
+  does not prove the runtime contract my --norm assumes.
+  BLOCKED mode re-verified (exit 2, manifest printed).
+- Agreed verification sequence when weights (or a clean p09 photo) land:
+  1) manifest integrity (unique_identity_pairs, per-person coverage,
+     NO_EMBED list) 2) opset/input/norm sanity (genuine separation
+  exists at all) 3) ROC/Youden threshold candidate 4) cross-verifier
+  agreement on FINAL faces vs dlib 0.85 (calibration pairs are raw/gen;
+  finals are composited/graded — domain shift) 5) only then propose
+  gate change. dlib is never disabled on calibration-set evidence alone.
