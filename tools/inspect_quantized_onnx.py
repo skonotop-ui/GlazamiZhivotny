@@ -85,7 +85,7 @@ def inspect_onnx(model_path: str, dequantize_weights: bool = False, top_k: int =
                 name.replace("quantized", "zero_point"),
             ]
 
-            scale_arr = next((inits[c] for c in candidates_scale if c in inits), None)
+            scale_arr = next((inits[c] for c in candidates_scale if c in inits and c != name), None)
             if scale_arr is None:
                 continue
 
