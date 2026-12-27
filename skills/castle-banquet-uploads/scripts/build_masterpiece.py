@@ -82,8 +82,10 @@ def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
     cx, cy = ov[:, 0].mean(), ov[:, 1].mean()
     faceW = ov[:, 0].max() - ov[:, 0].min(); faceH = ov[:, 1].max() - ov[:, 1].min()
     chin = ov[:, 1].max()
-    if n == 10:
-        # shoulder strap artifact (audit 2026-12-27): the black
+    if n == 10 and not regen1500:
+        # shoulder strap artifact (regen1500 busts have no strap;
+        # guard added 2026-12-27: new fur-trimmed p10 bust has dark
+        # fur in this band which must NOT be clone-patched) (audit 2026-12-27): the black
         # neckline-trim segment over her right shoulder reads as a
         # modern strap in the final (the trim's chest band is hidden
         # by hair/p11). Clone sleeve texture over near-black pixels
