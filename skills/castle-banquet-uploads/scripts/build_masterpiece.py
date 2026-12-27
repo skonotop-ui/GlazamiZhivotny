@@ -42,9 +42,17 @@ def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
     # .880 vs v1 .676). Generic _v3 suffix preference, falls back.
     side_v3 = side_dir != 0 and os.path.exists(os.path.join(
         UP, f'person_{n:02d}_side_gen_v3.jpg'))
-    pose = seated or side or side_v3
+    # regen1500 override (2026-12-27, user prompt): side-seat busts
+    # regenerated for clothing/hands only (face+hairstyle preserved,
+    # ArcFace-probed vs raw+current before acceptance; see defect-log
+    # and references/regen1500_prompt.md). Side seats only.
+    regen1500 = side_dir != 0 and os.path.exists(os.path.join(
+        UP, f'person_{n:02d}_regen1500.jpg'))
+    pose = seated or side or side_v3 or regen1500
     gen_bust = costumed or pose
-    if side_v3:
+    if regen1500:
+        src = f'person_{n:02d}_regen1500.jpg'
+    elif side_v3:
         src = f'person_{n:02d}_side_gen_v3.jpg'
     elif side:
         src = f'person_{n:02d}_side_gen.jpg'
