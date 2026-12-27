@@ -148,107 +148,95 @@ def main():
     H, W = fin.shape[:2]
     src_r = cv2.resize(src, (W, H), interpolation=cv2.INTER_LANCZOS4)
     out = fin.astype(np.float32)
+    SPR = os.path.join(ROOT, 'faces_input', 'clean_start', 'sprites')
 
     def sc(v):
         return int(round(v * scale))
 
-    def paste_alpha(x0, y0, alpha255):
-        """Composite src_r crop at (x0,y0) [final-scale coords] with
-        hard alpha: 1px erode + 1.1px feather (v26 user item 3)."""
-        h, w = alpha255.shape
-        a = alpha255.astype(np.float32) / 255.0
-        k = max(3, int(round(3 * scale)) | 1)
-        a = cv2.erode(a, np.ones((k, k), np.uint8))
-        a = cv2.GaussianBlur(a, (0, 0), 1.1 * scale)
-        a = np.clip(a, 0, 1)[:, :, None]
-        crop = src_r[y0:y0 + h, x0:x0 + w].astype(np.float32)
-        out[y0:y0 + h, x0:x0 + w] = crop * a + out[y0:y0 + h, x0:x0 + w] * (1 - a)
+    def load_sprite(name):
+        img = cv2.imread(os.path.join(SPR, name), cv2.IMREAD_UNCHANGED)
+        assert img is not None, name
+        return img
 
-    def gc_item(box1x):
-        x0, y0, x1, y1 = [sc(v) for v in box1x]
-        pad = sc(6)
-        x0 = max(0, x0 - pad); y0 = max(0, y0 - pad)
-        roi = src_r[y0:y1 + pad, x0:x1 + pad].copy()
-        return x0, y0, _gc_cut(roi)
+    def shadow(cx, cy, rx, ry, strength=0.22, sigma=3.0):
+        m = np.zeros((max(1, 2 * ry + 12), max(1, 2 * rx + 12)), np.float32)
+        cv2.ellipse(m, (m.shape[1] // 2, m.shape[0] // 2), (rx, ry),
+                    0, 0, 360, 1.0, -1)
+        m = cv2.GaussianBlur(m, (0, 0), sigma * scale)
+        x0, y0 = cx - m.shape[1] // 2, cy - m.shape[0] // 2
+        x1, y1 = x0 + m.shape[1], y0 + m.shape[0]
+        sx0, sy0 = max(0, x0), max(0, y0)
+        sx1, sy1 = min(W, x1), min(H, y1)
+        if sx1 <= sx0 or sy1 <= sy0:
+            return
+        sub = m[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0]
+        out[sy0:sy1, sx0:sx1] *= (1 - strength * sub[:, :, None])
 
-    # --- GrabCut items: FG chargers + centre bread (with its plate)
-    # boxes measured on v26 item crops (fractions of crop frames)
-    for box in [(510, 790, 715, 840), (1045, 810, 1285, 860),
-                (810, 718, 1040, 808)]:
-        x0, y0, m = gc_item(box)
-        paste_alpha(x0, y0, m)
+    def paste_sprite(spr, cx, cy, tw=None, th=None, flip=False, tint=1.0,
+                     anchor='center'):
+        h0, w0 = spr.shape[:2]
+        if tw is None:
+            tw = max(2, int(round(w0 * th / h0)))
+        if th is None:
+            th = max(2, int(round(h0 * tw / w0)))
+        interp = cv2.INTER_AREA if (tw < w0 or th < h0) else cv2.INTER_LINEAR
+        s = cv2.resize(spr, (tw, th), interpolation=interp)
+        if flip:
+            s = s[:, ::-1]
+        x0 = sc(cx) - tw // 2
+        y0 = sc(cy) - th // 2 if anchor == 'center' else sc(cy) - th
+        a = np.clip(s[:, :, 3].astype(np.float32) / 255.0 * 1.12 - 0.05,
+                    0, 1)[:, :, None]
+        rgb = s[:, :, :3].astype(np.float32) * tint
+        xa, ya = max(0, x0), max(0, y0)
+        xb, yb = min(W, x0 + tw), min(H, y0 + th)
+        if xb <= xa or yb <= ya:
+            return
+        aa = a[ya - y0:yb - y0, xa - x0:xb - x0]
+        out[ya:yb, xa:xb] = rgb[ya - y0:yb - y0, xa - x0:xb - x0] * aa + \
+            out[ya:yb, xa:xb] * (1 - aa)
 
-    # --- polygon silhouettes: standing goblets + candles (1x coords,
-    # fraction-measured on v26_crop_*.jpg item crops)
-    def poly_item(box1x, polys, ellipses):
-        bx0, by0, bx1, by1 = box1x
-        x0, y0 = sc(bx0), sc(by0)
-        w, h = sc(bx1 - bx0), sc(by1 - by0)
-        m = np.zeros((h, w), np.uint8)
-        for poly in polys:
-            pts = np.array([(sc(px - bx0), sc(py - by0))
-                            for px, py in poly], np.int32)
-            cv2.fillPoly(m, [pts], 255)
-        for (cx, cy, rx, ry) in ellipses:
-            cv2.ellipse(m, (sc(cx - bx0), sc(cy - by0)),
-                        (max(1, sc(rx)), max(1, sc(ry))), 0, 0, 360, 255, -1)
-        paste_alpha(x0, y0, m)
-
-    # goblet left: cup trapezoid + stem + foot dome (v26_crop_gobletL)
-    poly_item((678, 708, 742, 842),
-              [[(686, 720), (700, 714), (726, 713), (737, 720), (733, 760), (724, 778), (702, 780), (692, 762)],
-               [(707, 776), (720, 776), (720, 815), (707, 815)]],
-              [(713, 826, 24, 12)])
-    # goblet right (v26_crop_gobletR)
-    poly_item((1062, 710, 1118, 826),
-              [[(1069, 718), (1110, 716), (1106, 770), (1073, 772)],
-               [(1084, 770), (1096, 770), (1096, 810), (1084, 810)]],
-              [(1090, 815, 19, 9)])
-    # candles: flame teardrop + column + saucer (v26_crop_candleLR)
-    poly_item((790, 700, 850, 782),
-              [[(822, 706), (830, 718), (828, 728), (816, 726), (814, 715)],
-               [(808, 722), (836, 722), (837, 772), (807, 772)]],
-              [(822, 773, 26, 6)])
-    poly_item((960, 694, 1012, 774),
-              [[(989, 700), (997, 712), (995, 722), (985, 720), (983, 709)],
-               [(977, 716), (1003, 716), (1004, 764), (976, 764)]],
-              [(990, 765, 24, 5)])
-
-    # --- far-row place plates: ONE cut plate cloned per far seat
-    # (alternating mirror), aligned to seat centres on the far edge
-    _px0, _py0 = sc(620), sc(740)
-    _plate_roi = src_r[_py0:sc(770), _px0:sc(715)].astype(np.float32)
-    _pm = np.zeros(_plate_roi.shape[:2], np.uint8)
-    cv2.ellipse(_pm, (sc(667 - 620), sc(754 - 740)),
-                (max(1, sc(39)), max(1, sc(8))), 0, 0, 360, 255, -1)
-    _pa = cv2.GaussianBlur(_pm.astype(np.float32) / 255.0,
-                           (0, 0), 1.1 * scale)[:, :, None]
-    for idx, cx1x in enumerate([813, 888, 963, 1038]):
-        tw, th = sc(70), sc(15)
-        tim = cv2.resize(_plate_roi, (tw, th),
-                         interpolation=cv2.INTER_LINEAR)
-        ta = cv2.resize(_pa, (tw, th), interpolation=cv2.INTER_LINEAR)
-        if ta.ndim == 2: ta = ta[:, :, None]
-        if idx % 2:
-            tim = tim[:, ::-1]; ta = ta[:, ::-1]
-        tx, ty = sc(cx1x) - tw // 2, sc(664) - th // 2
-        out[ty:ty + th, tx:tx + tw] = tim * ta + out[ty:ty + th, tx:tx + tw] * (1 - ta)
-
+    plate = load_sprite('plate_charger.png')
+    goblet = load_sprite('goblet_p01.png')
+    # --- plates: far row (1.1 * head fh per seat), FG chargers, bread plate
+    for idx, (cx, fh) in enumerate([(813, 53), (888, 52), (963, 52),
+                                    (1038, 53)]):
+        pw = int(round(1.13 * fh))
+        ph = max(4, int(round(pw * plate.shape[0] / plate.shape[1])))
+        shadow(sc(cx), sc(668), sc(pw * 0.52), max(2, sc(ph * 0.62)))
+        paste_sprite(plate, cx, 668, tw=sc(pw), flip=(idx % 2 == 1))
+    shadow(sc(618), sc(820), sc(104), sc(26))
+    paste_sprite(plate, 618, 817, tw=sc(200))          # FG left charger
+    shadow(sc(1208), sc(813), sc(96), sc(24))
+    paste_sprite(plate, 1208, 810, tw=sc(185))         # FG right charger (on-table)
+    shadow(sc(922), sc(802), sc(106), sc(26))
+    paste_sprite(plate, 922, 799, tw=sc(205))          # bread plate
+    # --- bread loaf (GrabCut, as v26) over its sprite plate
+    bx0, by0 = sc(804), sc(712)
+    roi = src_r[by0:sc(814), bx0:sc(1046)].copy()
+    bm = _gc_cut(roi)
+    ba = bm.astype(np.float32) / 255.0
+    ba = cv2.erode(ba, np.ones((max(3, int(round(3 * scale)) | 1),) * 2,
+                               np.uint8))
+    ba = np.clip(cv2.GaussianBlur(ba, (0, 0), 1.1 * scale), 0, 1)[:, :, None]
+    bh, bw = ba.shape[:2]
+    out[by0:by0 + bh, bx0:bx0 + bw] = \
+        roi.astype(np.float32) * ba + out[by0:by0 + bh, bx0:bx0 + bw] * (1 - ba)
+    # --- candles on saucers (plate sprite darkened as holder dish)
+    for spr_name, cx, base, th1x in [('candleL.png', 822, 775, 64),
+                                     ('candleR.png', 990, 767, 67)]:
+        shadow(sc(cx), sc(base + 2), sc(34), sc(7), 0.25, 2.5)
+        paste_sprite(plate, cx, base - 3, tw=sc(64), tint=0.62)
+        paste_sprite(load_sprite(spr_name), cx, base, th=sc(th1x),
+                     anchor='base')
+    # --- standing goblets: p01 sprite, height 0.74 * neighbour head fh
+    # v27b: standing goblets only where the bust has none (p09);
+    # p03/p04/p10 already hold bust goblets - copies there duplicated.
+    shadow(sc(1120), sc(807), sc(18), sc(5), 0.26, 2.5)
+    paste_sprite(goblet, 1120, 805, th=sc(44), anchor='base')  # p09 fh59
+    # v27 (user): FG knives REMOVED entirely (read as splinters over
+    # the table edge); draw_fg_cutlery retained unused for reference.
     out = np.clip(out, 0, 255).astype(np.uint8)
-    # v26: remove the settings-source lollipop artifact on the right
-    # charger (circle ~(1150,824) + stick to ~(1168,862), 1x coords;
-    # the old (1195,835) patch missed it, leaving the grey blur spot)
-    _ring = np.zeros((H, W), np.uint8)
-    cv2.ellipse(_ring, (sc(1189), sc(848)), (sc(13), sc(15)), 0, 0, 360, 1, -1)
-    cv2.line(_ring, (sc(1192), sc(858)), (sc(1225), sc(910)),
-             1, max(1, sc(5)))
-    out = cv2.inpaint(out, _ring, 8 * scale, cv2.INPAINT_TELEA)
-    _rb = cv2.GaussianBlur(out, (0, 0), 1.2 * scale).astype(np.float32)
-    _rm = cv2.GaussianBlur(_ring.astype(np.float32) / 255.0,
-                           (0, 0), 3 * scale)[:, :, None]
-    out = np.clip(out.astype(np.float32) * (1 - _rm) + _rb * _rm,
-                  0, 255).astype(np.uint8)
-    out = draw_fg_cutlery(out, scale)
     cv2.imwrite(out_path, out, [cv2.IMWRITE_JPEG_QUALITY, 95])
     print(f'[settings] {fin_path} x{scale:g} -> {out_path}')
 

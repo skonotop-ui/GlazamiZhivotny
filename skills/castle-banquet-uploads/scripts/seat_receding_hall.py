@@ -486,6 +486,48 @@ def main():
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
         faceH_t = fh0 * OUT_SCALE
         cut, m = figs[n]
+        if n in (6, 7):
+            # v27 (user): masks WITH MARGIN at the seam edges, native
+            # space. bust_cutout's torso-ellipse union slices p07's
+            # left fur shoulder / p06's right shoulder with straight
+            # segments (bright-bg check v27_p06/p07_bright.jpg; raw
+            # RGB beyond alpha is real garment). Expand alpha into
+            # the shoulder region keeping garment texels (colour
+            # continuation or local texture vs plain wall), with a
+            # jittered reach so the new boundary is irregular fur.
+            _Hc, _Wc = m.shape[:2]
+            _bin = (m <= 127).astype(np.uint8)
+            _dist, _lab = cv2.distanceTransformWithLabels(
+                _bin, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+            if n == 7:
+                _poly = [(0.0, 0.08), (0.45, 0.10), (0.42, 0.75), (0.0, 0.78)]
+            else:
+                _poly = [(0.55, 0.25), (1.0, 0.28), (1.0, 0.62), (0.58, 0.60)]
+            _reg = np.zeros((_Hc, _Wc), np.uint8)
+            cv2.fillPoly(_reg, [np.array(
+                [(int(px * _Wc), int(py * _Hc)) for px, py in _poly],
+                np.int32)], 1)
+            _rng = np.random.default_rng(7 + n)
+            _noise = _rng.normal(0, 1, _Hc).astype(np.float32)
+            _noise = cv2.GaussianBlur(_noise.reshape(-1, 1), (1, 25), 6)[:, 0]
+            _noise = _noise / (np.abs(_noise).max() + 1e-6)
+            _Drow = 58.0 * (0.7 + 0.6 * _noise)
+            _band = (_dist > 0) & (_dist <= _Drow[:, None])
+            _near_y = (_lab // max(1, _Wc)).astype(int)
+            _near_x = (_lab % max(1, _Wc)).astype(int)
+            _near = cut[_near_y, _near_x].astype(np.float32)
+            _cdiff = np.abs(cut.astype(np.float32) - _near).max(axis=2)
+            _gray = cv2.cvtColor(cut, cv2.COLOR_BGR2GRAY).astype(np.float32)
+            _m1 = cv2.boxFilter(_gray, -1, (15, 15))
+            _m2 = cv2.boxFilter(_gray * _gray, -1, (15, 15))
+            _std = np.sqrt(np.maximum(0.0, _m2 - _m1 * _m1))
+            _keep = _band & (_reg > 0) & ((_cdiff < 60) | (_std > 10))
+            _keepf = np.clip(cv2.GaussianBlur(
+                _keep.astype(np.float32), (0, 0), 3) * 1.5, 0, 1)
+            _ramp = np.clip((_Drow[:, None] - _dist) / 20.0, 0.0, 1.0)
+            _add = (_keepf * _ramp * 255).astype(np.uint8)
+            m = np.maximum(m, _add)
+            print(f'[receding] p{n:02d} native mask-margin px={int(_keep.sum())}')
         pts = ft.source_landmarks(cut)
         assert pts is not None, n
         ov = np.array([pts[i] for i in ft.FACE_OVAL], float)
