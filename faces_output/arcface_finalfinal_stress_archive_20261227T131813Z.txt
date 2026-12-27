@@ -1,0 +1,46 @@
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+W0000 00:00:1798377493.599754    1549 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798377493.630749    1550 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798377493.631651    1554 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798377493.639657    1553 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798377493.656929    1551 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798377493.682175    1549 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798377493.682367    1552 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798377493.957272    1548 landmark_projection_calculator.cc:186] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+[arc](calibrate) model manifest onnxruntime=1.19.2 graph_opt_level=99 providers=['CPUExecutionProvider']
+[arc](calibrate) model manifest note: providers list is the session configuration, not per-node placement proof; int8 semantics can still vary — probe+tails remain mandatory
+[arc](calibrate) cpu telemetry flags=['avx2', 'avx512bw', 'avx512f', 'fma', 'sse4_2'] note: host /proc flags only; under VM/container masking these do NOT guarantee ORT kernel dispatch — probe+tails on the actual execution host remain the arbiter
+[arc](calibrate) model manifest opsets={'ai.onnx': 11, 'com.microsoft': 1}
+[arc](calibrate) model manifest input data shape=[1, 3, 112, 112] type=tensor(float)
+[arc](calibrate) model manifest output fc1 shape=[1, 512] type=tensor(float)
+[arc](calibrate) CONTRACT_MATCH: opset/input/providers as expected (sha gate already pins exact bytes; node-level placement remains unproven — probe+tails mandatory)
+[ff] scale_file=faces_output/masterpiece_hall_costumed_2x.jpg sha256=f33a8776bc61685be9959ceee79eaaed6e43c4f9cde1b136b87071fb76b3dda1
+[ff] final<->final impostor n=132 mean=0.060 p95=0.162 max=0.316
+[ff] impostor >= THR(0.358): 0/132
+[ff] adjacent slots (|i-j|=1) n=22 mean=0.066 max=0.181
+[ff] worst final_p11 vs final_p05 cos=0.316 adjacent=False
+[ff] worst final_p05 vs final_p11 cos=0.316 adjacent=False
+[ff] worst final_p07 vs final_p06 cos=0.181 adjacent=True
+[ff] worst final_p06 vs final_p07 cos=0.181 adjacent=True
+[ff] worst final_p06 vs final_p04 cos=0.167 adjacent=False
+[ff] worst final_p04 vs final_p06 cos=0.167 adjacent=False
+[ff] worst final_p10 vs final_p01 cos=0.162 adjacent=False
+[ff] worst final_p01 vs final_p10 cos=0.162 adjacent=False
+[ff] cross-domain final-vs-raw impostor (raw_j!=9) n=121 max=0.253 >=THR: 0/121 worst=final_p07 vs raw_p06
+[ff] genuine final-vs-raw min (excl p09 BLOCKED) = 0.492
+[ff] scale_file=faces_output/masterpiece_hall_costumed.jpg sha256=f73863818e42a461f84b2ede764d7a7d6ea05405889ac56f9da7d0f8f47d118c
+[ff] final<->final impostor n=132 mean=0.060 p95=0.163 max=0.312
+[ff] impostor >= THR(0.358): 0/132
+[ff] adjacent slots (|i-j|=1) n=22 mean=0.080 max=0.181
+[ff] worst final_p11 vs final_p05 cos=0.312 adjacent=False
+[ff] worst final_p05 vs final_p11 cos=0.312 adjacent=False
+[ff] worst final_p10 vs final_p01 cos=0.216 adjacent=False
+[ff] worst final_p01 vs final_p10 cos=0.216 adjacent=False
+[ff] worst final_p07 vs final_p06 cos=0.181 adjacent=True
+[ff] worst final_p06 vs final_p07 cos=0.181 adjacent=True
+[ff] worst final_p04 vs final_p02 cos=0.163 adjacent=False
+[ff] worst final_p02 vs final_p04 cos=0.163 adjacent=False
+[ff] cross-domain final-vs-raw impostor (raw_j!=9) n=121 max=0.248 >=THR: 0/121 worst=final_p08 vs raw_p06
+[ff] genuine final-vs-raw min (excl p09 BLOCKED) = 0.461
+[ff] reference v2: final<->final max 0.309 (p05/p11), cross-domain max 0.246, genuine min 0.483

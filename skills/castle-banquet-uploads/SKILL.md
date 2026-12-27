@@ -34,6 +34,14 @@ PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts
 PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 skills/castle-banquet-uploads/scripts/identity_embeddings.py --receding --final-path faces_output/masterpiece_hall_costumed_2x.jpg
 ```
 
+ArcFace weights are gitignored and absent in a fresh checkout:
+reassemble the five delivered parts with
+`bash skills/castle-inpaint-refine/scripts/assemble_weights.sh <parts_dir> <manifest.sha256>`
+(per-part sha gate; assembled sha256 must equal publisher oid
+`c625ca68a422418c48aa84f73341337e0a92b111f327909005d1eec07c95f936`).
+Shallow clones: `git fetch --depth=300 origin main` before reading
+pre-merge blobs (see defect-log env notes, 2026-12-27).
+
 - `scripts/face_tools.py` — standalone tooling: MediaPipe landmarks (plain,
   tight-ROI multi-face, loose-upscale fallback), selfie-segmentation person
   masks, oval masks, grabCut silhouette, gentle luminance factor,
@@ -62,12 +70,21 @@ Outputs:
   (`polish_tabletop.py`, source `faces_input/clean_start/polish_tabletop_source.jpg`;
   master prompt in castle-inpaint-refine/references/final-polish-prompt.md)
   then `polish_settings.py` place settings (source
-  `polish_settings_source.jpg`). FG chair backs are drawn by the
-  seater itself (`chair_back_cutout.png`, before p02/p11).
+  `polish_settings_source.jpg`), then `far_row_grade.py` far-row
+  peer exposure normalization on both scales (acceptance: post
+  oval-median spread ≤1.20; run after polish, before gating).
+  FG chair backs are drawn by the seater itself
+  (`chair_back_cutout.png`, before p02/p11; slats faded below
+  tabletop level). Seater warp remap is canvas-padded so sheared
+  fingertips are not amputated at the fig edge; p04 alpha is
+  erode+steepened (curly-hair halo); p10 shoulder-trim segment is
+  clone-patched in `bust_cutout` — rationale and measurements in
+  the script docstrings / defect-log (canon v3/v4, 2026-12-27).
   WARNING: re-running the seater alone silently drops the polish
-  blend — always re-run `polish_tabletop.py` on both finals after
-  any seater rebuild (regression shipped in 2fbac72, caught by user
-  audit 2026-12-26).
+  blend — always re-run `polish_tabletop.py` (then
+  `polish_settings.py`, then `far_row_grade.py`) on both finals
+  after any seater rebuild (regression shipped in 2fbac72, caught
+  by user audit 2026-12-26).
 - (legacy `masterpiece_faces_castle*` / `masterpiece_hall_people.jpg`
   outputs were cleared 2026-12-26 — see Pipeline A legacy note)
 
@@ -86,12 +103,15 @@ Outputs:
 
 Current seating (adopted 2026-12-26, user-approved preview e308994):
 `seat_receding_hall.py` seats the 12 along a long table receding from
-the camera on `castle_hall_clean_v6.jpg` (left row p01-p04, far-end row p05-p08, right row p09-p12
+the camera on `castle_hall_clean_v7.jpg` (left row p01-p04, far-end row p05-p08, right row p09-p12
 (4-4-4, after the user-supplied reference-photo seating)). Side
 seats use `person_NN_side_gen.jpg` (3/4-profile torso toward the
 table, head to camera; source gate worst 0.945) cut via
 `bust_cutout(n, side_dir=...)`; alpha clipped by signed distance to
-the seat's table-edge line (L/R/F). The former frontal-row seater `seat_clean_hall.py` (v2 hall, R=2.60 /
+the seat's table-edge line (L/R/F); below-chin warp remap is
+canvas-padded on the overflow side(s) so sheared fingertips past
+the source bbox are not amputated at the fig edge (v3 fix,
+2026-12-27). The former frontal-row seater `seat_clean_hall.py` (v2 hall, R=2.60 /
 per-person torso fit / pasted chairs) was REMOVED 2026-12-26 — git
 history preserves it; do not revive. Identity gate for the
 receding final: `identity_embeddings.py --receding` (2x worst final (frontal scheme, 2026-12-26 - see defect-log)). Steps 1–3 below describe the shared bust/tone
