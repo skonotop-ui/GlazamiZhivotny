@@ -63,7 +63,7 @@ import face_tools as ft  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 BG = os.path.join(ROOT, 'faces_input', 'clean_start',
-                  'castle_hall_clean_v12.jpg')  # v12: v11 + chandelier ring flames regenerated varied (panels P1/P2) + sconce flames deterministically varied (flip/scale/lean per instance); v11: v10 + R-wall antler panels regenerated (R1-R5); v10: v8 + back-wall banners regenerated (proper branching antlers, lion ghosts removed); v8: gold/black antlers + chains on v7
+                  'castle_hall_clean_v13.jpg')  # v13: v12 + banner contrast pass in the six banner boxes (gold cloth brightened, black antlers darkened, feathered; critique pass 2026-12-27); v12: v11 + chandelier ring flames regenerated varied (panels P1/P2) + sconce flames deterministically varied (flip/scale/lean per instance); v11: v10 + R-wall antler panels regenerated (R1-R5); v10: v8 + back-wall banners regenerated (proper branching antlers, lion ghosts removed); v8: gold/black antlers + chains on v7
 _arg = sys.argv[1].rstrip('x') if len(sys.argv) > 1 else '1'
 try:
     OUT_SCALE = float(_arg)
@@ -105,8 +105,8 @@ ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # camera across the table).
 WARP = {1: (1.06, 1.15), 12: (0.98, 1.15)}  # FG pair; v6 strong pass 2026-12-27 from 0.92/0.84 (v5 widening pixel-measured real but below perception threshold at full frame; user: 'nothing changed')
 TAPER = {1: 0.48, 12: 0.48}  # FG pair deep hand taper; v6 diag: global 0.35 cancels against raised k_w (kk_hand 0.689 vs v5 0.754 = -9% only), fingertips stayed on plate rim; 0.48 -> kk 0.55, retreat ~39px@1x
-STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12: 1.95}  # cut just below gen hands on each side seat (measured hand depths); far row unaffected; p12 1.78->1.95 (audit 2026-12-27: fist bottom sliced)
-EXT_OV = {1: 1.45, 2: 0.9, 3: 0.9, 4: 1.35, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.2}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30; p04 0.9->1.35 (audit 2026-12-27: fingertips clipped to a fist, natural fingertip dist ~1.14fh)
+STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12: 2.25}  # cut just below gen hands on each side seat (measured hand depths); far row unaffected; p12 1.78->1.95 (audit 2026-12-27: fist bottom sliced); v17 p12 1.95->2.25 so the strip-cut edge falls behind table/chair instead of diagonal across the fur at 2x
+EXT_OV = {1: 1.45, 2: 0.9, 3: 0.9, 4: 1.35, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.75}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30; p04 0.9->1.35 (audit 2026-12-27: fingertips clipped to a fist, natural fingertip dist ~1.14fh); v17 p12 1.2->1.75 so the natural fur contour, not the table-edge clip line, bounds the torso (straight diagonal cut at 2x)
 
 
 
@@ -133,16 +133,34 @@ def _draw_chair(canvas, cx1x, top1x, w1x):
         return
     sub = ch[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0].astype(np.float32)
     a = (sub[:, :, 3] / 255.0)[:, :, None]
-    # fade slats below tabletop level (880 in 1x) into the under-
-    # table shadow: the cutout slats otherwise run to the frame
-    # bottom as disconnected bars beside the table (audit
-    # 2026-12-27); seat/back junction stays hidden behind busts
+    # v17 deep pass (2026-12-27): solid dark panel behind the ladder
+    # slats (row-span fill of the chair silhouette) — the open gaps
+    # alone read as semi-transparent bars with the floor/wall showing
+    # through beside the torsos (critique pass, confirmed at 2x).
+    # Slats keep their brighter wood on top of the panel. Below the
+    # tabletop (880 in 1x) panel+slats both fade to 0.12 into the
+    # under-table shadow: a solid block there read as a striped
+    # rectangle against the floor in the first v17 test.
     _fy = (np.arange(ys0, ys1, dtype=np.float32) / OUT_SCALE
            - 880.0) / 128.0
-    _fade = 1.0 - 0.85 * np.clip(_fy, 0.0, 1.0) ** 2
-    a = a * _fade[:, None, None]
+    _fade = 1.0 - 0.88 * np.clip(_fy, 0.0, 1.0) ** 2
     rgb = sub[:, :, :3] * 0.72
     rgb[:, :, 0] *= 0.88; rgb[:, :, 2] *= 1.06  # candle warmth
+    _a0 = a[:, :, 0]
+    _panel = np.zeros_like(_a0)
+    for _r in np.where((_a0 > 0.25).any(axis=1))[0]:
+        _xs = np.where(_a0[_r] > 0.25)[0]
+        _panel[_r, _xs.min():_xs.max() + 1] = 1.0
+    _pa = (_panel * _fade[:, None] * 0.97)[:, :, None]
+    # panel colour from the slat wood itself (median where alpha~1):
+    # per-pixel rgb in the gaps is the beige asset background, which
+    # painted light stripes in the first v17 test
+    _wood = (np.median(rgb[_a0 > 0.5], axis=0) * 0.55
+             if (_a0 > 0.5).any()
+             else np.array([18.0, 14.0, 10.0], np.float32))
+    canvas[ys0:ys1, xs0:xs1] = (canvas[ys0:ys1, xs0:xs1] * (1 - _pa)
+                                + _wood * _pa)
+    a = a * _fade[:, None, None]
     canvas[ys0:ys1, xs0:xs1] = canvas[ys0:ys1, xs0:xs1] * (1 - a) + rgb * a
 
 
@@ -284,8 +302,11 @@ def main():
             # cut the gen tabletop strip below the hands (FG pair/p11:
             # the strip would float off the table silhouette)
             _cut = chin_s + STRIP_CUT[n] * faceH_t
+            # v17: p12 strip edge gets a wider 0.35fh ramp (the 0.15fh
+            # ramp read as a straight diagonal cut through the fur)
+            _rw = 0.35 if n == 12 else 0.15
             _soft = np.clip(0.5 + (_cut - rows) /
-                            max(2.0, faceH_t * 0.15), 0.0, 1.0)
+                            max(2.0, faceH_t * _rw), 0.0, 1.0)
             alpha = alpha * _soft[:, None].astype(np.float32)
         if direction != 0:
             # darken the remaining gen-tabletop strip toward the dark
@@ -307,9 +328,21 @@ def main():
         dist = ((xs[None, :] - A[0]) * nvec[0] +
                 (ys[:, None] - A[1]) * nvec[1])
         ext = faceH_t * EXT_OV.get(n, 0.30 if direction != 0 else 1.18)  # far-row default 0.90->1.08->1.18 (2026-12-27 priority passes 3-4: farregen fingertips reach the table zone; diag-verified no truncation/spill at 1x; polish_tabletop top y710 still clears them)
-        soft = np.clip(0.5 + (ext - dist) / max(2.0, faceH_t * 0.10),
+        # v17 deep pass: FG pair gets a wider (0.30fh) table-edge fade
+        # — the 0.10fh ramp left a straight diagonal cut through the
+        # p12 fur against open wall/floor at 2x (critique pass)
+        _sw = faceH_t * (0.30 if n in (1, 12) else 0.10)
+        soft = np.clip(0.5 + (ext - dist) / max(2.0, _sw),
                        0.0, 1.0)
         alpha = alpha * soft.astype(np.float32)
+        if direction != 0:
+            # v17: outer contour falls into shadow toward the clip
+            # line so the remaining fade reads as shading, not a cut
+            _sh = np.clip((dist - (ext - 0.6 * faceH_t))
+                          / max(2.0, 0.6 * faceH_t), 0.0, 1.0)
+            fig = np.clip(fig.astype(np.float32)
+                          * (1.0 - 0.45 * _sh[:, :, None]),
+                          0, 255).astype(np.uint8)
         xs0, xs1 = max(0, x0), min(W, x0 + w2)
         ys0, ys1 = max(0, y0), min(H, y0 + h2)
         if xs1 <= xs0 or ys1 <= ys0:

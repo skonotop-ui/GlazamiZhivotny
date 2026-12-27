@@ -37,7 +37,10 @@ VP = (682.0, 300.0)
 # FG goblets (p01 right of goblet, p12 left of goblet), direction
 # toward the vanishing point like the mid-table cutlery. Coordinates
 # in 1x space: (centre_x, centre_y, knife_length).
-FG_KNIVES = [(405, 780, 90), (1310, 800, 75)]
+# v17 deep pass: moved onto the empty front tabletop below the FG
+# chargers — the v16 spots (405,780)/(1310,800) drew the blades over
+# the p01/p02 hands and a floating tip by p11 (critique pass, 2x)
+FG_KNIVES = [(520, 845, 58), (1120, 855, 54)]
 
 
 def draw_fg_cutlery(img, scale):
