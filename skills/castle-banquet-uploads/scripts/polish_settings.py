@@ -30,6 +30,69 @@ HAND_RECTS = [
 ]
 
 
+VP = (682.0, 300.0)
+# foreground cutlery (residuals pass 2026-12-27): FG chargers fall
+# outside POLY so settings-source cutlery cannot reach them; draw
+# two knives in final space in the visible table slivers beside the
+# FG goblets (p01 right of goblet, p12 left of goblet), direction
+# toward the vanishing point like the mid-table cutlery. Coordinates
+# in 1x space: (centre_x, centre_y, knife_length).
+FG_KNIVES = [(405, 780, 90), (1310, 800, 75)]
+
+
+def draw_fg_cutlery(img, scale):
+    steel = np.array([142, 146, 154], np.float32)      # BGR blade base
+    steel_hi = np.array([182, 186, 194], np.float32)   # spine light
+    wood = np.array([40, 55, 75], np.float32)          # handle (BGR warm brown)
+    geoms = []
+    for (cx, cy, L) in FG_KNIVES:
+        cx, cy, L = cx * scale, cy * scale, L * scale
+        d = np.array([VP[0] * scale - cx, VP[1] * scale - cy], float)
+        d = d / np.linalg.norm(d)
+        v = np.array([-d[1], d[0]])
+        C = np.array([cx, cy])
+        def P(a, b, C=C, d=d, v=v):
+            return (C + d * a + v * b).round().astype(int)
+        hw = 4.6 * scale
+        blade = np.array([P(-0.02 * L, -hw * 0.75), P(0.16 * L, -hw),
+                          P(0.36 * L, -hw * 0.55), P(0.50 * L, 0),
+                          P(0.36 * L, hw * 0.55), P(0.16 * L, hw),
+                          P(-0.02 * L, hw * 0.75)], np.int32)
+        spine = np.array([P(0.02 * L, -hw * 0.35), P(0.34 * L, -hw * 0.30),
+                          P(0.46 * L, 0), P(0.34 * L, hw * 0.10),
+                          P(0.02 * L, hw * 0.15)], np.int32)
+        handle = np.array([P(-0.50 * L, -3.4 * scale),
+                           P(-0.03 * L, -3.4 * scale),
+                           P(-0.03 * L, 3.4 * scale),
+                           P(-0.50 * L, 3.4 * scale)], np.int32)
+        geoms.append((blade, spine, handle, P, L))
+    H, W = img.shape[:2]
+    shadow = np.zeros((H, W), np.float32)
+    sh_off = np.array([2.5 * scale, 4.0 * scale], np.int32)
+    for blade, spine, handle, P, L in geoms:
+        cv2.fillPoly(shadow, [blade + sh_off], 0.38)
+        cv2.fillPoly(shadow, [handle + sh_off], 0.38)
+    shadow = cv2.GaussianBlur(shadow, (0, 0), 1.2 * scale)
+    out = img.astype(np.float32) * (1 - shadow[:, :, None] * 0.85)
+    def blend(poly, color, alpha=1.0):
+        nonlocal out
+        m = np.zeros((H, W), np.float32)
+        cv2.fillPoly(m, [poly], alpha)
+        out = out * (1 - m[:, :, None]) + color[None, None, :] * m[:, :, None]
+    for blade, spine, handle, P, L in geoms:
+        blend(blade, steel)
+        blend(spine, steel_hi, 0.35)
+        blend(handle, wood)
+        for fa in (-0.38, -0.18):
+            m = np.zeros((H, W), np.float32)
+            cv2.circle(m, tuple(P(fa * L, 0)), max(1, int(1.1 * scale)),
+                       0.85, -1)
+            out = out * (1 - m[:, :, None]) + \
+                np.array([170, 165, 155], np.float32)[None, None, :] * \
+                m[:, :, None]
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 def main():
     fin_path, scale_s, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
     scale = float(scale_s)
@@ -56,6 +119,7 @@ def main():
     rng = np.random.default_rng(23)
     noise = rng.normal(0, 2.2 * scale, (H, W, 1)).astype(np.float32)
     out = np.clip(out + noise * mask, 0, 255).astype(np.uint8)
+    out = draw_fg_cutlery(out, scale)
     cv2.imwrite(out_path, out, [cv2.IMWRITE_JPEG_QUALITY, 95])
     print(f'[settings] {fin_path} x{scale:g} -> {out_path}')
 

@@ -48,6 +48,12 @@ def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
     # and references/regen1500_prompt.md). Side seats only.
     regen1500 = side_dir != 0 and os.path.exists(os.path.join(
         UP, f'person_{n:02d}_regen1500.jpg'))
+    # farregen override (2026-12-27, residuals pass): far-end busts
+    # regenerated hands-only (raised goblet at chest height, within
+    # the far-row EXT_OV 0.90 clip; ArcFace-probed vs raw+seated
+    # before acceptance). Far seats only.
+    farregen = side_dir == 0 and os.path.exists(os.path.join(
+        UP, f'person_{n:02d}_farregen.jpg'))
     pose = seated or side or side_v3 or regen1500
     gen_bust = costumed or pose
     if regen1500:
@@ -56,6 +62,8 @@ def bust_cutout(n, side_dir=0):  # side_dir: 0 frontal, +1/-1 side-profile gen
         src = f'person_{n:02d}_side_gen_v3.jpg'
     elif side:
         src = f'person_{n:02d}_side_gen.jpg'
+    elif farregen:
+        src = f'person_{n:02d}_farregen.jpg'
     elif seated:
         src = f'person_{n:02d}_seated_gen.jpg'
     elif costumed:
