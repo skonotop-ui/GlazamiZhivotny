@@ -23,8 +23,10 @@ default 0.90) so hands rest on the tabletop. p04 alpha additionally
 erode+steepened (curly-hair halo fix, audit 2026-12-27). Gen tabletop strip below the
 hands cut per side seat at chin+STRIP_CUT*faceH (measured hand
 depths, see STRIP_CUT). Below-chin warp (faces untouched): vertical
-compression 0.75; horizontal k=0.78 side seats (far 1.0) with WARP
-overrides {1:(0.85,1.15), 12:(0.74,1.15)}; shear toward the table
+compression 0.75; horizontal k=0.88 side seats (far 1.0) with WARP
+overrides {1:(0.92,1.15), 12:(0.84,1.15)} (realism pass 2026-12-27:
+heads read oversized vs compressed torsos; hand-depth taper x0.82
+below 1.2fh keeps hands anatomical); shear toward the table
 linear 0.30*depth capped 0.85*faceH, quadratic ease for p01/p12
 capped 1.15*faceH. Residual gen strip darkened up to -38%. Far row:
 figure-only blur sigma 0.40*OUT_SCALE with the face oval protected
@@ -101,7 +103,7 @@ ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # gens remain as fallback inside bust_cutout if a side file is absent.
 # Far row keeps frontal seated gens (in the original they face the
 # camera across the table).
-WARP = {1: (0.85, 1.15), 12: (0.74, 1.15)}  # FG pair: p01 wider torso; p12 k=0.74 slims fur collar off p11's jaw (decompression 2026-12-26)
+WARP = {1: (0.92, 1.15), 12: (0.84, 1.15)}  # FG pair: p01 wider torso; realism pass 2026-12-27 raised from 0.85/0.74 (heads read oversized vs compressed torsos; diag overlap vs neighbour faces unchanged, hair rows unaffected by below-chin warp)
 STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12: 1.95}  # cut just below gen hands on each side seat (measured hand depths); far row unaffected; p12 1.78->1.95 (audit 2026-12-27: fist bottom sliced)
 EXT_OV = {1: 1.45, 2: 0.9, 3: 0.9, 4: 1.35, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.2}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30; p04 0.9->1.35 (audit 2026-12-27: fingertips clipped to a fist, natural fingertip dist ~1.14fh)
 
@@ -165,9 +167,9 @@ def main():
         print(f'[receding] p{n:02d} cut {figs[n][0].shape[1]}x{figs[n][0].shape[0]}')
     for n in ORDER:
         if n == 2:
-            _draw_chair(canvas, 185, 598, 345)
+            _draw_chair(canvas, 232, 598, 300)  # realism pass 2026-12-27: re-centred under slot (was 185/345: offset slat panel beside sitter)
         if n == 11:
-            _draw_chair(canvas, 1792 - 185, 598, 345)
+            _draw_chair(canvas, 1792 - 232, 598, 300)
         _, cx0, cy0, fh0, ekey, direction = slotmap[n]
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
         faceH_t = fh0 * OUT_SCALE
@@ -204,7 +206,7 @@ def main():
             alpha = np.minimum(alpha, np.clip(_a * 1.6 - 0.2, 0.0, 1.0))
             alpha = np.clip(alpha * 1.5 - 0.30, 0.0, 1.0)
         # below-chin warp: vertical compression 0.75; frontal seated
-        # busts in side seats: horizontal compression 0.78 + shear
+        # busts in side seats: horizontal compression 0.88 + shear
         # toward the table (rate 0.30, cap 0.85*faceH) so hands land on
         # the tabletop; faces untouched
         chin_s = chin * scale; ocx_s = ocx * scale
@@ -212,7 +214,7 @@ def main():
         src_y = rows.copy()
         below = rows > chin_s
         src_y[below] = chin_s + (rows[below] - chin_s) / 0.75
-        k_def, cap_def = (0.78, 0.85) if direction != 0 else (1.0, 0.0)
+        k_def, cap_def = (0.88, 0.85) if direction != 0 else (1.0, 0.0)  # realism pass 2026-12-27: 0.78->0.88 (head/torso proportion; hand-depth taper below counteracts lengthening at hands)
         k_w, cap_w = WARP.get(n, (k_def, cap_def))
         depth = np.clip(src_y - chin_s, 0, None)
         if direction != 0:
@@ -229,6 +231,15 @@ def main():
             shift = np.zeros(h2, np.float32)
         ramp = np.clip(depth / max(1.0, 0.35 * faceH_t), 0, 1)
         kk = (1.0 + (k_w - 1.0) * ramp)[:, None]
+        if direction != 0:
+            # hand-depth taper (realism pass 2026-12-27): side-gen
+            # hands/forearms are foreground-oversized in the source
+            # frame (p01 hand/face ~1.3 in source); compress rows
+            # below 1.2fh by up to 18% so hands land near anatomical
+            # length while shoulders keep the wider k_w above
+            _hf = np.clip((depth - 1.2 * faceH_t) /
+                          (0.5 * faceH_t), 0, 1)
+            kk = kk * (1.0 - 0.18 * _hf)[:, None]
         # warp output canvas must include content sheared past the
         # source bbox: shift toward the table pushes fingertips
         # beyond fig width w2, where remap silently amputated them
