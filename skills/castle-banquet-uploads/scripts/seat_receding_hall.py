@@ -18,8 +18,9 @@ face-oval centre scaled to the slot faceH; alpha Gaussian blur
 sigma 1.4*OUT_SCALE + guided-filter snap; far-row alpha steepened
 (halo suppression). Alpha clipped per seat by signed distance to
 that seat's table-edge line (L/R/F segments, soft clip, EXT_OV*faceH
-past the edge: p01 1.45, other side seats 0.9, p12 1.2, far default
-0.90) so hands rest on the tabletop. Gen tabletop strip below the
+past the edge: p01 1.45, p04 1.35, other side seats 0.9, p12 1.2, far
+default 0.90) so hands rest on the tabletop. p04 alpha additionally
+erode+steepened (curly-hair halo fix, audit 2026-12-27). Gen tabletop strip below the
 hands cut per side seat at chin+STRIP_CUT*faceH (measured hand
 depths, see STRIP_CUT). Below-chin warp (faces untouched): vertical
 compression 0.75; horizontal k=0.78 side seats (far 1.0) with WARP
@@ -30,9 +31,12 @@ figure-only blur sigma 0.40*OUT_SCALE with the face oval protected
 sharp. Per-figure luminance grade toward local bg (exp 0.42, clip
 [0.80,1.02]) + candle warmth (B x0.86, R x1.09); soft contact shadow
 (0.24) at the table edge; unifying film grain sigma 3.0 (seed 7).
-Composite order back-to-front (ORDER). Foreground chair backs are
-drawn by this seater (_draw_chair, chair_back_cutout.png) just
-before p02 and p11.
+Composite order back-to-front (ORDER). Warp remap output is padded
+on the overflow side(s) so sheared fingertips past the source bbox
+are not amputated at the fig edge (audit 2026-12-27). Foreground
+chair backs are drawn by this seater (_draw_chair,
+chair_back_cutout.png) just before p02 and p11, slats faded below
+tabletop level into the under-table shadow.
 
 IMPORTANT: this output alone is NOT the shipped final. Always run
 polish_tabletop.py, then polish_settings.py, on both scales after
@@ -98,8 +102,8 @@ ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 11, 1, 12]  # back-to-front
 # Far row keeps frontal seated gens (in the original they face the
 # camera across the table).
 WARP = {1: (0.85, 1.15), 12: (0.74, 1.15)}  # FG pair: p01 wider torso; p12 k=0.74 slims fur collar off p11's jaw (decompression 2026-12-26)
-STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12: 1.78}  # cut just below gen hands on each side seat (measured hand depths); far row unaffected
-EXT_OV = {1: 1.45, 2: 0.9, 3: 0.9, 4: 0.9, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.2}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30
+STRIP_CUT = {1: 1.98, 2: 1.95, 3: 1.95, 4: 1.95, 9: 1.85, 10: 1.82, 11: 1.88, 12: 1.95}  # cut just below gen hands on each side seat (measured hand depths); far row unaffected; p12 1.78->1.95 (audit 2026-12-27: fist bottom sliced)
+EXT_OV = {1: 1.45, 2: 0.9, 3: 0.9, 4: 1.35, 9: 0.9, 10: 0.9, 11: 0.9, 12: 1.2}  # per-person clip ext past edge (x faceH); far row default 0.90, side 0.30; p04 0.9->1.35 (audit 2026-12-27: fingertips clipped to a fist, natural fingertip dist ~1.14fh)
 
 
 
@@ -126,6 +130,14 @@ def _draw_chair(canvas, cx1x, top1x, w1x):
         return
     sub = ch[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0].astype(np.float32)
     a = (sub[:, :, 3] / 255.0)[:, :, None]
+    # fade slats below tabletop level (880 in 1x) into the under-
+    # table shadow: the cutout slats otherwise run to the frame
+    # bottom as disconnected bars beside the table (audit
+    # 2026-12-27); seat/back junction stays hidden behind busts
+    _fy = (np.arange(ys0, ys1, dtype=np.float32) / OUT_SCALE
+           - 880.0) / 128.0
+    _fade = 1.0 - 0.85 * np.clip(_fy, 0.0, 1.0) ** 2
+    a = a * _fade[:, None, None]
     rgb = sub[:, :, :3] * 0.72
     rgb[:, :, 0] *= 0.88; rgb[:, :, 2] *= 1.06  # candle warmth
     canvas[ys0:ys1, xs0:xs1] = canvas[ys0:ys1, xs0:xs1] * (1 - a) + rgb * a
@@ -179,6 +191,18 @@ def main():
             # steepen far-row alpha: suppress cutout halo fringing
             # against the dark fireplace (audit defect 6)
             alpha = np.clip(alpha * 1.3 - 0.15, 0.0, 1.0)
+        if n == 4:
+            # p04 curly-hair halo (audit 2026-12-27): the far-row
+            # steepen 1.3/-0.15 measured insufficient on the light
+            # beige curl fringe against dark stone; erode the
+            # semi-transparent fringe, then steepen harder (diag:
+            # halo gone at 2x; kernel scaled down at 1x)
+            _ek = 5 if OUT_SCALE >= 2 else 3
+            _a = (alpha > 0.5).astype(np.float32)
+            _a = cv2.erode(_a, np.ones((_ek, _ek), np.uint8))
+            _a = cv2.GaussianBlur(_a, (0, 0), 1.2)
+            alpha = np.minimum(alpha, np.clip(_a * 1.6 - 0.2, 0.0, 1.0))
+            alpha = np.clip(alpha * 1.5 - 0.30, 0.0, 1.0)
         # below-chin warp: vertical compression 0.75; frontal seated
         # busts in side seats: horizontal compression 0.78 + shear
         # toward the table (rate 0.30, cap 0.85*faceH) so hands land on
@@ -205,13 +229,28 @@ def main():
             shift = np.zeros(h2, np.float32)
         ramp = np.clip(depth / max(1.0, 0.35 * faceH_t), 0, 1)
         kk = (1.0 + (k_w - 1.0) * ramp)[:, None]
-        mapx = (ocx_s + (np.arange(w2, dtype=np.float32)[None, :] -
+        # warp output canvas must include content sheared past the
+        # source bbox: shift toward the table pushes fingertips
+        # beyond fig width w2, where remap silently amputated them
+        # with a straight edge (p01 hand, audit 2026-12-27; the
+        # EXT_OV clip and STRIP_CUT were innocent — maxdist 0.34fh
+        # vs ext 1.45fh). Pad the output on the overflow side(s);
+        # placement x0 below compensates pad_l.
+        _xmin = ocx_s + (0.0 - ocx_s) * kk[:, 0] + shift
+        _xmax = ocx_s + ((w2 - 1) - ocx_s) * kk[:, 0] + shift
+        pad_l = max(0, int(np.ceil(-float(_xmin.min()))))
+        pad_r = max(0, int(np.ceil(float(_xmax.max()) - (w2 - 1))))
+        _cols = np.arange(-pad_l, w2 + pad_r,
+                          dtype=np.float32)
+        mapx = (ocx_s + (_cols[None, :] -
                          ocx_s - shift[:, None]) / kk).astype(np.float32)
-        mapy = np.repeat(src_y[:, None], w2, axis=1).astype(np.float32)
+        mapy = np.repeat(src_y[:, None], len(_cols),
+                         axis=1).astype(np.float32)
         fig = cv2.remap(fig, mapx, mapy, cv2.INTER_LINEAR,
                         borderValue=(0, 0, 0))
         alpha = cv2.remap(alpha, mapx, mapy, cv2.INTER_LINEAR,
                           borderValue=0.0)
+        w2 = fig.shape[1]  # padded warp canvas (see pad_l/pad_r)
         if n in (5, 6, 7, 8):
             # depth cue (naturalness pass 2026-12-26): figure-only blur
             # for the far row, face oval restored sharp (gate-proven)
@@ -238,7 +277,7 @@ def main():
                          (0.55 * faceH_t), 0.0, 1.0)
             fig = np.clip(fig.astype(np.float32) *
                           (1.0 - 0.38 * _g[:, None, None]), 0, 255).astype(np.uint8)
-        x0 = int(round(fcx - ocx_s)); y0 = int(round(fcy - ocy * scale))
+        x0 = int(round(fcx - ocx_s)) - pad_l; y0 = int(round(fcy - ocy * scale))
         # clip by signed distance to the seat's table-edge line
         A, Bp = line_AB(ekey)
         dvec = Bp - A; dvec = dvec / max(1e-6, np.linalg.norm(dvec))
