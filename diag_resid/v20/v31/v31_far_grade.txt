@@ -1,0 +1,27 @@
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+W0000 00:00:1798416211.228222    2136 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798416211.255001    2137 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798416211.255920    2141 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798416211.270138    2139 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798416211.287105    2138 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798416211.293112    2135 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1798416211.297001    2136 landmark_projection_calculator.cc:186] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+W0000 00:00:1798416211.299082    2139 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[fargrade2] masterpiece_hall_costumed.jpg S=1.0 pre medians={5: 81.0, 6: 70.0, 7: 81.0, 8: 78.0} spread=1.157
+[fargrade2] pass 1: target=79.5 factors={5: 0.981, 6: 1.0, 7: 0.981, 8: 1.0} spread_in=1.157
+[fargrade2] p05 oval 81 -> 79 hoodContrast 48.0 -> 48.0 (+0.0%)
+[fargrade2] p06 oval 70 -> 70 hoodContrast 55.0 -> 56.0 (+1.8%)
+[fargrade2] p07 oval 81 -> 79 hoodContrast 38.0 -> 38.0 (+0.0%)
+[fargrade2] p08 oval 78 -> 78 hoodContrast 35.0 -> 35.0 (+0.0%)
+[fargrade2] PRIMARY spread 1.157 -> 1.129 after 1 pass(es): PASS (accept <=1.2)
+[fargrade2] written -> /home/user/GlazamiZhivotny/faces_output/masterpiece_hall_costumed.jpg
+[fargrade2] masterpiece_hall_costumed_2x.jpg S=2.0 pre medians={5: 85.0, 6: 70.0, 7: 85.0, 8: 83.0} spread=1.214
+[fargrade2] pass 1: target=84.0 factors={5: 0.988, 6: 1.0, 7: 0.988, 8: 1.0} spread_in=1.214
+[fargrade2] p05 oval 85 -> 83 hoodContrast 47.0 -> 47.0 (+0.0%)
+[fargrade2] p06 oval 70 -> 70 hoodContrast 54.0 -> 55.0 (+1.9%)
+[fargrade2] p07 oval 85 -> 84 hoodContrast 38.0 -> 39.0 (+2.6%)
+[fargrade2] p08 oval 83 -> 83 hoodContrast 35.0 -> 35.0 (+0.0%)
+[fargrade2] PRIMARY spread 1.214 -> 1.200 after 1 pass(es): PASS (accept <=1.2)
+[fargrade2] written -> /home/user/GlazamiZhivotny/faces_output/masterpiece_hall_costumed_2x.jpg
+[fargrade2] overall: PASS
