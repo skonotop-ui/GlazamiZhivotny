@@ -409,6 +409,110 @@ def _far_frame_trim(cut, m, seed):
     return cut, m2
 
 
+BANNER_QUADS_1X = [  # v31e: median(R-B) plateaus on plate 1792x1008 (cloth cores), TL,TR,BR,BL
+    [(634, 176), (724, 181), (726, 522), (632, 519)],    # back-left  cloth core x635-725 y190-525
+    [(1142, 156), (1236, 161), (1238, 530), (1140, 527)],  # back-right cloth core x1180-1235
+    [(1336, 126), (1418, 128), (1416, 475), (1334, 473)],  # right wall A
+    [(1416, 60), (1516, 66), (1546, 468), (1412, 462)],    # right wall B
+    [(1518, 28), (1630, 33), (1634, 473), (1516, 468)],    # right wall C
+    [(1634, 24), (1766, 29), (1768, 473), (1632, 468)],    # right wall D
+]
+
+
+def _banner_emblem():
+    # v31f: three black antlers HORIZONTAL, stacked vertically (user
+    # arrangement). Beam arcs with an up-curled tip; four two-segment
+    # tines fan diagonally (v31e read as tally marks: tines vertical).
+    W, H = 420, 1400
+    m = np.zeros((H, W), np.uint8)
+    col = (16, 13, 10)
+    for cyf in (0.28, 0.50, 0.72):
+        cy = int(cyf * H)
+        P0 = np.array([64.0, cy + 30]); P1 = np.array([205.0, cy - 34]); P2 = np.array([348.0, cy + 16])
+        def B(f):
+            return (1 - f) ** 2 * P0 + 2 * (1 - f) * f * P1 + f ** 2 * P2
+        pts = [B(f) for f in np.linspace(0, 1, 25)]
+        pts.append(P2 + np.array([12.0, -34.0]))  # up-curled tip
+        pts = np.array(pts).astype(np.int32)
+        cv2.polylines(m, [pts], False, 255, 24, cv2.LINE_AA)
+        for f, d1, d2, w1, w2 in (
+                (0.30, (-30, -78), (-16, -44), 13, 8),
+                (0.50, (-16, -92), (-6, -40), 13, 8),
+                (0.70, (0, -84), (10, -36), 12, 8),
+                (0.86, (14, -58), (16, -22), 11, 7)):
+            b = B(f)
+            t1 = b + np.array(d1, float)
+            t2 = t1 + np.array(d2, float)
+            cv2.line(m, tuple(b.astype(int)), tuple(t1.astype(int)), 255, w1, cv2.LINE_AA)
+            cv2.line(m, tuple(t1.astype(int)), tuple(t2.astype(int)), 255, w2, cv2.LINE_AA)
+        b = B(0.14)  # brow spur at the base, pointing forward-down
+        cv2.line(m, tuple(b.astype(int)), tuple((b + np.array([-28.0, 20.0])).astype(int)), 255, 12, cv2.LINE_AA)
+    rgb = np.tile(np.array(col, np.float32), (H, W, 1))
+    a = cv2.GaussianBlur(m.astype(np.float32) / 255.0, (0, 0), 1.5)
+    return np.dstack([rgb, a * 255]).astype(np.float32)
+
+_EMBLEM = None
+
+
+def _fix_banners(canvas):
+    # v31d: erase old motifs with a soft row-median replacement over a
+    # dilated, feathered clean mask (AA ghosts removed), then warp the
+    # compact emblem into an inset quad, clipped to the cloth mask.
+    global _EMBLEM
+    if _EMBLEM is None:
+        _EMBLEM = _banner_emblem()
+    Hc, Wc = canvas.shape[:2]
+    ek = max(3, int(round(3 * OUT_SCALE)) | 1)
+    dk = max(3, int(round(11 * OUT_SCALE)) | 1)
+    for q1x in BANNER_QUADS_1X:
+        q = (np.array(q1x, np.float32) * OUT_SCALE)
+        mask = np.zeros((Hc, Wc), np.uint8)
+        cv2.fillPoly(mask, [q.astype(np.int32)], 1)
+        mask = cv2.erode(mask, np.ones((ek, ek), np.uint8))
+        cmask = cv2.dilate(mask, np.ones((dk, dk), np.uint8))
+        ys, xs = np.where(cmask > 0)
+        if len(xs) < 500:
+            continue
+        x0, x1 = max(0, xs.min()), min(Wc, xs.max() + 1)
+        y0, y1 = max(0, ys.min()), min(Hc, ys.max() + 1)
+        m = mask[y0:y1, x0:x1] > 0
+        sub = canvas[y0:y1, x0:x1].copy()
+        lum = sub.mean(axis=2)
+        cleaned = sub.copy()
+        for r in range(sub.shape[0]):
+            rm = m[r]
+            if rm.sum() < 8:
+                continue
+            med = np.median(lum[r][rm])
+            bright = rm & (lum[r] >= med)
+            if bright.sum() < 4:
+                continue
+            gold = np.median(sub[r][bright], axis=0)
+            w = np.clip((med - 6 - lum[r]) / 12.0, 0, 1) * rm
+            cleaned[r] = sub[r] * (1 - w[:, None]) + gold * w[:, None]
+        cw = cv2.GaussianBlur((cmask[y0:y1, x0:x1] > 0).astype(np.float32),
+                              (0, 0), 2 * OUT_SCALE)
+        canvas[y0:y1, x0:x1] = cleaned * cw[:, :, None] + sub * (1 - cw[:, :, None])
+        # emblem into inset quad
+        cen = q.mean(axis=0)
+        qin = cen + (q - cen) * np.array([0.88, 0.96], np.float32)
+        src = np.array([[0, 0], [_EMBLEM.shape[1] - 1, 0],
+                        [_EMBLEM.shape[1] - 1, _EMBLEM.shape[0] - 1],
+                        [0, _EMBLEM.shape[0] - 1]], np.float32)
+        dst = qin - np.array([x0, y0], np.float32)
+        M = cv2.getPerspectiveTransform(src, dst)
+        bw_, bh_ = x1 - x0, y1 - y0
+        warp = cv2.warpPerspective(_EMBLEM, M, (bw_, bh_),
+                                   flags=cv2.INTER_LINEAR,
+                                   borderValue=(0, 0, 0, 0))
+        mf = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2 * OUT_SCALE)
+        ea = (warp[:, :, 3] / 255.0) * mf
+        cur = canvas[y0:y1, x0:x1]
+        canvas[y0:y1, x0:x1] = warp[:, :, :3] * ea[:, :, None] + cur * (1 - ea[:, :, None])
+    print('[receding] banners fixed:', len(BANNER_QUADS_1X))
+    return canvas
+
+
 def line_AB(key):
     (x1, y1), (x2, y2) = LINES[key]
     return (np.array([x1, y1], float) * OUT_SCALE,
@@ -424,6 +528,7 @@ def main():
     H, W = base.shape[:2]
     print(f'[receding] bg {W}x{H}')
     canvas = base.copy().astype(np.float32)
+    canvas = _fix_banners(canvas)  # v31: banner emblems on the plate cloth
     slotmap = {s[0]: s for s in SLOTS}
     figs = {}
     for n in range(1, 13):
@@ -499,18 +604,43 @@ def main():
         _chh = int(round(_cw * CHAIR.shape[0] / CHAIR.shape[1]))
         _cx0 = int(round(_ccx + _offfh * _cfh - _cw / 2))
         _cy0 = int(round(_ccy + _topfh * _cfh))
+        # v31c (user): chair halo v3 — premultiplied division glowed
+        # worse. Now: placed-scale inside-distance erosion; fringe and
+        # edge texels (incl. the asset's light worn rim highlights,
+        # alpha=255 but within 3px of the edge) take the nearest
+        # interior texel colour; alpha ramps inside the silhouette.
         _ch = cv2.resize(CHAIR, (_cw, _chh), interpolation=cv2.INTER_AREA)
-        _ca = cv2.GaussianBlur(_ch[:, :, 3].astype(np.float32) / 255.0,
-                               (0, 0), 1.0 * OUT_SCALE)
+        _a0 = _ch[:, :, 3].astype(np.float32)
+        _solid = _a0 > 200
+        _dist_in = cv2.distanceTransform(_solid.astype(np.uint8),
+                                         cv2.DIST_L2, 5)
+        _interior = _solid & (_dist_in >= 10 * OUT_SCALE)
+        _rgba = _ch[:, :, :3].astype(np.float32)
+        if _interior.any():
+            _d2, _lab2 = cv2.distanceTransformWithLabels(
+                (~_interior).astype(np.uint8), cv2.DIST_L2, 5,
+                labelType=cv2.DIST_LABEL_PIXEL)
+            _ny2 = (_lab2 // _cw).astype(int)
+            _nx2 = (_lab2 % _cw).astype(int)
+            _src = _rgba.copy()
+            _edgezone = _dist_in < 10 * OUT_SCALE
+            _rgba[_edgezone] = _src[_ny2, _nx2][_edgezone]
+            # v31f: nearest-texel mapping dashes along thin posts;
+            # blur the mapped colour and darken toward the rim.
+            _blur = cv2.GaussianBlur(_rgba, (0, 0), 2.0 * OUT_SCALE)
+            _dark = 0.76 + 0.24 * np.clip(_dist_in / (10 * OUT_SCALE), 0, 1)
+            _rgba[_edgezone] = (_blur * _dark[:, :, None])[_edgezone]
+        _ca = np.clip((_dist_in - 3 * OUT_SCALE) / (6 * OUT_SCALE), 0, 1) * (_a0 > 30)
+        _ca = cv2.GaussianBlur(_ca, (0, 0), 0.6 * OUT_SCALE)
         _xs0, _xs1 = max(0, _cx0), min(W, _cx0 + _cw)
         _ys0, _ys1 = max(0, _cy0), min(H, _cy0 + _chh)
         if _xs1 <= _xs0 or _ys1 <= _ys0:
             continue
-        _sub = _ch[_ys0 - _cy0:_ys1 - _cy0, _xs0 - _cx0:_xs1 - _cx0]
+        _sub = _rgba[_ys0 - _cy0:_ys1 - _cy0, _xs0 - _cx0:_xs1 - _cx0]
         _a3 = _ca[_ys0 - _cy0:_ys1 - _cy0, _xs0 - _cx0:_xs1 - _cx0][:, :, None]
         canvas[_ys0:_ys1, _xs0:_xs1] = (
             canvas[_ys0:_ys1, _xs0:_xs1] * (1 - _a3) +
-            _sub[:, :, :3].astype(np.float32) * np.array([0.84, 0.95, 1.05], np.float32) * _a3)  # warmth tint to scene (asset reads grey otherwise)
+            _sub[:, :, :3] * np.array([0.70, 0.78, 0.86], np.float32) * _a3)  # v31: darker to hall light + warmth (user: halo/darken)
         print(f'[receding] chair-back p{_cn:02d} {_cw}x{_chh} @({_cx0},{_cy0})')
     _tex = base.astype(np.float32).copy()
     _topq = np.array([[700, 630], [1150, 630], [1678, 853],
@@ -583,6 +713,7 @@ def main():
     if _dump:
         cv2.imwrite(_dump, np.clip(canvas, 0, 255).astype(np.uint8),
                     [cv2.IMWRITE_JPEG_QUALITY, 95])
+    _snap5 = None
     for n in ORDER:
         _, cx0, cy0, fh0, ekey, direction = slotmap[n]
         fcx, fcy = cx0 * OUT_SCALE, cy0 * OUT_SCALE
@@ -825,10 +956,25 @@ def main():
                                    10 * OUT_SCALE)[:, 0]
             _nn = _nn / (np.abs(_nn).max() + 1e-6)
             _dep = (2.5 + 4.5 * (0.5 + 0.5 * _nn)) * OUT_SCALE
+            if n == 6:
+                # v31 (user): p06's wider no-ellipse silhouette covers
+                # p05's raised goblet hand and slices its crown (layer
+                # diagnosis: p05's own layer intact in stage dumps;
+                # v28 ellipse p06 left both visible). Carve p06's LEFT
+                # contour deeper in two smooth bands (crown of p05,
+                # hand/goblet of p05) so p05 shows through the bay.
+                _cy1x = (y0 + np.arange(_ph)) / OUT_SCALE
+                _extra = np.zeros(_ph, np.float32)
+                for _by, _hw, _pk in [(500, 50, 18), (630, 60, 28)]:
+                    _t = np.clip((_cy1x - _by) / _hw, -1, 1)
+                    _extra += (_pk * OUT_SCALE) * (0.5 + 0.5 * np.cos(np.pi * _t)) * (np.abs(_t) < 1)
+                _depL = _dep + _extra
+            else:
+                _depL = _dep
             _r_edge = (w2 - 1) - fx0
             if fx0 == 0:
                 for _r in np.where(sub_a[:, 0] > 0.3)[0]:
-                    sub_a[_r, :max(1, int(round(_dep[_r])))] = 0.0
+                    sub_a[_r, :max(1, int(round(_depL[_r])))] = 0.0
             if 0 <= _r_edge < sub_a.shape[1]:
                 for _r in np.where(sub_a[:, _r_edge] > 0.3)[0]:
                     _d = max(1, int(round(_dep[_r])))
@@ -874,6 +1020,8 @@ def main():
         canvas[ys0:ys1, xs0:xs1] = (canvas[ys0:ys1, xs0:xs1] * (1 - a3) +
                                     figf * a3)
         print(f'[receding] p{n:02d} cx={fcx:.0f} lumF={f:.3f}')
+        if n == 5:
+            _snap5 = canvas.copy()  # v31d: p05 layer snapshot for hand/crown restore below
         if _STAGE_DUMP and n in (5, 6, 7, 8):
             cv2.imwrite(os.path.join(_STAGE_DUMP, f'placed_alpha_p{n:02d}.png'), (sub_a * 255).astype(np.uint8))
             _hx = int(faceH_t * 2.2); _cx0 = max(0, int(fcx) - _hx); _cx1 = min(W, int(fcx) + _hx)
@@ -884,6 +1032,20 @@ def main():
     # plate's floor wedge outside the table tips under the end seats
     # (two VIEW iterations, both worse than the strip-darkened bust
     # bottoms). Bust bottoms keep the v18/v19 strip treatment.
+    # v31d (user): p05's raised goblet hand and crown are covered /
+    # sliced by p06's wider no-ellipse silhouette (layer diagnosis:
+    # p05's own inserted layer intact). Restore the two measured
+    # zones (hand/goblet ~(858,628), crown ~(838,500) @1x, from
+    # v28-vs-v30 diff) from the post-p05 snapshot, feathered ellipses.
+    if _snap5 is not None:
+        for (_zx, _zy, _zrx, _zry) in [(858, 628, 42, 36), (838, 500, 34, 24)]:
+            _zm = np.zeros(canvas.shape[:2], np.float32)
+            cv2.ellipse(_zm, (int(_zx * OUT_SCALE), int(_zy * OUT_SCALE)),
+                        (int(_zrx * OUT_SCALE), int(_zry * OUT_SCALE)),
+                        0, 0, 360, 1.0, -1)
+            _zm = cv2.GaussianBlur(_zm, (0, 0), 3 * OUT_SCALE)
+            canvas = _snap5 * _zm[:, :, None] + canvas * (1 - _zm[:, :, None])
+        print('[receding] p05 hand/crown zones restored from snapshot')
     # unifying film grain (naturalness: knits figures into the
     # photographic hall; gate impact measured after adoption)
     _rng = np.random.default_rng(7)
