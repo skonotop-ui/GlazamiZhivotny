@@ -1,0 +1,60 @@
+DIFFUSION INPAINT WEIGHTS SPEC for P5 headwear (p04 kruseler, p09 kruseler,
+p03 haube) — 2026-12-29. Masked local inpaint only (whole-frame regen ban
+lifted 2026-12-29, but our protocol stays masked-local + oval lock + gates).
+
+SANDBOX MEASURED (2026-12-29): RAM 3.8GB total, 2 CPU cores, NO GPU,
+no torch installed, disk 16GB free. Egress: github/codeload/api/npm/pypi
+only (HF + release-assets unreachable — weights must be owner-supplied as
+files into the workspace, landing protocol: size+sha256 recorded, contract
+probe before use, cf. w600k_mbf onboarding).
+VERDICT: diffusion inpaint CANNOT run inside this sandbox (SDXL fp16 alone
+exceeds RAM). Execution tiers below run on OWNER hardware; exchange format:
+we ship tile+mask+prompt per slot -> owner returns generated tile PNG ->
+we composite (oval lock assert, feather, grain) + full gates here.
+
+TIER A (recommended, owner GPU >=16GB VRAM; best quality/time):
+  Base inpaint (pick ONE):
+  A1. stabilityai/stable-diffusion-xl-inpainting-0.1
+      diffusion_pytorch_model.fp16.safetensors ~6.9GB (9ch inpaint UNet +
+      VAE + text encoders in one repo; diffusers SDXLInpaintPipeline).
+      License: StabilityAI Community License (check commercial terms).
+  A2. black-forest-labs/FLUX.1-Fill-dev (gated HF repo; apply for access)
+      transformer fp16 ~23.8GB total set; community fp8 mirrors ~12GB.
+      Needs ae.safetensors VAE ~335MB if separate. License: FLUX.1-dev
+      terms (non-commercial for dev weights — verify before any public use).
+  Optional A3. xinsir/controlnet-union-sdxl-1.0 (ControlNet Union, inpaint
+      mode) ~2.5GB fp16 — structure fidelity when mask is loose; not
+      required for v1 tight-mask tests.
+  Runtime: python diffusers (+transformers/accelerate); owner machine.
+
+TIER B (owner CPU-only, >=16GB RAM; slow but workable):
+  B1. SDXL-inpainting GGUF Q4_K_M (~4.1GB) via ComfyUI-GGUF or
+      diffusers GGUF loader; 832px tile, 20 steps ~10-25 min/slot.
+  B2. Same A1 fp16 with sequential CPU offload (slower, >30GB RAM advised).
+  FLUX on CPU: not recommended (12B transformer, hours/tile).
+
+PER-SLOT DELIVERABLE PACKAGE (we generate, owner runs, owner returns):
+  tile_2x.png   native 2x crop incl. >=64px context padding, dims multiple
+                of 64 (SDXL) — head zone of the slot from canon v23.
+  mask.png      garment-to-replace ONLY (hair area under headwear); face
+                opening excluded with >=6px margin inside hairline; fur/
+                shoulders boundary = mask edge (feather applied at our
+                composite stage, ship HARD mask).
+  prompt.txt    positive (e.g. "white linen kruseler veil with scalloped
+                edge over hair, candlelit hall, photorealistic fabric
+                texture") + negative ("no face change, no skin, no text...")
+                + ref cell crop for texture reference.
+  settings      seed fixed per slot, denoise 0.7-0.85, steps 25-35 (SDXL) /
+                20-30 (FLUX Fill), CFG per pipeline defaults.
+Return: generated tile PNG (lossless). We then composite with oval lock
+(maxdiff==0 in protected face zone pre-encode), escape checks vs canon,
+grain match, slot_audit + ArcFace gates 1x+2x. Promotion only after gates.
+
+OPTIONAL P4 ADD-ONS (previously identified; separate decision):
+  Real-ESRGAN x4plus ~64MB; GFPGAN v1.4 ~348MB; SwinIR classic SR
+  (2x/4x) ~50-120MB. Licenses vary (check per model). Not needed for headwear.
+
+LANDING PROTOCOL (when files arrive): record filename/size/sha256 in this
+spec addendum; contract probe (load test on 64px tile, check output dims/
+channels) BEFORE any slot run; pin EXPECT_* like w600k_mbf onboarding.
+Sizes above are approximate (~) — verify at download and record exact bytes.

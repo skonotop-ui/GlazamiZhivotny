@@ -1,0 +1,41 @@
+P0 LINE RECONCILIATION — 2026-12-28, branch arena/cf1e1453-glazamizhivotny (from 4257612)
+
+QUESTION: where are the crop-line proportions artifacts (castle_photo_FINAL_latest.png,
+castle_photo_graft_g2slim_g3wide_polished_v14.png, prop_full_transfer_v14.py)?
+
+SEARCHES RUN (this checkout):
+- git ls-remote --heads origin: 23 heads (main, skonotop-ui-patch-1, 21 arena/*).
+- For EVERY head: gh api git/trees/<head>?recursive=1, paths grepped for
+  graft|FINAL_latest|prop_full|castle_photo -> ZERO hits on all 23 branches.
+- gh code search: 'castle_photo_graft repo:skonotop-ui/GlazamiZhivotny' -> total_count 0;
+  'prop_full_transfer repo:skonotop-ui/GlazamiZhivotny' -> 0.
+- Local: find /home/user -maxdepth 4 (graft|castle_photo_FINAL|prop_full) -> none.
+- This checkout: faces_output/crop_person03/ contains only priority-v17 + A/B files
+  created 2026-12-28; no graft PNGs, no README_manifest.txt.
+
+CONCLUSION: crop-line v14 artifacts exist in NO remote branch and not in this
+workspace. They presumably lived only in an earlier unpushed session workspace.
+Prior-session record said root FINAL == graft v14 (md5 8cc27714ea032e390eb789cf15f660d7);
+that md5 is a memory claim only — it cannot be verified from this checkout.
+Owner decision needed: supply the file / name its branch / authorize rebuild.
+Until then NO crop-line final is shipped from this branch.
+
+NAMING COLLISION WARNING: faces_scripts/assemble_v14.py in this repo is a DIFFERENT
+line — castle_table_complete v13 -> v14 LaMa centre-hands locked inpaint
+(skills/castle-photo-refine). It is NOT the proportions-transfer graft v14.
+Never promote one under the other's name.
+
+FREEZE (hashes measured 2026-12-28 in this checkout):
+- canon v16 1x faces_output/masterpiece_hall_costumed.jpg
+  sha256 0dc15db229451133870843b1697c096984ce673bba34d548e8a1b48e2ae980e0 (tracked, untouched)
+- canon v16 2x faces_output/masterpiece_hall_costumed_2x.jpg
+  sha256 72e6d72e9b52a3f3c52da36b02bf477e3159fb02128b466d4321ed437223faed (tracked, untouched)
+- candidate v17 1x faces_output/masterpiece_hall_costumed_v17.jpg
+  sha256 7c7eea3f134e654b7bbba3bc33026146be5bebe787356c0051c39139d567f1c8 (UNPROMOTED)
+- candidate v17 2x faces_output/masterpiece_hall_costumed_2x_v17.jpg
+  sha256 be0fce2ebe6d9ddfdbbb96b69f9d8c196a76bcafa4f095553666e5f5d8b14100 (UNPROMOTED)
+
+RULE: no promotion of any candidate (v17, p04-soft, ...) and no overwrite of canon
+or root-final until the ArcFace gate reruns green (P2). Gate model
+skills/castle-inpaint-refine/models/arcfaceresnet100-11-int8.onnx is ABSENT in this
+sandbox (models/ contains only README.md) — P2 waits on owner-supplied weights.

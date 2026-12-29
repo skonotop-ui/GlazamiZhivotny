@@ -1,0 +1,292 @@
+{
+ "cfg": "('RGB', 'm127.5')",
+ "final_path": "faces_output/masterpiece_hall_costumed_2x.jpg",
+ "model_info": {
+  "cpu_flags": [
+   "avx2",
+   "avx512bw",
+   "avx512f",
+   "fma",
+   "sse4_2"
+  ],
+  "cpu_flags_note": "host /proc flags only; under VM/container masking these do NOT guarantee ORT kernel dispatch \u2014 probe+tails on the actual execution host remain the arbiter",
+  "graph_optimization_level": 99,
+  "inputs": [
+   {
+    "name": "input.1",
+    "shape": [
+     "None",
+     "3",
+     "112",
+     "112"
+    ],
+    "type": "tensor(float)"
+   }
+  ],
+  "inter_op_threads": 0,
+  "intra_op_threads": 0,
+  "machine": "x86_64",
+  "onnxruntime": "1.19.2",
+  "opsets": {
+   "ai.onnx": 11
+  },
+  "outputs": [
+   {
+    "name": "516",
+    "shape": [
+     "1",
+     "512"
+    ],
+    "type": "tensor(float)"
+   }
+  ],
+  "providers": [
+   "CPUExecutionProvider"
+  ]
+ },
+ "model_sha256": "9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f",
+ "model_size": 13616099,
+ "note": "finals extracted centre-guided (mesh_roi) with fail-closed ROI guardrail (dist/eye_dist logged; LOW_CONF_ROI > 1.0x eye, AMBIGUOUS if 2nd face within dist+0.5*eye, enumeration via shared face_tools.roi_faces contract); p09 = BLOCKED_NO_CLEAN_REF (raw ref = occluding neighbour; no clean reference exists)",
+ "quadrants": {
+  "A+D+": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   10,
+   11,
+   12
+  ],
+  "BLOCKED_NO_CLEAN_REF": [
+   9
+  ]
+ },
+ "rows": {
+  "1": {
+   "arc_cos": 0.5999102512208407,
+   "crop_shape": [
+    738,
+    738,
+    3
+   ],
+   "dlib_cos": 0.9622241211948044,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 60.74807100935724,
+   "roi_eye_dist": 121.71713858573003,
+   "roi_ratio": 0.49909217153153873,
+   "roi_second_dist": null,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "10": {
+   "arc_cos": 0.47507818220824055,
+   "crop_shape": [
+    488,
+    488,
+    3
+   ],
+   "dlib_cos": 0.9417288160441778,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 36.062071216375124,
+   "roi_eye_dist": 64.52299871666291,
+   "roi_ratio": 0.5589025918453194,
+   "roi_second_dist": 155.5003956641316,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "11": {
+   "arc_cos": 0.6094063140524387,
+   "crop_shape": [
+    592,
+    592,
+    3
+   ],
+   "dlib_cos": 0.9478081135300164,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 44.13882062827145,
+   "roi_eye_dist": 89.75611632862011,
+   "roi_ratio": 0.49176393134778623,
+   "roi_second_dist": 146.08770459253978,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "12": {
+   "arc_cos": 0.6757031080080103,
+   "crop_shape": [
+    738,
+    738,
+    3
+   ],
+   "dlib_cos": 0.9650615263129795,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 53.760863960882226,
+   "roi_eye_dist": 108.88502013590586,
+   "roi_ratio": 0.49373976230871885,
+   "roi_second_dist": null,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "2": {
+   "arc_cos": 0.657113697329748,
+   "crop_shape": [
+    592,
+    592,
+    3
+   ],
+   "dlib_cos": 0.9780989082571517,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 49.49745860240229,
+   "roi_eye_dist": 90.85472301637749,
+   "roi_ratio": 0.5447978592536116,
+   "roi_second_dist": 180.7678674690953,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "3": {
+   "arc_cos": 0.48669267494282054,
+   "crop_shape": [
+    488,
+    488,
+    3
+   ],
+   "dlib_cos": 0.9476023359537503,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 39.0378835057283,
+   "roi_eye_dist": 82.0895647319542,
+   "roi_ratio": 0.47555232669582437,
+   "roi_second_dist": null,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "4": {
+   "arc_cos": 0.7377503575092873,
+   "crop_shape": [
+    404,
+    404,
+    3
+   ],
+   "dlib_cos": 0.9524378039091043,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 28.352770987875186,
+   "roi_eye_dist": 61.61451842086762,
+   "roi_ratio": 0.4601638009114531,
+   "roi_second_dist": null,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "5": {
+   "arc_cos": 0.5106213503860904,
+   "crop_shape": [
+    358,
+    358,
+    3
+   ],
+   "dlib_cos": 0.9533200782751995,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 26.693877786296316,
+   "roi_eye_dist": 53.27104606102475,
+   "roi_ratio": 0.5010954310098791,
+   "roi_second_dist": null,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "6": {
+   "arc_cos": 0.5362511823737082,
+   "crop_shape": [
+    348,
+    348,
+    3
+   ],
+   "dlib_cos": 0.9687256994766938,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 26.85958859953302,
+   "roi_eye_dist": 47.213951497981725,
+   "roi_ratio": 0.5688909262483822,
+   "roi_second_dist": null,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "7": {
+   "arc_cos": 0.5082728551390737,
+   "crop_shape": [
+    348,
+    348,
+    3
+   ],
+   "dlib_cos": 0.9526405445700077,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 30.150616723793714,
+   "roi_eye_dist": 48.521896929001535,
+   "roi_ratio": 0.6213816571909968,
+   "roi_second_dist": null,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "8": {
+   "arc_cos": 0.6306665343409379,
+   "crop_shape": [
+    358,
+    358,
+    3
+   ],
+   "dlib_cos": 0.9565999975045322,
+   "fin_align": "OK",
+   "quad": "A+D+",
+   "raw_align": "OK",
+   "roi_dist": 28.455531577786278,
+   "roi_eye_dist": 54.44134958086829,
+   "roi_ratio": 0.5226823323973233,
+   "roi_second_dist": null,
+   "roi_verdict": "OK",
+   "slot_flag": null
+  },
+  "9": {
+   "arc_cos": 0.013222675454295023,
+   "crop_shape": [
+    404,
+    404,
+    3
+   ],
+   "dlib_cos": null,
+   "fin_align": "OK",
+   "quad": "BLOCKED_NO_CLEAN_REF",
+   "raw_align": "OK",
+   "roi_dist": 33.46317857780149,
+   "roi_eye_dist": 64.8454449323119,
+   "roi_ratio": 0.5160451688276888,
+   "roi_second_dist": null,
+   "roi_verdict": "OK",
+   "slot_flag": "OCCLUDED_CANON_MATCH"
+  }
+ },
+ "run_id": "20261229T013911Z_12445",
+ "slot_flags": {
+  "9": "OCCLUDED_CANON_MATCH"
+ },
+ "thr_arc": 0.376,
+ "thr_dlib": 0.85
+}

@@ -152,7 +152,7 @@ def line_AB(key):
             np.array([x2, y2], float) * OUT_SCALE)
 
 
-def main():
+def main(cutout_impl=None, out_path=None):  # explicit injection: cutout_impl=None -> production B.bust_cutout; out_path=None -> module OUT
     base = cv2.imread(BG)
     assert base is not None, BG
     base = cv2.resize(base, (int(BASE_W * OUT_SCALE),
@@ -164,7 +164,7 @@ def main():
     slotmap = {s[0]: s for s in SLOTS}
     figs = {}
     for n in range(1, 13):
-        figs[n] = B.bust_cutout(n, side_dir=slotmap[n][5])
+        figs[n] = (cutout_impl or B.bust_cutout)(n, side_dir=slotmap[n][5])
         print(f'[receding] p{n:02d} cut {figs[n][0].shape[1]}x{figs[n][0].shape[0]}')
     # chair backs for ALL side seats (hist pass 2026-12-27: mid seats
     # read as hovering torsos cut by the table edge; drawn before any
@@ -348,9 +348,9 @@ def main():
     # photographic hall; gate impact measured after adoption)
     _rng = np.random.default_rng(7)
     canvas = np.clip(canvas + _rng.normal(0, 3.0, canvas.shape).astype(np.float32), 0, 255)
-    cv2.imwrite(OUT, np.clip(canvas, 0, 255).astype(np.uint8),
+    cv2.imwrite(out_path or OUT, np.clip(canvas, 0, 255).astype(np.uint8),
                 [cv2.IMWRITE_JPEG_QUALITY, 95])
-    print('saved', OUT)
+    print('saved', out_path or OUT)
 
 
 if __name__ == '__main__':

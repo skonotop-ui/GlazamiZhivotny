@@ -1,0 +1,65 @@
+GHOST RESERVE PROTOCOL (Variant A fallback) — 2026-12-28
+Status: RESERVE ONLY. Not integrated. No slot currently qualifies.
+Decision record: defect-log 2026-12-28 (Variant B rejected; Variant A reserved).
+
+TRIGGER (all must hold):
+  - a specific bust passes pose/angle/costume review but FAILS the identity
+    gate (ArcFace final-vs-raw cos drop beyond quadrant thresholds, or dlib)
+    against its real source portraits, AND
+  - regeneration from a better anchor has already been tried (the p04 lesson:
+    better anchor beats model tricks), AND
+  - the slot is not p09 (BLOCKED_NO_CLEAN_REF is terminal: never fabricate
+    an identity for slot 09 from a swapper or anything else).
+
+WEIGHTS (owner-download only; release-assets host unreachable in sandbox):
+  ghost_1_256.onnx            models-3.0.0  514,902,950 B  ai-forever, Apache-2.0
+  arcface_w600k_r50.onnx      models-3.0.0  174,388,474 B  buffalo_l embedding
+                              (license: record InsightFace terms at landing)
+  arcface_converter_ghost.onnx models-3.0.0  20,993,559 B  embedding converter
+  detector for landmarks: reuse ft.source_landmarks (MediaPipe mesh) first;
+  SCRFD det_10g only if mesh fails (inventory its asset at landing time —
+  not present in the verified models-3.0.0 listing used for this protocol).
+URLs: https://github.com/facefusion/facefusion-assets/releases/download/<tag>/<file>
+Landing: place in skills/castle-inpaint-refine/models/ (gitignored *.onnx),
+sha256sum + size recorded HERE at landing, then run the stage-0 probe:
+  PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 \
+    faces_output/crop_person03/ghost_reserve_probe.py
+Probe exit 2 = weights absent (prints this checklist); exit 3 = contract
+dumped / mismatch by design. Stage 0 never swaps anything.
+
+STAGE 1 — swap on the bust (wiring deferred until weights land):
+  1. Detect/align both faces (bust + real source portrait) with the
+     project 5-point template (arcface_calibrate.TEMPLATE via
+     ft.source_landmarks; same alignment the gate uses).
+  2. Embedding: arcface_w600k_r50 on the aligned source (preprocess =
+     whichever cfg the calibration probe selects for r50; insightface
+     convention BGR (x-127.5)/127.5 is the first candidate — measure, don't
+     assume, cf. the range255 collapse trap documented for w600k_mbf).
+  3. Convert embedding (arcface_converter_ghost), run ghost_1_256 generator
+     on the bust face crop upscaled 2x (pixel-boost equivalent), inverse-warp.
+  4. Paste back LOCKED inside the bust face oval only (ft.oval_poly mask,
+     feather <=3 px at bust scale). Assert + print: outside-oval maxdiff == 0,
+     neighbours untouched by construction (paste is on the bust image).
+STAGE 2 — unchanged downstream: bust_cutout (soft path where adopted) ->
+  seat_receding_hall (lumF tone, candle warmth, table-edge clips) ->
+  polish_tabletop/settings -> far_row_grade (peer normalization, gate guardrail).
+STAGE 3 — acceptance, ALL required:
+  - ArcFace+dlib gate on the rebuilt final: slot quadrant no worse than the
+    pre-swap bust baseline (target A+D+; fargrade guardrail drop <= 0.005);
+  - dlib cos vs the same real source portraits not regressed;
+  - tone medians of the slot vs its neighbours within the slot04-style
+    tolerance achieved by v17 ([70,93,147] class agreement, lumRMS class);
+  - visual sheet (bust alone-on-dark + seated patch) inspected;
+  - outside-oval maxdiff == 0 evidence from stage 1.4 retained.
+Any failure => discard the swapped bust, keep the generative bust. No
+post-composite swapping, no denoise refine, no second swap pass — ever,
+per the Variant-B rejection (identity drift vs gate).
+
+Explicitly NOT in this protocol: HyperSwap (ResearchRAIL), inswapper /
+simswap / blendswap / crossface (Non-Commercial), visage-forge-neo wrapper
+code (AGPL-3.0), ComfyUI_FaceFusion wrapper (NOASSERTION) — direct ONNX via
+onnxruntime in project scripts only, following the calibrate/seater patterns.
+
+Resolution reality check: GHOST output is 256-class; seat faceH targets are
+67-142 px @1x (134-284 @2x). At 2x finals the swap output is at/below native
+detail for near seats — one more reason this is a fallback, not a pipeline.

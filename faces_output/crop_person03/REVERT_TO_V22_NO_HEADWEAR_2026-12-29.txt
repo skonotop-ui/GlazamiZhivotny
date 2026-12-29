@@ -1,0 +1,34 @@
+REVERT canon v23 -> v22 (NO headwear) — 2026-12-29. Owner decision,
+stated twice in simple words: "Никаких головных уборов и покрывал не
+должно быть в финальном фото" / "Критично: никаких головных уборов и
+покрывал на голову не должны быть в финальном фото".
+
+What this means for the final photo:
+- p03 haube, p04 kruseler veil, p09 kruseler veil: NEVER added (diffusion
+  track cancelled; no secret, no render, no v24; the local GitHub-Actions
+  kit commit was withdrawn before any push, remote branch never created).
+- p12 red beret: previously promoted in v23, now REMOVED by reverting
+  canon to byte-identical v22e.
+
+Canon now (byte-identical copies of retained v22e candidates):
+  faces_output/masterpiece_hall_costumed.jpg    sha256 40aa7e5b4e1e91fbe0243e4a70f6790504bf783ee8e5dda9e2df3b1446b8e208
+  faces_output/masterpiece_hall_costumed_2x.jpg sha256 db6ad10e47bb246cd855818b55ec97c38376bf75b7154516854859f063597320
+Superseded v23 (with beret) retained as
+faces_output/crop_person03/masterpiece_hall_p5p12beret_cand_v23b{,_2x}.jpg.
+
+far_row_grade.py REGISTERED_CANON_SHA256 updated v23 -> v22 (both lines
++ superseded-note extended with v23); compile OK. Guard verified:
+--files on /tmp copy of canon 2x REFUSED exit 1.
+
+Controls on restored canon v22:
+- slot_audit_12 PASS 12/12 unique OK (p12 iris unchanged (1546,526))
+- arcface 1x 11/11 A+D+ manifest arcface_gate_manifest_20261229T013902Z_12391.json
+- arcface 2x 11/11 manifest arcface_gate_manifest_20261229T013911Z_12445.json
+  p09 BLOCKED_NO_CLEAN_REF both scales
+- pytest: system python has no pytest module; runtime-executed
+  (PYTHONPATH=/tmp/pylibs:/tmp/idpkgs) 159 passed, 3 skipped
+
+Final costume state: colour pilots remain (p10 red velvet, p11 blue
+Schaube in v22 lineage); NO headwear or coverings on any head in the
+final photo. Next step: P6 (commits + tests); session still uncommitted
+apart from the withdrawn kit commit (reset --mixed, files local-only).

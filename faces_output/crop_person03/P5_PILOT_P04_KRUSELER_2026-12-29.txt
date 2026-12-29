@@ -1,0 +1,31 @@
+P5 STRUCTURAL PILOT p04 KRUSELER — REJECTED (procedural ceiling) — 2026-12-29.
+Cumulative script p5_p04_kruseler_v24.py (beret render reproduced from canon
+v22, mask counts asserted) attempted 4 iterations; all jpgs deleted per owner
+cleanup rule, script + sheets kept as evidence. Canon v22 untouched.
+
+Iterations (all locks/escapes passed in-script; rejection is VISUAL):
+- v24: veil arch only (dome missing), grey slabs. Bug: face opening filled
+  entire lower oval (lock caught maxdiff=121 -> opening subtraction added).
+- v24b: dome added; sin-fold stripes read as corrugated metal; grey tone.
+- v24c: brighter warm base [168,184,202], softer irregular folds; flat
+  white arch reads as helmet/coif, clean straight side slabs.
+- v24d: asymmetric drape silhouette, folds only on side panels; still a
+  flat white arch with board-like side panels over dark hair.
+
+Root cause: large BRIGHT cloth area over dark hair exposes the drawn-shape
+ceiling (cf. beret success: small + dark + geometric). Procedural gradient/
+noise cannot sell linen drape at 100% nor at full frame here.
+
+DISPOSITION:
+- p04 kruseler: REJECTED procedural. Revisit only via masked diffusion
+  inpaint (owner-supplied weights; whole-frame regen ban lifted 2026-12-29,
+  local-mask regen + oval lock + gates would apply).
+- p09 kruseler + p03 haube: same ceiling expected — NOT attempted
+  procedurally; parked pending same weights decision.
+- Structural batch result stands on p12 beret (candidate v23b, gated).
+  Recommend promoting v23b -> canon v23 to lock it, headwear rest deferred.
+
+Technical proofs retained (script asserts, all iterations): beret mask
+counts identical (9026/35697), p04 oval lock y>=568 maxdiff=0, beret-zone
+lock 0, escape vs canon 0, escape vs v23b outside kruseler support 0.
+Sheets: p5_p04_sheet.png (v24d), p5_p12_retained_sheet.png (beret in v24 OK).

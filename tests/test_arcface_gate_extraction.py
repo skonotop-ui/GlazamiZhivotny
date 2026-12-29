@@ -1,27 +1,33 @@
 #!/usr/bin/env python3
 """Regression tests for arcface_gate extraction guardrail + channel order.
 
+Route B update (2026-12-28): real-weights anchors below are for the
+pinned w600k_mbf model under cfg ('RGB', 'm127.5'), thr 0.376
+(calibration run 20261228T225712Z_7695); Route A anchors (int8 model,
+BGR/range255, thr 0.358) are superseded and not comparable.
+
 Audit findings pinned here (2026-12-27):
 1. roi_verdict fail-closed bounds: correct locks measured
    dist/eye_dist 0.48-0.63; observed neighbour locks were ~2.2x
    eye_dist (192px / 89.5px). Pure-logic tests, no model needed
    beyond importability of the gate module.
 2. Channel-order sensitivity on a REAL crop with the REAL weights:
-   the calibration probe picked ('BGR', 'range255') over RGB on a
+   the calibration probe picked ('RGB', 'm127.5') over BGR on a
    tail-margin tie-break at equal J=1.000 — a tie-break, not proof
    of channel superiority. What must NOT regress silently is the
    preprocessing itself: (a) BGR-vs-RGB embeddings of the same face
-   must differ materially but stay related (measured cross-cos .960
-   p01 / .952 p02; two-sided band — a collapse regression drives
+   must differ materially but stay related (measured cross-cos .949
+   p01 (Route B probe, m127.5); two-sided band — a collapse regression drives
    cross-cos to ~1.0, measured unit-config impostor max was 1.000,
    and identical pipelines give exactly 1.0); (b) genuine cosine
    under the calibrated cfg stays in a WIDE band around its anchor
-   (p01 BGR/range255 = 0.686 ± 0.10, measured 2026-12-27 on ORT
+   (p01 RGB/m127.5 = 0.655 ± 0.10, measured 2026-12-27 on ORT
    1.19.2, this host — cross-host BLAS/int8-kernel variance is
    unmeasured, so a narrow band would false-red); (c) an impostor
-   anchor stays far below the 0.358 threshold with a tight bound
-   (measured 0.046, bound 0.20) — this is the load-bearing collapse
-   tripwire: pre-scaled input again would push impostors to ~.87.
+   anchor stays far below the 0.376 threshold with a tight bound
+   (measured 0.055, bound 0.20) — this is the load-bearing collapse
+   tripwire: wrong scaling again would push impostors toward genuine levels
+   (range255 impostor max .958 measured in the Route B probe).
    A zero_point/scale preprocessing break that preserved channel
    order would move (b) and (c); (a) alone would not catch it —
    which is why all three are asserted together.
@@ -47,7 +53,7 @@ except ImportError:
 
 WEIGHTS = os.path.join(
     REPO, 'skills', 'castle-inpaint-refine', 'models',
-    'arcfaceresnet100-11-int8.onnx')
+    'w600k_mbf.onnx')
 RUN_REAL = HAVE_DEPS and os.path.exists(WEIGHTS) \
     and os.environ.get('TEST_MODE') == 'runtime-executed'
 
@@ -128,7 +134,7 @@ class TestChannelSensitivityReal(unittest.TestCase):
             cls.al[n] = (raw, gen)
 
     def _emb(self, crop, order):
-        return self.arc.embed_aligned(crop, (order, 'range255'))
+        return self.arc.embed_aligned(crop, (order, 'm127.5'))
 
     def test_channel_order_changes_embedding(self):
         raw1, _ = self.al[1]
@@ -137,23 +143,23 @@ class TestChannelSensitivityReal(unittest.TestCase):
         cross = float(e_bgr @ e_rgb)
         # two-sided: aliasing (identical pipelines) -> 1.0; collapse
         # regression (both orders squashed to one direction) -> ~1.0;
-        # healthy measured value 0.960 (p01) / 0.952 (p02)
+        # healthy measured value 0.949 (p01, Route B)
         self.assertTrue(0.85 < cross < 0.999,
                         f'BGR/RGB cross-cos out of band: {cross:.3f}')
 
     def test_genuine_band_and_impostor_anchor(self):
         raw1, gen1 = self.al[1]
         _, gen2 = self.al[2]
-        g = self.cal.cos(self._emb(raw1, 'BGR'), self._emb(gen1, 'BGR'))
-        self.assertTrue(0.586 <= g <= 0.786,
-                        f'p01 genuine BGR/range255 = {g:.3f}, '
-                        'measured anchor 0.686 ± 0.10 (wide: cross-host '
+        g = self.cal.cos(self._emb(raw1, 'RGB'), self._emb(gen1, 'RGB'))
+        self.assertTrue(0.555 <= g <= 0.755,
+                        f'p01 genuine RGB/m127.5 = {g:.3f}, '
+                        'measured anchor 0.655 ± 0.10 (wide: cross-host '
                         'int8/BLAS variance unmeasured)')
-        imp = self.cal.cos(self._emb(raw1, 'BGR'),
-                           self._emb(gen2, 'BGR'))
+        imp = self.cal.cos(self._emb(raw1, 'RGB'),
+                           self._emb(gen2, 'RGB'))
         self.assertLess(imp, 0.20,
                         f'impostor anchor {imp:.3f} >= 0.20 '
-                        f'(measured 0.046; collapse trips here first)')
+                        f'(measured 0.055; collapse trips here first)')
 
     def test_roi_single_source_contract(self):
         # face_tools.roi_faces is the ONE enumeration/winner contract:

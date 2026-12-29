@@ -1,0 +1,49 @@
+COMFYUI SETUP for P5 headwear inpaint packages (p04/p09/p03) — 2026-12-29.
+Workflows: comfyui_sdxl_inpaint_workflow.json, comfyui_flux_fill_workflow.json
+(drag into ComfyUI). If any socket shows red on import in your version,
+reconnect by labels (node input names are standard); graph logic is:
+LoadImage(tile)+LoadImage(mask) -> VAEEncodeForInpaint -> KSampler -> decode.
+
+MODEL FILES (rename/select in the loader node to match your folders):
+Tier A1 SDXL: checkpoints/sd_xl_inpainting_fp16.safetensors
+  (stabilityai/stable-diffusion-xl-inpainting-0.1, ~6.9GB; single file set).
+Tier A2 FLUX: diffusion_models/flux1-fill-dev-fp8.safetensors (or fp16),
+  text_encoders/t5xxl_fp16.safetensors + clip_l.safetensors,
+  vae/ae.safetensors. VRAM: SDXL ~10-12GB, FLUX fp8 ~16-20GB typical.
+Cloud (RunPod/Vast): pick a ComfyUI template image; upload workflows +
+inpaint_pkg_p0{3,4,9} contents to input/; same graphs/params.
+
+PER SLOT (swap tile/mask files + positive prompt; seed 12345 fixed):
+p04 kruseler (tile 448x576):
+ SDXL+: white linen kruseler veil with scalloped lace edge draped over
+ blonde hair, soft cloth folds, slightly translucent linen, 15th century
+ German headdress, warm candlelight, stone castle wall, photorealistic fabric texture
+ FLUX:  A 15th century white linen kruseler veil with a scalloped edge
+ draped over the woman's blonde hair, soft natural cloth folds,
+ translucent linen weave, warm candlelight in a castle hall, photorealistic
+p09 kruseler (tile 448x576) — keep veil BEHIND foreground blonde strand:
+ SDXL+: white linen kruseler veil with scalloped lace edge draped over a
+ red bob haircut, soft cloth folds, slightly translucent linen, 15th
+ century German headdress, warm candlelight, stone castle wall, photorealistic
+ FLUX:  A 15th century white linen kruseler veil with a scalloped edge
+ draped over a woman's red bob haircut, soft natural folds, translucent
+ linen weave, warm candlelight, photorealistic
+p03 haube (tile 512x640) — neighbours carved out; stay inside mask:
+ SDXL+: stiff white linen haube headdress, 15th century German burgher
+ womans structured headdress with wide side wings framing the face,
+ wrapped cloth folds, matte linen texture, warm candlelight, stone wall
+ FLUX:  A 15th century German woman wearing a stiff white linen haube
+ headdress with structured side wings framing her face, wrapped cloth
+ folds, matte linen texture, warm candlelight, photorealistic
+Negative (SDXL workflow preloaded): face, eyes, skin, nose, mouth, helmet,
+metal, plastic, cartoon, illustration, text, watermark, deformed
+
+SANITY BEFORE QUEUE: open preview_overlay.png from each package — red =
+generation area; face must be fully clear of red. In ComfyUI, LoadImage
+the package tile_2x.png + mask.png (upload to input/), set SaveImage
+prefix per slot (p04_gen/p09_gen/p03_gen). Optional quality boost:
+pre-upscale tile+mask x2 (Lanczos) outside ComfyUI, generate, save x2 PNG —
+we downscale at composite. Return lossless PNGs (not JPG screenshots).
+On return we: composite by silhouette geometry (neighbours/strand safe),
+feather+grain, oval-lock assert, escape checks, slot_audit + ArcFace gates,
+candidate v24 (+1x derivation), present for acceptance/promotion decision.

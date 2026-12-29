@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """ArcFace step-4 identity gate for FINAL hall faces (four-quadrant vs dlib).
 
-Calibration (arcface_calibrate.py, run 20261227T054146Z_3092) produced a
-cfg-bound threshold: 0.358 for cfg ('BGR', 'range255') embeddings
-(genuine min .486 vs impostor max .231, separable_gap). This script
+Calibration (arcface_calibrate.py, Route B run
+20261228T225712Z_7695, model w600k_mbf.onnx) produced a cfg-bound
+threshold: 0.376 for cfg ('RGB', 'm127.5') embeddings (genuine min
+.523 vs impostor max .229, separable_gap midpoint, calibration
+domain; finals-domain probe genuine min .459 vs impostor max .239).
+The historical Route A threshold 0.358 ('BGR', 'range255', exact int8
+model) is NOT comparable; never mix cosines/thresholds across models.
+This script
 validates that threshold on the operative finals: per person, cosine of
 (final slot face vs raw person_NN.png) under the calibrated cfg, plus
 the dlib cosine on the SAME slot crop (replicated gate extraction),
-reported as quadrants A/D against 0.358 / 0.85.
+reported as quadrants A/D against 0.376 / 0.85.
 
 Extraction defect found by step-4 (2026-12-27): arcface_calibrate's
 align112 uses source_landmarks (max_num_faces=1, no centre guidance);
@@ -22,7 +27,10 @@ p09 is BLOCKED_NO_CLEAN_REF (explicit operator-visible state, not a
 default NO_PAIR): her raw crop's mesh locks the occluding neighbour,
 so no independent reference embedding exists (cos ~0 either way).
 She is labelled BLOCKED_NO_CLEAN_REF in every manifest and can never
-reach A+ until a clean raw reference arrives.
+reach A+ until a clean raw reference arrives. She additionally carries
+the SLOT_FLAGS entry OCCLUDED_CANON_MATCH (priority package): the
+occlusion is canon-intentional and auto face substitution/locking must
+stay disabled for flagged seats; the flag is additive labelling only.
 
 Fail-closed ROI guardrail (audit 2026-12-27): nearest-to-centre is a
 heuristic, not a guarantee — a partially visible neighbour can still
@@ -36,7 +44,8 @@ printed for inspection. Correct locks measured ratio 0.48-0.61;
 observed neighbour locks were 158-192px ~ 2.2x eye_dist. Threshold
 transfer through this extraction path was stress-tested separately
 (finals-path impostors, 110 directed pairs: max 0.246, 0 crossings
-of 0.358) — see defect-log.
+of 0.358; Route A model, superseded 2026-12-28 by Route B finals
+probe impostor max .239 against thr 0.376 - see defect-log) — see defect-log.
 
 Writes a JSON manifest per run (raw-manifest-every-run) and prints the
 quadrant table (archive stdout separately, per archive policy).
@@ -63,12 +72,20 @@ import cv2
 import numpy as np
 import seat_receding_hall as srh
 
-CFG = ('BGR', 'range255')          # calibrated cfg (run ...3092)
-THR_ARC = 0.358                    # separable_gap midpoint .231...486
+CFG = ('RGB', 'm127.5')          # calibrated cfg (Route B run 20261228T225712Z_7695)
+THR_ARC = 0.376                    # separable_gap midpoint .229...523 (Route B)
 THR_DLIB = 0.85                    # operative dlib PASS threshold
 BLOCKED_NO_CLEAN_REF = {9}         # p09: NO clean raw reference exists —
                                    # explicit BLOCKED state in every
                                    # manifest, never a default NO_PAIR
+SLOT_FLAGS = {9: 'OCCLUDED_CANON_MATCH'}  # priority-package flag: p09's
+                                   # canon occlusion (neighbour covering
+                                   # her raw reference) is intentional;
+                                   # auto face substitution/locking must
+                                   # stay DISABLED for flagged seats.
+                                   # Additive operator-visible label in
+                                   # every manifest; quadrant logic and
+                                   # BLOCKED_NO_CLEAN_REF are unchanged.
 ROI_MAX_RATIO = 1.0                # dist > 1.0*eye_dist -> LOW_CONF_ROI
 ROI_AMBIG_MARGIN = 0.5             # 2nd face within dist+0.5*eye -> AMBIGUOUS
 
@@ -140,7 +157,7 @@ def main():
         print(f'[arcgate] PROVENANCE FAIL size={size} sha={sha[:16]}... '
               '— aborting')
         return 2
-    print('[arcgate] provenance OK (sha256 == publisher oid)')
+    print('[arcgate] provenance OK (sha256 == pinned EXPECT_SHA)')
     arc = cal.ArcFace()
 
     emb_dlib = None
@@ -198,7 +215,8 @@ def main():
                    'roi_dist': roi_dist, 'roi_eye_dist': roi_eye,
                    'roi_ratio': (roi_dist / roi_eye
                                  if roi_eye else None),
-                   'roi_second_dist': roi_second, 'roi_verdict': verdict}
+                   'roi_second_dist': roi_second, 'roi_verdict': verdict,
+                   'slot_flag': SLOT_FLAGS.get(n)}
         print(f'p{n:02d} arc_final_vs_raw='
               f'{a_cos if a_cos is None else round(a_cos, 3)} '
               f'dlib_final_vs_raw='
@@ -207,7 +225,8 @@ def main():
               f'{roi_dist if roi_dist is None else round(roi_dist, 1)}px '
               f'eye={roi_eye if roi_eye is None else round(roi_eye, 1)}px '
               f'second={roi_second if roi_second is None else round(roi_second, 1)} '
-              f'verdict={verdict}')
+              f'verdict={verdict} '
+              f'flag={SLOT_FLAGS.get(n)}')
     print(f'[arcgate] quadrants={quads}')
     measurable = [n for n in range(1, 13)
                   if n not in BLOCKED_NO_CLEAN_REF]
@@ -220,6 +239,7 @@ def main():
               + f'_{os.getpid()}')
     manifest = {'run_id': run_id, 'final_path': final_path,
                 'cfg': str(CFG), 'thr_arc': THR_ARC, 'thr_dlib': THR_DLIB,
+                'slot_flags': {str(k): v for k, v in SLOT_FLAGS.items()},
                 'model_sha256': sha, 'model_size': size,
                 'model_info': arc.manifest_info,
                 'rows': {str(k): v for k, v in rows.items()},

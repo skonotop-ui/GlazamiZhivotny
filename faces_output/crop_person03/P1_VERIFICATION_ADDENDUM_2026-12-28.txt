@@ -1,0 +1,102 @@
+P1 VERIFICATION ADDENDUM — 2026-12-28 (mask-localization node + far_row_grade hardening)
+Supplements P1_VERIFICATION_2026-12-28.txt. All values measured 2026-12-28
+in this checkout; raw tables reproduced in the chat answer as well.
+
+======================================================================
+A. STAGE SHA256 (S = control chain, C = candidate chain, copies in /tmp/cropwork/decomp)
+======================================================================
+S0_seat.jpg        e079fcad3a4ea08e15c436ce82df5009bc229e9f52ab2503a15409061a602e76  (= control reseat sha)
+S1_tabletop.jpg    954dc86557f2280ba02c1347a4e90af59625049afa744ee25e53ee34b801deb1
+S2_settings.jpg    2aefff9f0a428d54f9c742b820d4eed436bcae6a4ebfe553fb03993b4836bb9a
+S3_fargrade.jpg    0dc15db229451133870843b1697c096984ce673bba34d548e8a1b48e2ae980e0  == canon v16 1x
+C0_seat.jpg        7c5609c9174d25436dca7f9cd782411ea7545ea8bdc76e05984ec994a528a314  (= candidate seater sha)
+C1_tabletop.jpg    7e5959cc12bb0de2141aee3a8d00b4c7ef5b754afe64a1e081cc827b5d083fe2
+C2_settings.jpg    4782b1095be08487c5d7f8efaf2689e95603190828277ca45325b6e3c65c9f39
+C3 fullchain cand  05d58a990faf7fe59912c2ca18a9c7eb1e9814946f5d7131d407aa89cacebeea
+canon v16 1x       0dc15db229451133870843b1697c096984ce673bba34d548e8a1b48e2ae980e0  (unchanged throughout)
+
+======================================================================
+B. grade() SIDE-EFFECT AUDIT + FACTOR EQUALITY (S2 vs C2, exact floats)
+======================================================================
+Code audit: grade(path,S) reads ONLY `path` (cv2.imread) and writes ONLY
+`path` (single cv2.imwrite at far_row_grade.py:103). FILES constants are
+referenced only in __main__. Helpers oval_median/hood_contrast (fargrade_ab)
+operate on the passed array; their file writes live in fargrade_ab.main(),
+never called by grade(). No path to canon exists inside grade().
+
+Exact in-memory replication of grade passes (no writes):
+CONTROL S2 pass1 medians {5:131.0, 6:72.0, 7:92.0, 8:80.0} spread 1.819444
+  target 86.0 factors {5:0.68, 6:1.0, 7:0.934783, 8:1.0}
+CANDIDATE C2 pass1: IDENTICAL medians/spread/target/factors.
+pass2 both: medians {5:89.0, 6:72.0, 7:85.0, 8:80.0} spread 1.236111
+  target 82.5 factors {5:0.926966, 6:1.0, 7:0.970588, 8:1.0} — identical.
+final both: {5:82.0, 6:72.0, 7:82.0, 8:80.0} spread 1.138889.
+=> apply_pass multiplies S2 and C2 by the SAME masks/factors; grade diff
+   support is a SUBSET of its input diff support (factors 0.68..1.0 only
+   shrink differences), modulo JPEG re-encode ringing at write.
+
+======================================================================
+C. MASK LOCALIZATION: diff(Cfinal, canon) vs seat footprint
+======================================================================
+F0 = diff(C0_seat, S0_seat) > 3  (seater-stage candidate footprint): 1,639 px
+F0d = dilate(F0, ellipse 25x25) for JPEG spill allowance: 27,717 px
+FULLCHAIN diff vs canon:
+  thr>3: total 2,140 px; outside F0 = 930; outside F0d = 11 px
+         (bbox of the 11: [622,604,734,735] — inside slot04 span; JPEG block
+          ringing across 4 encode generations, magnitude <=3..8)
+  thr>8: total 180 px; outside F0 = 0; outside F0d = 0   <-- material diffs
+         strictly inside the seat-stage slot04 footprint.
+Far-grade ellipse zone (p05-p08 ellipses dilated 57x57; 57,667 px):
+  FULL>8 inside far zone = 15 px, of which outside F0d = 0
+  (those 15 are slot04-footprint pixels under the p05 ellipse feather edge).
+Per-slot face boxes (cx+-0.8fh, cy+-0.8fh), FULL>8 inside / outside F0d:
+  slot01 0/0 | slot02 0/0 | slot03 42/0 | slot04 86/0 | slot05 0/0 |
+  slot06 0/0 | slot07 0/0 | slot08 0/0 | slot09 0/0 | slot10 0/0 |
+  slot11 0/0 | slot12 0/0
+  (slot03's 42 are footprint pixels under p03's semi-transparent drawn-last
+   edge — ORDER paints p03 after p04, so p04 delta shows through p03 edge
+   alpha. Still slot04-caused; zero pixels escape F0d in ANY face box.)
+
+======================================================================
+D. far_row_grade.py HARDENING (residual in-place risk)
+======================================================================
+Change (git diff, 5 asserted replacements, default behavior unchanged):
+- Optional explicit mode: far_row_grade.py --files PATH:SCALE [...] grades
+  exactly those files (candidates/copies); no-arg run still uses FILES.
+- Double-grade guard in grade(): if the target file's sha256 is a registered
+  canon v16 final (0dc15db2... 1x / 72e6d72e... 2x) it REFUSES in-place
+  grading unless FAR_ROW_GRADE_ALLOW_CANON=1. Production pre-grade inputs
+  never carry a finished-canon sha, so the registered chain is unaffected.
+Tests on copies ONLY (bare CLI never run):
+  T1 --files on C2 copy: PASS (spread 1.819->1.139), sha == 05d58a99...
+     (byte-identical to the previously built full-chain candidate).
+  T2 --files on a canon-content copy: REFUSED (exit 1), copy sha unchanged
+     0dc15db2...; real canon sha after both tests still 0dc15db2....
+py_compile OK. Existing tests unaffected (no fargrade CLI tests; arcface
+extraction suite still 7 passed / 3 skipped as of previous run).
+
+======================================================================
+E. ORDER OF NEXT STEPS (answer to the audit's closing question)
+======================================================================
+1. diff(S3_cand, canon) by slot-04 mask — DONE above (sec. C): localization
+   proven at thr>8 with zero escape; 2x build is no longer blocked on this.
+2. Build 2x full-chain candidate (now unblocked; same safe-copy chain).
+3. ArcFace control on canon v16 AFTER weights land and verify vs checklist
+   (expected 11/11, p04 .700/.692) — still blocked on owner confirmation of
+   sha c625ca68...f936 / 65764892 B. Gate before any promotion, as before.
+
+======================================================================
+F. 2x FULL-CHAIN CANDIDATE (built after sec. C localization passed)
+======================================================================
+Chain: seat 2x (cutout_impl=dispatch_soft_p04, OUT_SCALE=2) -> polish_tabletop
+scale2 -> polish_settings scale2 -> far_row_grade --files <copy>:2.
+Output: faces_output/crop_person03/masterpiece_hall_p04soft_fullchain_cand_v18_2x.jpg
+sha256 c5edf8ea042daa68f4d9335b5dfc718516e8bcffbd3bffd565a0b6b06abd02ee
+vs canon 2x (72e6d72e...):
+  thr>3: 0.0721% bbox [1072,992,1461,1470] max 75
+  thr>8: 0.0117% bbox [1085,1003,1447,1459]  (~2x the 1x slot04 bbox)
+  slot04 face oval (1196,1164 fh156): maxdiff 6, mean 0.687, pct>3 0.985%
+far_row_grade 2x on candidate: spread 1.833 -> 1.153 PASS — identical to the
+registered canon v16 2x chain values (defect-log 2026-12-27), far row untouched.
+Remaining blocker before any promotion: ArcFace gate control+candidates (P2,
+weights pending owner sha confirmation per checklist).

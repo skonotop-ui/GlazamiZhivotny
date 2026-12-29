@@ -1,0 +1,112 @@
+P1 VERIFICATION PACK — 2026-12-28 (response to critical review 10/10)
+Branch arena/cf1e1453-glazamizhivotny (base 4257612). All numbers below were
+measured in this checkout in the runs of 2026-12-28; commands are reproducible
+from faces_output/crop_person03/p04_soft_candidate.py + the production chain.
+
+======================================================================
+1. ISOLATION PROOF (git status / sha256 after the last run)
+======================================================================
+$ git status --short
+ M skills/castle-banquet-uploads/scripts/seat_receding_hall.py   <- cutout_impl refactor (sec.4)
+ M skills/castle-inpaint-refine/references/defect-log.md          <- v17 + P0/P1 entries
+ M skills/castle-inpaint-refine/scripts/arcface_gate.py           <- SLOT_FLAGS (v17 package)
+?? AUDIT_LAST_MESSAGE_TOOLS_2026-12-28.md
+?? AUDIT_REPOSITORY_2026-12-28.md
+?? faces_output/crop_person03/
+?? faces_output/masterpiece_hall_costumed_2x_v17.jpg
+?? faces_output/masterpiece_hall_costumed_v17.jpg
+?? masks_out/
+?? masks_out_2x/
+
+sha256 (measured after final seat+compare rerun):
+  canon v16 1x   faces_output/masterpiece_hall_costumed.jpg
+    0dc15db229451133870843b1697c096984ce673bba34d548e8a1b48e2ae980e0   UNTOUCHED (== registered v16)
+  canon v16 2x   faces_output/masterpiece_hall_costumed_2x.jpg
+    72e6d72e9b52a3f3c52da36b02bf478e3159fb02128b466d4321ed437223faed   UNTOUCHED
+  control reseat (seater-only, /tmp/cropwork/p04_control_reseat.jpg)
+    e079fcad3a4ea08e15c436ce82df5009bc229e9f52ab2503a15409061a602e76   (identical on 3 reruns)
+  candidate seater-only faces_output/crop_person03/masterpiece_hall_p04soft_cand_v18.jpg
+    7c5609c9174d25436dca7f9cd782411ea7545ea8bdc76e05984ec994a528a314   (identical before/after refactor)
+  candidate FULL-CHAIN faces_output/crop_person03/masterpiece_hall_p04soft_fullchain_cand_v18.jpg
+    05d58a990faf7fe59912c2ca18a9c7eb1e9814946f5d7131d407aa89cacebeea   (sec.5)
+
+======================================================================
+2. DECOMPOSITION OF control<->canon 11.29% (the "contradiction")
+======================================================================
+Method: replayed the exact production chain on COPIES in /tmp/cropwork/decomp
+(seater control -> polish_tabletop -> polish_settings -> far_row_grade.grade()
+on the copy; far_row_grade.py as a script overwrites the finals in place and
+was NOT run as a script). S3_fargrade sha256 == canon sha256 BYTE-IDENTICAL.
+Therefore the control baseline is bit-exact correct and 100% of the 11.29% is
+attributed to named polish stages; encode-only delta is ~0 (below).
+
+stage            vs canon pct>8   transition pct>8   notes
+S0 seat          11.2869%         —                  meanabs 4.958; ch signed mean (B,G,R) S0-canon = (-0.16,-0.90,-1.82)
+S1 +tabletop     4.4203%          9.2473%            transition bbox y519..1007 (table zone only)
+S2 +settings     0.5820%          3.8300%            transition bbox y561..1007 x379..1343
+S3 +fargrade     0.0000%          0.5820%            far-row face ellipses only (bbox x674..976 y512..606); spread 1.819->1.139 PASS
+
+encode-only (decode S0, re-encode JPEG q95, compare): pct>8 = 0.0020%, meanabs 0.32
+  -> JPEG generation is NOT the explanation; each stage's content change is.
+S0-vs-canon pct>8 by horizontal band: y<450 (bg/heads-top) 0.004% |
+  y450-700 (faces/torsos) 4.685% | y>700 (table/hands) 33.13%
+  -> consistent with tabletop/settings harvest zones + fargrade ellipses.
+
+======================================================================
+3. METRIC DENOMINATORS + LIGHT-BACKGROUND CHECK (source alpha, 1024x1024 frame)
+======================================================================
+Definitions (ab2): outer band = dilate31(>0.5) minus dilate7(>0.5);
+inner band = erode7(>0.5) minus erode31(>0.5); metrics are MEANS over band pixels.
+Measured band sizes: outer ~35k px, inner ~33-36k px (of 1,048,576 frame px).
+
+alpha path            semi px (% frame)   outer n   outer mean_alpha   inner n   inner mean_eaten   fg05 px
+binary production     0 (0.000%)          34,415    0.0000             33,174    0.0000             457,611
+soft raw restricted   20,274 (1.933%)     35,491    0.0000             36,084    0.0629             458,076
+candidate soft+KNN    12,892 (1.229%)     35,007    0.0037             33,692    0.0010             460,065
+
+Caveat (honest): binary alpha scores 0.0000 on its own bands BY CONSTRUCTION —
+its defect is contour PLACEMENT (closing k35/erode3 shift), which band means
+cannot see; that is measured instead by the seated diff (sec.5) and sheets.
+Light-background check (union-clip concern): compositing candidate alpha over
+200-gray, outer-band mean max-channel deviation from bg = 0.60 /255 (35,007 px)
+-> residual fringe is negligible on a light seam too, not just dark.
+
+======================================================================
+4. MONKEYPATCH REMOVED
+======================================================================
+Before: run_seat patched B.bust_cutout module-wide; binary_bounds needed an
+import-time captured original after a recursion bug. Now:
+- seat_receding_hall.main(cutout_impl=None, out_path=None) explicit parameters
+  (defaults = production behavior; CLI unchanged; other importers unaffected).
+- p04_soft_candidate.dispatch_soft_p04(n, side_dir) passed explicitly;
+  _ORIG_BUST capture deleted; S.OUT override replaced by out_path parameter.
+- Proof of behavior preservation: after refactor, control sha256 e079fcad...
+  and candidate sha256 7c5609c9... are BYTE-IDENTICAL to the monkeypatch runs.
+
+======================================================================
+5. FULL-CHAIN CANDIDATE vs CANON (direct, same chain)
+======================================================================
+fullchain candidate vs canon v16:
+  thr>3: 0.1185% of pixels, bbox [531,496,735,735] (slot04 zone only), max 44
+  thr>8: 0.0100% of pixels, bbox [542,498,724,728]
+  slot04 face-oval interior (ellipse cx598 cy582 rx.42fh ry.50fh, fh=78):
+    maxdiff 6, mean 1.403, pct>3 3.718% (hairline pixels inside the ellipse)
+  far_row_grade on candidate: medians/factors IDENTICAL to control chain
+    (spread 1.819 -> 1.139 PASS) — far row untouched by the p04 change, as required.
+Sheets: p04_soft_vs_binary_sheet.png (source), p04_seated_sheet.png (seated zones).
+
+======================================================================
+6. TESTS (verbatim tail)
+======================================================================
+$ python3 -m pytest tests/test_arcface_gate_extraction.py -q
+7 passed, 3 skipped in 0.75s
+(3 skipped = ArcFace weights absent; see ARCFACE_WEIGHTS_TRANSFER_CHECKLIST.txt)
+
+======================================================================
+7. STATUS SEMANTICS (correction accepted)
+======================================================================
+P1 verdict = "candidate passes source-alpha thresholds + seated/full-chain
+diff confinement + face-oval invariance". It is NOT promotion-ready:
+promotion requires (a) full-chain candidate at 2x too, (b) ArcFace gate rerun
+green on canon control + candidate + v17, (c) owner decision. Until then
+canon v16 and root finals stay frozen; v17 and v18 candidates stay unpromoted.

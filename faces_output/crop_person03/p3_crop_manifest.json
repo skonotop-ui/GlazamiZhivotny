@@ -1,0 +1,159 @@
+{
+ "source_2x": "faces_output/masterpiece_hall_costumed_2x.jpg",
+ "source_sha256": "ee9491534c25cf1ad83a0e8dc0a57b7841078cee578aa5ca448351c276a36495",
+ "slot_count": 12,
+ "coords": "1x in 1792x1008; 2x = x2",
+ "zones_1x": {
+  "FG_LEFT_CHARGER": [
+   250,
+   660,
+   610,
+   1008
+  ],
+  "FG_RIGHT_CHARGER": [
+   1170,
+   660,
+   1550,
+   1008
+  ],
+  "PLATE_CENTER_WALL": [
+   640,
+   0,
+   1160,
+   430
+  ],
+  "P10_ZONE": [
+   1130,
+   390,
+   1480,
+   800
+  ],
+  "WINDOWS_LEFT": [
+   0,
+   0,
+   640,
+   380
+  ],
+  "WINDOWS_CENTER": [
+   640,
+   0,
+   1160,
+   380
+  ],
+  "WINDOWS_RIGHT": [
+   1160,
+   0,
+   1792,
+   380
+  ]
+ },
+ "slot_torso_boxes_1x": {
+  "p01": [
+   70,
+   403,
+   426,
+   935
+  ],
+  "p02": [
+   246,
+   442,
+   532,
+   870
+  ],
+  "p03": [
+   368,
+   475,
+   602,
+   828
+  ],
+  "p04": [
+   500,
+   500,
+   696,
+   793
+  ],
+  "p05": [
+   639,
+   484,
+   811,
+   742
+  ],
+  "p06": [
+   754,
+   490,
+   922,
+   741
+  ],
+  "p07": [
+   861,
+   490,
+   1029,
+   741
+  ],
+  "p08": [
+   956,
+   484,
+   1128,
+   742
+  ],
+  "p09": [
+   1096,
+   500,
+   1292,
+   793
+  ],
+  "p10": [
+   1190,
+   475,
+   1424,
+   828
+  ],
+  "p11": [
+   1240,
+   442,
+   1524,
+   870
+  ],
+  "p12": [
+   1366,
+   403,
+   1722,
+   935
+  ]
+ },
+ "sheets": [
+  {
+   "file": "p3_sheet_fg_plate_p10.png",
+   "shape": [
+    1697,
+    1520,
+    3
+   ]
+  },
+  {
+   "file": "p3_sheet_far_hands.png",
+   "shape": [
+    2352,
+    1520,
+    3
+   ]
+  },
+  {
+   "file": "p3_sheet_windows.png",
+   "shape": [
+    2226,
+    1100,
+    3
+   ]
+  },
+  {
+   "file": "p3_sheet_slot_torsos.png",
+   "shape": [
+    1980,
+    1720,
+    3
+   ]
+  }
+ ],
+ "note": "viewing tiles downscaled from 2x native crops; zone-level freeze only, fine defects need 100% 2x follow-up crops"
+}

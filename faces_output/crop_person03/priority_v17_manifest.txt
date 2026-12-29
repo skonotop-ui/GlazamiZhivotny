@@ -1,0 +1,82 @@
+Priority package execution v17 (2026-12-28)
+Source spec: user-forwarded audit package for 1798488243957.png
+(12 slots per 3496.png; overlaps 3455.jpg/3507.png; seams; arcface_gate 0.358).
+Target in repo: masterpiece hall finals, canon v16
+  faces_output/masterpiece_hall_costumed.jpg    sha256 0dc15db229451133870843b1697c096984ce673bba34d548e8a1b48e2ae980e0
+  faces_output/masterpiece_hall_costumed_2x.jpg sha256 72e6d72e9b52a3f3c52da36b02bf477e3159fb02128b466d4321ed437223faed
+Canon files NOT modified in place (skill rule). Outputs are v17 candidate files.
+
+MISSING REFERENCES (honest limitation): 1798488243957.png, 3496.png, 3455.jpg,
+3507.png are NOT in this repo (find/grep verified). Occlusion "correspondence
+to 3455/3507" therefore cannot be verified pixel-wise; work below maps the
+package onto the repo canon (SLOTS in seat_receding_hall.py, p09 guard v14).
+
+Priority 4 (masks) DONE:
+  faces_output/crop_person03/build_priority_masks.py (user snippet verbatim core)
+  masks_out/ (1x 1792x1008) and masks_out_2x/ (3584x2016): 4 rect masks + boxes.json
+  1x boxes (x,y,w,h): slot04 (547,358,250,322); cluster080910 (1048,408,359,363);
+  slot10hand (1192,570,170,196); dedup050607 (690,358,457,232).
+
+Priority 1 (dedup to 12 slots) VERIFIED, no edit justified on canon v16/v17:
+  Tiled roi_faces detection on 1x: 13 detections, nearest-slot matching in
+  1792-space -> slots matched [1..12] ALL, missing []. The 13th detection
+  (iris1792=(341,817), norm (0.190,0.810)) is a machine false positive on
+  p01 hand+goblet+knife contours (crop inspected: no face present).
+  Far-group crop mask_slot05_06_07_dedup inspected: p05/p06/p07/p08 are four
+  distinct persons, no duplicated torso/face. slot_count asserted as
+  "12/12 slots matched" in the audit printout (same FP persists in v17,
+  untouched region). If a future audit image (pre-v14 build) is supplied,
+  the masks above enable the exact dedup rebuild.
+
+Priority 2 (cluster 08-09-10): PARTIALLY APPLIED (hand seam only).
+  - Slot09 "second full face": ABSENT in canon v16. Tight crop of p09 head
+    inspected (1120-1290,470-700 @3x): single auburn-bob face; the source
+    bust person_09_regen1500.jpg background-guest fragment is already
+    trimmed by the v14 build_masterpiece guard (n==9 head-row trim).
+    p09's face is fully visible by deliberate canon design (slots
+    decompressed 2026-12-26 so no neighbour covers a face); rebuilding
+    occlusion to unseen refs 3455/3507 was NOT fabricated.
+  - arcface_gate flag DONE (code): SLOT_FLAGS={9:'OCCLUDED_CANON_MATCH'}
+    in skills/castle-inpaint-refine/scripts/arcface_gate.py — additive
+    manifest field + per-row slot_flag + print; quadrant logic and
+    BLOCKED_NO_CLEAN_REF unchanged (auto face substitution stays disabled
+    for flagged seats). Tests: 7 passed, 3 skipped (weights-dependent).
+  - Slot10 hand seam DONE (photometric, v17): inside mask_slot10_hand_seam
+    restricted to y>655*sf (p10 face oval maxdiff vs v16 = 0): gradient-
+    weighted edge-band soften + contact AO under goblet rim.
+    Hand-box gradient mean (y>655): 1x 61.4 -> 54.3; 2x 49.2 -> 44.9.
+
+Priority 3 (slot04 domain alignment) DONE (photometric, v17):
+  Mask: user rect ∩ p04-bust ellipse gate (598,615,rx102,ry172 in 1x units;
+  protects slot05 face which the raw rect includes), feather sigma 6*sf.
+  Face-interior (oval x0.62) medians BGR / luminance RMS:
+    slot03 before/after [83,118,183] RMS43.9 (unchanged)
+    slot04 before [81,108,162] RMS39.2 -> after [70,93,147] RMS30.0 (target interp [69.5,95.5,150] RMS32.4)
+    slot05 before/after [56,73,117]->[55,73,117] RMS21.0 (unchanged)
+  Gains BGR [0.88,0.884,0.926], contrast k=0.83. Geometry untouched.
+  dlib spot-check (slot04 crop vs refs): person_04.png 0.953->0.956,
+  new_clear 0.986->0.988, new_blur 0.986->0.987. No identity regression.
+  2x: gain [0.88,0.88,0.935], k=0.826, RMS 39.8->30.2, same medians.
+
+Priority 5 (XV costumes / stained-glass cleanup): NOT done per spec
+(held after biometric green gate).
+
+Gates / limitations:
+  - Outside-edit maxdiff (pre-encode): 1 (feather-tail rounding only).
+  - Slot audit on v17 1x: 12/12 slots matched; same single FP at (341,820).
+  - ArcFace gate NOT rerun: weights models/arcfaceresnet100-11-int8.onnx
+    absent in sandbox (gitignored; previous session reassembled from
+    user-delivered split parts, not present here). Run arcface_gate.py on
+    v17 files once weights are restored; expect p04/p10 within jitter,
+    p09 BLOCKED_NO_CLEAN_REF + OCCLUDED_CANON_MATCH flag.
+  - Untouched-slot regression (package acceptance): slots 01,02,03,11,12
+    pixel-identical outside feathered edit masks (maxdiff gate above);
+    slot05 median unchanged; p10 face oval maxdiff 0.
+
+Outputs:
+  faces_output/masterpiece_hall_costumed_v17.jpg    md5 015f4b0c331b43d483ff620d05dcca51 sha256 7c7eea3f134e654b7bbba3bc33026146be5bebe787356c0051c39139d567f1c8
+  faces_output/masterpiece_hall_costumed_2x_v17.jpg md5 c58f8d0d5cfb1363ad5b9d99ddae9338 sha256 be0fce2ebe6d9ddfdbbb96b69f9d8c196a76bcafa4f095553666e5f5d8b14100
+  faces_output/crop_person03/priority_v17_refine.py (production script)
+  faces_output/crop_person03/build_priority_masks.py
+  faces_output/crop_person03/priority_v17_sheet.png (v16 vs v17, lower band)
+  masks_out/, masks_out_2x/

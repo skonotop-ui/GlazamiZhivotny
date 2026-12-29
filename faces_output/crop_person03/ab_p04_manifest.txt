@@ -1,0 +1,61 @@
+A/B p04 cutout alpha (2026-12-28) — selfie_mask vs PyMatting vs BiRefNet
+Priority step 1 of corrected recommendation: replace/augment bust-cutout
+segmentation (build_masterpiece.bust_cutout uses ft.selfie_mask, then
+component_containing, ellipse-union restriction, fill_holes, closing
+k~35, erode3; seater adds blur sigma1.4*scale + guided snap + p04
+erode/steepen guard). Source: faces_input/new_20261226/person_04_regen1500.jpg
+(1024x1024), chosen by bust_cutout(4, side_dir=1) regen1500 branch.
+
+RESULT A — selfie + PyMatting KNN refine: REJECTED (do not integrate as-is)
+- Method: trimap from selfie mask (fg=erode9, bg outside dilate19,
+  unknown band between; fg 56.0% / unk 3.9% / bg 40.1% of crop),
+  pymatting estimate_alpha_knn (13.3 s, crop 967x891), alpha enforced
+  0 in bg / 1 in fg, fed through IDENTICAL bust_cutout downstream via
+  monkeypatched ft.selfie_mask.
+- Cutout fg_frac(>0.5): selfie 0.6892 -> refined 0.6987 (+0.95% area).
+- semi_frac / outer_halo / inner_eaten measured 0.0000 for BOTH: the
+  downstream grayscale closing (k~31) + erode binarizes the soft alpha,
+  so PyMatting softness does not survive the current pipeline; only the
+  shifted binary contour remains.
+- Visual (ab_p04_sheet_full.png, hair zoom): refined silhouette slightly
+  fuller; warm orange background fringe (candle/fireplace glow) along
+  the right sleeve edge that the current cut avoids; left-cheek stray
+  strand retained with specks. Current selfie contour is cleaner.
+- Verdict: no integration. A soft-alpha path (skip closing/erode for
+  refined alpha, rely on seater blur+guided snap) would be a bigger
+  pipeline change with negative visual evidence at cutout level — not
+  justified by this A/B.
+
+RESULT B — BiRefNet-general: BLOCKED in this sandbox (network), ready to run elsewhere
+- Model assets verified to exist: danielgatis/rembg release v0.0.0 assets
+  BiRefNet-general-epoch_244.onnx (972.7 MB, md5 7a35a0141cbbc80de11d9c9a28f52697),
+  BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx lite (224.0 MB,
+  md5 4fab47adc4ff364be1713e97b7e66334), BiRefNet-portrait-epoch_150.onnx.
+- Download attempt in sandbox: curl (35) OpenSSL SSL_connect error to
+  release-assets.githubusercontent.com:443 — host not in sandbox allowlist
+  (same failure class as earlier GFPGAN weights). No weights vendored in git
+  (trees of BiRefNet/MODNet/U-2-Net/DIS/rembg checked: none >200KB);
+  PyPI transparent-background downloads via gdown (Drive, blocked);
+  npm @imgly/background-removal tarball (208 KB) contains no models
+  (resources.json -> external CDN). HuggingFace/Drive not allowlisted.
+- Ready script: faces_output/crop_person03/birefnet_ab_p04.py — replicates
+  rembg BiRefNetGeneral predict exactly (LANCZOS 1024 resize, rembg lookup
+  normalization by image max with ImageNet mean/std, sigmoid,
+  stretch_probabilities MIN_SUBJECT_PROBABILITY=0.1, LANCZOS back),
+  same A/B downstream + metrics + sheets; md5-asserts the model file.
+  To run: download general (or lite) asset on a normal network, place at
+  /tmp/models_birefnet/, run the script. On a win, integration step is a
+  guarded selfie_mask replacement for n==4 in bust_cutout (keep p04
+  erode/steepen guard + seater blur/snap), then full rebuild + far_row_grade
+  + dlib p04 cos + slot audit (same gates as v17).
+
+Files:
+- Experiment script (PyMatting, this run): /tmp/cropwork/ab_p04_alpha.py (session-only)
+- Sheets: /tmp/cropwork/ab_p04_sheet_full.png, ab_p04_sheet_hair.png, ab_p04_sheet_fur.png
+- Alphases: /tmp/cropwork/p04_alpha_selfie_full.png, p04_alpha_pymat_full.png
+- BiRefNet script (repo): faces_output/crop_person03/birefnet_ab_p04.py
+- This manifest: faces_output/crop_person03/ab_p04_manifest.txt
+Canon files untouched. No rebuild shipped from this A/B.
+Next priorities unchanged (audit errata): IOPaint = archived wrapper only;
+InsightFace = separate recalibration experiment; MI-GAN = ROI test with
+weights-license caveat; CodeFormer = gated pointwise only.

@@ -1,0 +1,48 @@
+P5 PILOT p11 + CUMULATIVE BATCH v22e — 2026-12-29. Base canon v20
+(31cf1c5d…/ff393872…), UNTOUCHED. Single encode from canon decoded pixels:
+stage1 p10 (locked pilot params, mask counts asserted identical 740@1x /
+3437@2x) -> stage2 p11 -> one JPEG q95 write. v21 was NOT re-encoded.
+
+p11 facts: ref = Eberhard blue Schaube 1492 (README l.38, board caption);
+canon p11 = clean-shaven man in brown velvet + fur collar; the white beard
+at right belongs to p12 — protected spatially (polygon right edge x<=1510,
+p12 untouched, escape proofs). Beard never added (audit freeze).
+
+Iteration history (rejected jpgs deleted per owner cleanup rule, scripts kept):
+- v22: goblet metal classified as brown (shadow S/V overlap) -> BLUE GOBLET defect.
+- v22b: goblet exclusion rect added; S x0.78 -> x0.55/cap120, target H112
+  (v22 blue was electric-neon vs candlelit scene; ref is pale steel-blue).
+  Goblet fixed; shoulder cap + bodice shadow still brown (V-gated).
+- v22c: fur-band rect (1398,688,1512,752) + looser class (S>=22,V>=20,grow10):
+  fur rect ate velvet wedge below lapel -> brown wedge persisted.
+- v22d: polygon raised to shoulder cap (1346,652...), neck rect narrowed:
+  cap covered; wedge remained inside fur rect footprint.
+- v22e (FINAL): fur rect narrowed to (1405,685,1512,732). Sleeve predominantly
+  blue; goblet metal; hands/fingers/face/beard(p12) untouched; no fur tint
+  visible at 100%. RESIDUAL (accepted, documented): brown velvet wedge under
+  fur lapel left of goblet (~x1405-1490,y700-770 1x) excluded by fur/goblet
+  rects — further rect-shaving traded against fur-fringe tint/goblet-edge
+  artifacts; full-frame impact small. Revisit only if owner requests.
+
+Final p11 params: polygon POLY11 (shoulder cap raised), blur-classify
+(sigma1.2*scale) H5-32 S>=22 V20-165, grow into H5-32/S>=22/V>=10 within
+10px of seed, components>=250px*scale^2, exclusions: fur band, goblet,
+gripping hand, left fingers, flat hand, neck strip; oval lock SLOT11
+(1382,562,114) dilated feather+6. Hue: median H10-11 -> target 112
+(delta +101..102), S x0.55 cap 120, V preserved. Feather sigma 3.5*scale.
+
+Numbers (v22e): mask11 9772px@1x / 39224px@2x; changed>8 vs canon
+11197@1x / 44545@2x; escape vs canon outside union support = 0;
+diff vs v21 confined to p11 support (escape 0) — cumulative equivalence;
+pre-encode oval maxdiff p10=0 p11=0 (post-JPEG +-3 noise as before).
+Candidate: masterpiece_hall_p5batch_cand_v22e.jpg sha256
+40aa7e5b4e1e91fbe0243e4a70f6790504bf783ee8e5dda9e2df3b1446b8e208;
+_2x sha256 db6ad10e47bb246cd855818b55ec97c38376bf75b7154516854859f063597320.
+Gates: slot_audit PASS 12/12; ArcFace 1x 11/11 (p10 .456 p11 .609)
+manifest …000824Z_10516.json; 2x 11/11 (p10 .475 p11 .609) manifest
+…000833Z_10567.json; p09 BLOCKED_NO_CLEAN_REF. Sheets: p5_p11_sheet.png
+(canon|ref|v22e), p5_p10_retained_sheet.png (v21|v22e — p10 identical).
+
+Colour P5 pilots COMPLETE (p10 red, p11 blue). Remaining P5 = structural
+(p03 haube, p04/p09 kruseler, p12 beret, p05 red slashes) — composite overlay
+method decision pending owner. Promotion of v22e pending owner go-ahead.

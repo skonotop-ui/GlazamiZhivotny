@@ -1,0 +1,89 @@
+PROMOTION RECORD + P3/P5 PREPARATION — 2026-12-28
+
+== PROMOTION (combined v19 -> canon) ==
+Source candidates (sha256 verified BEFORE copy):
+  faces_output/crop_person03/masterpiece_hall_p04soft_plus_v17_cand_v19.jpg
+    dc6e0677d4d8fa86f3b55592c5f52ea026df0ceac9182a9623a72dabfe0b569b
+  faces_output/crop_person03/masterpiece_hall_p04soft_plus_v17_cand_v19_2x.jpg
+    ee9491534c25cf1ad83a0e8dc0a57b7841078cee578aa5ca448351c276a36495
+Replaced finals (byte-identical copies):
+  faces_output/masterpiece_hall_costumed.jpg   NEW sha256 dc6e0677... (above)
+  faces_output/masterpiece_hall_costumed_2x.jpg NEW sha256 ee949153... (above)
+Superseded canon v16 (0dc15db2... / 72e6d72e...) remains recoverable from
+git history (tracked files at HEAD); defect-log entries referencing v16
+shas are historical records and were not rewritten.
+Canon-sha registry updated: skills/castle-banquet-uploads/scripts/
+far_row_grade.py REGISTERED_CANON_SHA256 now pins the two v19 shas
+(superseded v16 noted in comment). Guard verified: --files on a /tmp COPY
+of the new canon 1x REFUSED (exit 1, copy sha unchanged).
+Controls on promoted canon:
+  slot_audit_12.py: PASS 12/12 unique OK locks (canon 1x path).
+  arcface_gate 1x: 11/11 A+D+ (p04 .744, min p10 .457; p09 BLOCKED +
+    OCCLUDED_CANON_MATCH) manifest
+    faces_output/arcface_gate_manifest_20261228T230802Z_8839.json
+  arcface_gate 2x: 11/11 A+D+ (p04 .741, min p10 .453) manifest
+    faces_output/arcface_gate_manifest_20261228T230813Z_8892.json
+  tests/test_arcface_gate_extraction.py: default 7 passed/3 skipped;
+    TEST_MODE=runtime-executed 10 passed (ROI contract now reads v19 2x).
+Source candidate files retained byte-identical under crop_person03/
+(gitignored). Working tree carries all session changes uncommitted (P6
+commit point still at owner's discretion).
+
+== P3 PREPARATION (residual local defects on promoted base) ==
+Kickoff method (read-only first): native-resolution crop sheet per slot/
+zone from the PROMOTED canon (the v3-era proof audit in defect-log is
+historical, not current truth), freeze a defect list with coordinates,
+then local edits only (feather per project norms), outside-edit maxdiff
+and face-oval invariance gates per edit, ArcFace+dlib gate after each
+accepted batch. Documented residual candidates to RE-VERIFY on v19
+before any edit (statuses from defect-log, may have changed since):
+  - p10 thinnest arc margin (2x .453 = +.077 over thr 0.376): monitor
+    only; any p10-zone edit must re-gate p10/p03 thin seats.
+  - FG chargers without cutlery (accepted residual of settings pass).
+  - Plate v8 antler stylization + faint lion ghosts (accepted; two
+    rework attempts rejected historically — low priority/high risk).
+  - Far-row hands empty behind tableware (structural; regen-scope
+    decision, not a local pixel fix).
+  - p09 BLOCKED_NO_CLEAN_REF: terminal, excluded from P3 edits; no
+    identity fabrication; auto-substitution stays disabled.
+Explicitly NOT carried into P3 (already closed): slot04 tone seam and
+slot10 hand seam (fixed by v19 refine), p11 goblet lean (solved
+~2-3deg accepted), wall sconce flames (deterministic variation pass).
+Blockers: none technical. Launch = visual/native-crop audit freeze.
+
+== P5 PREPARATION (costumes / stained-glass) ==
+Gate condition now satisfied on the promoted canon: slot_count 12/12
+asserted, biometric 11/11 A+D+ both scales (Route B thr 0.376).
+Costumes — in-repo material is complete:
+  costume_refs_baden_wuerttemberg_15c/README.md (per-slot assignment
+  p01..p12 with historical rationale + sources),
+  assignment_board_12.jpg, per-person refs p01_*.jpg .. p12_*.jpg,
+  anchors/ (3: Barbara Gonzaga stained-glass garment, bridal couple
+  c1470, Eberhard portrait).
+  Verify-at-kickoff assumption: README seat order follows
+  masterpiece_hall_clean_start.jpg places — confirm 1:1 mapping to the
+  current SLOTS/person_NN numbering via assignment_board_12.jpg before
+  any garment edit.
+Stained-glass windows — no window defect inventory and no window
+reference image exists in the repo (only the regen1500 prompt's
+background descriptor; the stained-glass anchor above is a GARMENT
+reference, not a window reference). The external P5 package items came
+with audit refs (1798488243957.png / 3496.png / 3455.jpg / 3507.png)
+that are absent from this repo.
+Launch blockers (both P5 halves): a frozen defect list with pixel
+coordinates. Obtain by (a) owner supplying the audit image/defects, or
+(b) the P3-style native-crop audit extended to garment/window zones.
+Execution protocol when launched: garment/window-zone LOCAL edits only
+(faces/heads/hands locked; slot09 protections untouched), feather per
+project norms, per-slot before/after sheets, neighbour tone matching,
+far_row_grade on copies if far garments are touched, slot_audit_12
+before any masks, full ArcFace+dlib gate per batch (no quadrant
+regression; p10/p03 thin margins watched). Bust regeneration only if a
+garment is fundamentally wrong (then pre-seating identity gate on the
+new bust per build pipeline). No speculative costume/window repainting
+was launched in this pass.
+
+== STATE ==
+Canon = v19 (dc6e0677... / ee949153...). Next by priority: P3 audit
+freeze -> local edits -> gate; P5 after P3 (prep above complete);
+P6 commits/manifests at owner's commit point.

@@ -1,0 +1,30 @@
+P5 STRUCTURAL RECON (read-only, canon v22 base) — 2026-12-29.
+Sheets: p5_struct_heads_sheet.png (p03/p04/p09/p12 head zones 2x-native,
+face ovals marked), p5_p05_zone.png (p05 torso reshot), ref cells in
+costume_refs_baden_wuerttemberg_15c (board verified row-major numbering).
+
+Per-slot findings:
+- p12 (fh142, largest head): grey hair + white goatee; ref = red beret with
+  jewel (Christoph I). Seat for overlay is clean: beret bottom edge can sit
+  above hairline (~y470 1x), oval top at cy-0.66*fh=458 — lock compatible.
+  Geometric soft-cap shape; D2-style shaded+grain overlay feasible. LOWEST risk.
+- p04 (fh78, blonde curls): ref kruseler (white scalloped veil). Overlay =
+  translucent feathered veil shape over hair; soft edges forgiving, but
+  drawn-shape risk (FG-knife lesson). Oval lock required.
+- p09 (fh78, red bob): ref kruseler + cream-gold gown (gown occluded in canon;
+  kruseler is the actionable item). Same veil technique as p04; red hair gives
+  high contrast — shape errors more visible. MEDIUM risk.
+- p03 (fh94, dark pulled-back hair): ref stiff white haube (sculptural,
+  folded). Largest structural shape; convincing drawn folds unlikely without
+  generative stack (absent). HIGHEST risk — defer or accept stylised shape.
+- p05 (fh69): canon black garment matches ref base; red slashes live on puff
+  sleeves, but canon sleeves are fitted and mostly occluded by goblet/
+  neighbours/table (zone crop). Slash overlay = tiny red marks, low visibility
+  at full frame. DEFER (low value/risk ratio).
+
+Recommended pilot order: p12 beret (geometric, isolated, oval-safe) ->
+p04 kruseler (soft veil) -> p09 kruseler -> p03 haube (only with explicit
+owner acceptance of stylised shape) ; p05 slashes last/optional.
+Every overlay: candidate-only, oval maxdiff pre-encode == 0 asserted,
+escape outside support == 0, ArcFace gate 1x+2x before any promotion.
+No pixels edited in this recon.

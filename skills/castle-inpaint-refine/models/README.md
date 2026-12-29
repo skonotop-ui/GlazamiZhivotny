@@ -1,5 +1,13 @@
 # Model files (weights NOT committed — download and place here)
 
+> **Route B status (2026-12-28):** the identity gate is now pinned to
+> `w600k_mbf.onnx` (buffalo_s MobileFaceNet) in `arcface_calibrate.py`
+> and `arcface_gate.py`; see `ROUTE_DECISION_2026-12-28.txt` in
+> `faces_output/crop_person03/`. The Route A exact-int8 recipe below
+> (via `assemble_weights.sh`) is retained as a fallback path only:
+> using it requires reverting those pins and recalibrating, because
+> cfg/threshold/cosines are not comparable across models.
+
 Fetch + verify the LaMa weights with:
 
 ```bash
