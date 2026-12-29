@@ -1,0 +1,142 @@
+WEIGHTS SEARCH — ArcFace gate model — 2026-12-28 (sandbox egress: github.com,
+codeload.github.com, api.github.com, registry.npmjs.org, pypi.org,
+files.pythonhosted.org only)
+
+======================================================================
+TARGET (exact, registered): arcfaceresnet100-11-int8.onnx
+sha256 c625ca68a422418c48aa84f73341337e0a92b111f327909005d1eec07c95f936
+size 65,764,892 B, opset 11, 512-d. Gate provenance refuses anything else.
+======================================================================
+
+VERDICT ON EXACT FILE: NOT reachable from this sandbox. Evidence:
+
+1. GitHub code search filename:arcfaceresnet100-11-int8.onnx -> 12 hits
+   (onnx/models + 11 mirrors/reusers). EVERY hit is a git-LFS pointer:
+   tree blob size 133 B in all cases (default branches verified per repo).
+   Variant names (arcfaceresnet100.onnx, LResNet100E-IR-int8.onnx,
+   w600k_mcb.onnx) -> 0 hits. resnet100-11-int8.onnx -> same 12 pointers.
+2. Fingerprint scan for a direct-committed copy: blob size == 65,764,892
+   searched across (a) all 6 repos >64MB from 150 'arcface onnx' repos,
+   (b) 45 big insightface/arcface-name repos, (c) glintr100.onnx hits
+   (26 repos, all 134-152 B pointers). ZERO exact-size blobs anywhere.
+   (Scope: default-branch trees + code-search index; non-default-branch
+   copies are not indexed by filename search and were not exhaustively
+   proven absent.)
+3. LFS transport from here is dead on every tested route:
+   - media.githubusercontent.com/media/onnx/models/... -> no response
+   - github.com/onnx/models/lfs/objects/<oid> -> HTTP 404
+   - LFS batch API (github.com/onnx/models.git/info/lfs/objects/batch),
+     anonymous, Bearer gh-token, and Basic token:x with git-lfs UA -> 403
+     "Resource not accessible by integration" in all variants
+   - Contents API raw (api.github.com, Accept application/vnd.github.raw)
+     returns the 133 B pointer text, not file bytes
+   - git-lfs binary absent in sandbox; its release assets sit on the
+     blocked host below
+4. Release assets: fresh probe (range request on a rembg asset) ->
+   302 to release-assets.githubusercontent.com -> curl 35 (SSL reset).
+   Candidate repos' releases carry no arcface asset anyway.
+5. npm (registry.npmjs.org) sweep: @bobwei/node-arcface bundles ArcSoft
+   proprietary .so (not ONNX); @vladmandic/human bundles TFJS .bin
+   models (faceres.bin 6.98MB, different runtime/model); mellon/arcface
+   are tiny JS wrappers. No exact file.
+6. PyPI sweep: insightface wheel is 1,169,855 B (no weights inside);
+   arcface-search packages bundle .pth/.tflite or download at runtime;
+   memento-face bundles FaceRecognitionWeights.pth (19MB, different
+   model+runtime). No exact file.
+
+=> The exact weights can only land via the owner-upload protocol already
+   in the repo (checklist: ARCFACE_WEIGHTS_TRANSFER_CHECKLIST.txt;
+   assemble_weights.sh, historically five split parts). That remains
+   Route A and keeps the calibrated gate (CFG BGR/range255, thr 0.358)
+   bit-identical.
+
+======================================================================
+FALLBACK FOUND + IDENTIFIED + PROBE-VALIDATED (Route B candidate)
+======================================================================
+File: w600k_mbf.onnx — InsightFace buffalo_s recognition model
+(MobileFaceNet, ArcFace-trained, 512-d, opset 11).
+Identification chain (content-addressed, not filename trust):
+  - Direct git blob in jokovibes/ArcFace (weights/w600k_mbf.onnx,
+    git blob e6ce6e35765ecf8462f0c89a714a68510a284164, 13,616,099 B),
+    fetched via api.github.com git/blobs (allowed host).
+  - Its sha256 = 9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f
+    == the LFS oid inside the shared pointer blob (d81d20d6...) used by
+    Minstriz/Face-Detective, JupiterMetaLabs/Face-Auth-SDK, z2why/
+    xiaocool-face, Coke0807/LoongGuard, listussr/emotion-recognition-website
+    (pointer size field also 13616099). Identical content in 6 repos.
+  - Contract match: onnxruntime loads; input 'input.1' float [None,3,112,112],
+    output [1,512], ai.onnx opset 11 (same contract family as the gate).
+Placed at: skills/castle-inpaint-refine/models/w600k_mbf.onnx (gitignored
+via models/.gitignore *.onnx; sha256 re-verified after copy).
+
+Recalibration probe (/tmp only, production gate untouched; canon v16 pairs,
+11 persons excl. p09, gate's own align112/align112_at; genuine = final-vs-raw
+per slot, impostor = all cross pairs):
+  CFG ('RGB','range255'): genuine min .818 med .897 | impostor max .937 | margin -0.119  COLLAPSED
+  CFG ('BGR','range255'): genuine min .810 med .894 | impostor max .922 | margin -0.112  COLLAPSED
+  CFG ('RGB','m127.5'):   genuine min .459 med .598 | impostor max .239 | margin +0.220  p04 .736
+  CFG ('BGR','m127.5'):   genuine min .429 med .533 | impostor max .254 | margin +0.175  p04 .724
+  CFG ('RGB','unit'):     genuine min .443 med .574 | impostor max .247 | margin +0.196
+  CFG ('BGR','unit'):     genuine min .408 med .562 | impostor max .249 | margin +0.159
+Best: ('RGB','m127.5'), margin +0.220 (threshold ~0.30-0.40 region).
+range255 collapses for this graph (no baked normalization) — exactly the
+trap arcface_calibrate.py documents; CFG is model-bound, never transferable.
+
+Route B integration would require (owner decision first):
+  arcface_calibrate.py: EXPECT_SHA/SIZE -> 9cc6e4a7.../13616099, MODEL name;
+  proper calibration run (its own probe over gen pairs, tails, manifest);
+  arcface_gate.py: CFG -> ('RGB','m127.5'), THR_ARC -> calibrated value,
+  provenance constants; tests re-run (extraction + harness smoke);
+  defect-log records the model swap + breaks comparability with all
+  pre-swap ArcFace manifests (0.358-era numbers no longer comparable).
+Until then the production gate still (correctly) refuses: provenance
+sha != c625ca68... -> abort. Nothing about the gate was changed this turn.
+
+RECOMMENDATION: Route A (owner split-parts upload, as done 2026-12-27)
+keeps the registered gate bit-identical and all historical manifests
+comparable. Route B is viable and ready if upload is not possible.
+
+ADDENDUM (user-suggested source check, 2026-12-28): baidu/Unlimited-SVG examined.
+6,282 stars, MIT, pushed 2026-12-16; image-to-SVG vectorization ("SVG-Anything",
+Baidu ERNIE) — not face recognition. Whole repo 10,356 KB; recursive tree of
+the only branch (main, truncated=false) contains ZERO .onnx/.pth/.pt/.bin/
+.ckpt/.safetensors blobs; releases=0; code search arcface=0, filename:onnx=0.
+Project weights live off-repo on HuggingFace/ModelScope (both outside this
+sandbox's egress allowlist) and are an SVG-generation model regardless.
+Verdict: not a source for arcfaceresnet100-11-int8.onnx (or any ArcFace model).
+
+ADDENDUM 2 (FaceFusion assets verification, 2026-12-28, via api.github.com):
+Repo facefusion/facefusion-assets: size 3 KB, tree has 4 entries, NO model
+blobs in git — everything is release assets. Authoritative inventory
+(API-listed; user claims on names CONFIRMED, tags now pinned):
+  models-3.3.0: hyperswap_1a_256.onnx / _1b_ / _1c_ (402,742,682 B each)
+  models-3.4.0: crossface_ghost.onnx, crossface_simswap.onnx (22,083,800 B)
+  models-3.0.0: inswapper_128.onnx (555,303,150) / _fp16 (277,680,829);
+    ghost_1_256 (514,902,950) / ghost_2_256 (738,727,769) / ghost_3_256 (855,514,631);
+    blendswap_256 (1,661,432,957); simswap_256 (220,368,724);
+    simswap_unofficial_512 (239,249,034); gfpgan_1.2/1.3/1.4 (340,299,087 ea);
+    codeformer.onnx (376,951,650); restoreformer_plus_plus (294,264,232);
+    gpen_bfr_256 (75,792,988) / _512 (284,340,240) / _1024 (285,203,703) / _2048 (285,582,766);
+    arcface_w600k_r50.onnx (174,388,474); arcface_converter_hififace/ghost/simswap (20,993,559 ea).
+Direct URLs are the standard GitHub pattern
+  https://github.com/facefusion/facefusion-assets/releases/download/<tag>/<file>
+(items above give tag+file exactly) — they work in a normal browser but NOT
+in this sandbox: release-assets.githubusercontent.com redirect -> curl 35
+(re-proven 2026-12-28 on a rembg asset). No direct git blobs to fetch via API.
+Licenses VERIFIED in facefusion/facefusion processors/modules/face_swapper/core.py:
+  hyperswap_1a/1b/1c: vendor FaceFusion, ResearchRAIL, 2025 (default model hyperswap_1a_256)
+  inswapper_128(+fp16): InsightFace, Non-Commercial, 2023
+  ghost_1/2/3: ai-forever, Apache-2.0, 2022
+  blendswap_256: mapooon, Non-Commercial; simswap*: neuralchen, Non-Commercial;
+  crossface (AlphaFace): Non-Commercial.
+PuLID (huggingface.co/guozinan/PuLID, verified via page fetch): pulid_flux_v0.9.0
+1.14 GB, pulid_flux_v0.9.1 1.14 GB, pulid_v1.1 984 MB, pulid_v1.bin 1.58 GB —
+user sizes CORRECT. But HF/Xet hosts are outside sandbox egress, total stack
+(FLUX base + EVA-CLIP ~800MB + antelopev2) is multi-GB whole-frame generation,
+which conflicts with this project's no-whole-frame-regen constraint.
+Relevance to P2 gate: arcface_w600k_r50.onnx is a second Route-B recalibration
+candidate (buffalo_l ResNet50) IF the owner downloads it externally (174MB,
+release host unreachable here, >100MB git-blob API limit too) and lands it via
+checklist (sha recorded at landing + contract check + calibration probe).
+Unverified claims in the forwarded text (not adopted as fact): "Morgana"
+models/... paths, ComfyUI_FaceFusion/Visage auto-download ~200MB behaviour.

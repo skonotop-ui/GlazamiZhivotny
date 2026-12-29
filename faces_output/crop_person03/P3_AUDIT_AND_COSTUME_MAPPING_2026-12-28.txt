@@ -1,0 +1,101 @@
+P3 CROP AUDIT (defect freeze) + P5 COSTUME MAPPING CHECK — 2026-12-28
+Read-only pass on promoted canon v19 (2x sha256 ee949153... verified in
+p3_crop_audit.py; slot_count==12 asserted). Viewing sheets (tiles
+downscaled from 2x native crops, zone-level freeze; fine defects need
+100% 2x follow-up crops listed at the end):
+  p3_sheet_fg_plate_p10.png, p3_sheet_far_hands.png,
+  p3_sheet_windows.png, p3_sheet_slot_torsos.png (+ p3_crop_manifest.json
+  with all zone/torso boxes in 1x coords). No canon pixels were edited.
+
+== COSTUME MAPPING VERIFICATION (P5 precondition) ==
+assignment_board_12.jpg is a labelled catalog grid (4x3, reading order):
+captions p01..p12 match costume_refs_.../README.md table and the
+per-person filenames 12/12 (p01 Barbara red fur ... p12 Christoph I).
+Board grid position carries no seat geometry; the binding mapping is
+README person numbering == pipeline person_NN == SLOTS p01..p12.
+Gender/appearance descriptors vs v19 slot torsos (sheet evidence):
+  p01 woman dark hair RED fur-trim            = ref woman        AGREE
+  p02 woman dark hair, red/gold bodice        = ref woman        AGREE
+  p03 woman fuller, dark pulled-back hair     = ref woman        AGREE
+  p04 woman blonde curls                      = ref woman/curls  AGREE
+  p05 man short dark hair                     = ref man          AGREE
+  p06 bald smiling man, gold brocade          = ref man          AGREE
+  p07 bald laughing man, cream fur            = ref man          AGREE
+  p08 mature woman, dark wavy hair, red+fur   = ref woman        AGREE
+  p09 mature woman, red bob                   = ref woman/bob    AGREE
+  p10 woman long blonde                       = ref woman/blonde AGREE
+  p11 grey-haired man                         = ref man/grey     AGREE
+  p12 man, white goatee/beard                 = ref man/beard    AGREE
+Verdict: numbering correspondence CONFIRMED 12/12; P5 garment masks may
+be designed per slot from p3_crop_manifest.json torso boxes.
+Garment consonance gaps observed at sheet scale (verify at 100% before
+mask design; headwear items are a separate risk class near hair/face):
+  consonant: p01 (red+fur), p02 (red), p06 (gold brocade+fur),
+             p07 (cream fur), p08 (red+fur collar), p12 garment (brown fur)
+  gaps: p10 green velvet vs RED housebook ref (largest palette gap);
+        p11 brown vs BLUE schaube ref (ref portrait beard conflicts with
+        the source person's clean-shaven identity — do NOT add beard;
+        garment colour only if pursued);
+        p03 black dress consonant but white haube absent (bare hair);
+        p04 blue present (sleeve) but kruseler veil absent;
+        p05 black consonant but red slashes absent;
+        p09 own garment largely occluded by p10/p11, kruseler absent;
+        p12 red beret absent (bare hair).
+
+== P3 DEFECT FREEZE (zone level, coords 1x 1792x1008) ==
+CONFIRMED visible at sheet scale:
+  D1 FG knives float like stickers (deterministic FG_KNIVES drawn in
+     polish_settings): left knife inside FG_LEFT_CHARGER zone
+     [250,660,610,1008], diagonal blade by p02 goblet ~x540-600
+     y700-800; right knife inside FG_RIGHT_CHARGER [1170,660,1550,1008]
+     ~x1330-1420 y730-800 pointing at p10 goblet stem. No contact
+     shadow; blades cross fur/hands. Local-edit candidate: erase the
+     two drawn knives (simplest/safest) or redraw resting on chargers.
+  D2 FG chargers without cutlery CONFIRMED: left charger sliver at
+     x~560-610,y~760-800 (FG_LEFT zone); right charger plate with round
+     emblem x~1170-1330,y~780-830 (FG_RIGHT zone); no cutlery rests on
+     either. Local-edit candidate paired with D1.
+  D3 Antler banner motifs (documented plate-v8 residual, still present):
+     tan banners with thin black antler silhouettes — left banner in
+     PLATE_CENTER_WALL [640,0,1160,430] at x~640-730; right-wall banner
+     row in WINDOWS_RIGHT [1160,0,1792,380]. Motif repeats identically
+     across banners (clone pattern), scratchy at sheet scale. Past
+     repaint attempts were rejected twice; freeze as ACCEPT unless the
+     owner wants a repaint attempt with VIEW proof.
+  D4 Chandelier flames near-identical clones across both tiers
+     (PLATE_CENTER_WALL [640,0,1160,430], chandelier x~700-1100
+     y~20-330). Low severity at full frame; accept (or deterministic
+     per-flame variation like the sconce pass, marginal gain).
+  D5 Table-underside vertical slat shadows read as repeating barcode
+     stripes under the FG table edge (both FG zones, y~850-1008).
+     Observation only — check at 100%; likely accept (plate trait).
+NOT confirmed / closed on v19:
+  D6 Far hands empty: NOT CONFIRMED — p05-p08 hands visibly hold their
+     goblets in p3_sheet_far_hands (p08 hand partly overlapped by p07
+     goblet hand). Historical residual is stale; close it.
+  D7 Stained-glass windows (WINDOWS_LEFT [0,0,640,380]): coherent
+     gothic diamond-lattice windows, no broken/variant panes visible
+     at sheet scale. WINDOWS_RIGHT zone contains banners, not windows.
+     No window defect frozen -> no window repaint justified; P5 window
+     half stays closed unless owner supplies defect refs.
+  D8 p10 zone [1130,390,1480,800]: no local pixel defect frozen at
+     sheet scale. p11 FG overlaps the right part of p10's face
+     (placement overlap, not a local-edit defect; reseat geometry is
+     out of P3 local scope). p10 arc margin .453 (2x) = monitor only.
+  D9 Slot torsos/seams: no halo/tear defects visible at sheet scale
+     (p04 seam zone clean after soft-alpha + tone). Fine items from
+     old v3 zoom audit (p04 thin hair rim, p02/p06 teeth bands, p07
+     mouth interior) NOT frozen at this scale — 100% follow-up below.
+
+== FOLLOW-UP 100% CROPS REQUIRED BEFORE ANY P3 EDIT ==
+  F1 FG knife+charger zones at native 2x (exact knife bounding boxes
+     for erase/restyle masks), F2 p04 hair rim zone, F3 p02/p07 mouth/
+     teeth zones, F4 p11 goblet lean re-measure (~2-3deg expected),
+     F5 left banner antler edge at 100% (only if D3 repaint pursued).
+
+== STATE ==
+P3 defect list frozen at zone level (D1/D2 actionable local edits;
+D3/D4 accept-leaning; D6/D7 closed; D5/D8 observations). P5 numbering
+verified 12/12 with garment gap list above. Next: owner chooses P3
+batch (recommend D1+D2 erase-and-rest cutlery as first local batch) or
+P5 garment batch; either starts with F-crops + slot_audit_12 + masks.

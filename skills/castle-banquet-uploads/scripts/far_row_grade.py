@@ -24,8 +24,14 @@ Acceptance (measured here + by arcface_gate afterwards):
 Run from repo root AFTER seater+polish, BEFORE final gating:
   PYTHONPATH=/tmp/pylibs:/tmp/idpkgs python3 \
     skills/castle-banquet-uploads/scripts/far_row_grade.py
+
+Safe explicit mode (candidates/copies only, never the registered canon
+finals in place):  .../far_row_grade.py --files /tmp/copy.jpg:1
+grade() refuses to overwrite a file whose sha256 is a registered canon
+final (v16 1x/2x) unless FAR_ROW_GRADE_ALLOW_CANON=1 (double-grade guard).
 """
 import cv2
+import hashlib
 import numpy as np
 import os
 import sys
@@ -39,6 +45,22 @@ FILES = [(os.path.join(ROOT, 'faces_output',
                        'masterpiece_hall_costumed.jpg'), 1.0),
          (os.path.join(ROOT, 'faces_output',
                        'masterpiece_hall_costumed_2x.jpg'), 2.0)]
+# Registered canon v16 finals: grade() refuses these by content sha
+# (double-grade guard; production inputs are pre-grade seater outputs
+# whose sha never equals a finished canon sha).
+REGISTERED_CANON_SHA256 = {
+    '40aa7e5b4e1e91fbe0243e4a70f6790504bf783ee8e5dda9e2df3b1446b8e208',  # v22 1x (restored 2026-12-29: owner decision NO headwear/coverings in final photo)
+    'db6ad10e47bb246cd855818b55ec97c38376bf75b7154516854859f063597320',  # v22 2x (restored 2026-12-29)
+}
+# Superseded canon v16: 0dc15db2... (1x), 72e6d72e... (2x) - retained in git history.
+# Superseded canon v19: dc6e0677... (1x), ee949153... (2x) - retained as
+# faces_output/crop_person03/masterpiece_hall_p04soft_plus_v17_cand_v19{,_2x}.jpg.
+# Superseded canon v20: 31cf1c5d... (1x), ff393872... (2x) - retained as
+# faces_output/crop_person03/masterpiece_hall_p3d1d2_cand_v20b{,_2x}.jpg.
+# Current canon v22: 40aa7e5b... (1x), db6ad10e... (2x) - restored 2026-12-29
+# (owner: no headwear/coverings in final photo; p12 beret reverted).
+# Superseded canon v23: 9aab007f... (1x), db210c21... (2x) - retained as
+# faces_output/crop_person03/masterpiece_hall_p5p12beret_cand_v23b{,_2x}.jpg.
 FAR = [s for s in srh.SLOTS if s[0] in (5, 6, 7, 8)]
 ACCEPT = 1.20
 
@@ -66,6 +88,12 @@ def apply_pass(img, S, factors):
 def grade(path, S):
     img = cv2.imread(path)
     assert img is not None, path
+    _sha = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+    if _sha in REGISTERED_CANON_SHA256 and not os.environ.get('FAR_ROW_GRADE_ALLOW_CANON'):
+        print(f'[fargrade2] REFUSED {path}: sha256 is a registered canon final; '
+              'refusing in-place grade (double-grade guard). '
+              'Set FAR_ROW_GRADE_ALLOW_CANON=1 to override.')
+        return False
     gray0 = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)
     med0 = medians(img, S)
     spread0 = max(med0.values()) / min(med0.values())
@@ -106,6 +134,14 @@ def grade(path, S):
 
 
 if __name__ == '__main__':
-    ok = all([grade(p, s) for p, s in FILES])
+    _args = sys.argv[1:]
+    if _args and _args[0] == '--files':
+        _targets = []
+        for _a in _args[1:]:
+            _p, _s = _a.rsplit(':', 1)
+            _targets.append((_p, float(_s)))
+    else:
+        _targets = FILES
+    ok = all([grade(p, s) for p, s in _targets])
     print(f'[fargrade2] overall: {"PASS" if ok else "FAIL"}')
     sys.exit(0 if ok else 1)

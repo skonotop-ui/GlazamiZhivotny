@@ -1,0 +1,96 @@
+ROUTE DECISION — ArcFace identity gate validation vector — 2026-12-28
+Decision maker: agent, under explicit owner delegation ("trust you to
+choose the best; I don't know which to choose"). Date: 2026-12-28.
+
+DECISION: Route B — recalibrate the gate on the already-landed
+skills/castle-inpaint-refine/models/w600k_mbf.onnx (buffalo_s
+MobileFaceNet, opset 11, 512-d). Route A (exact arcfaceresnet100-11-int8
+split-upload) and Route B+r50 (owner-downloaded arcface_w600k_r50) are
+NOT pursued now.
+
+WHY NOT ROUTE A
+- The exact file is unreachable from this sandbox by every route tried
+  (exhaustive hunt, WEIGHTS_SEARCH_2026-12-28.txt: all GitHub blobs are
+  133 B LFS pointers; LFS batch 403; release-assets curl 35; exact-size
+  blob scans 0 hits). Route A therefore means an owner split-upload of
+  a 65,764,892 B file before anything can run.
+- Route B needs no owner action and is reversible (see below).
+
+WHY NOT ROUTE B+r50
+- arcface_w600k_r50.onnx (174,388,474 B, facefusion-assets models-3.0.0)
+  is a stronger recognizer, but it also requires an owner download plus
+  sha/contract/license verification at landing.
+- The gate's bottleneck is not recognizer size: operative faces are
+  67-142 px @1x with domain shift from compositing. mbf separation
+  measured below (margin +0.220 in the finals domain) is ample for a
+  regression gate on already identity-checked busts.
+
+EVIDENCE (fresh runs 2026-12-28, this host, ORT 1.19.2)
+1) recal_probe_w600k.py (in-memory MODEL patch only, no prod edits):
+   - calibration domain (raw vs operative gen, 11 persons):
+     ('RGB','m127.5') genuine min/med/max .523/.626/.726,
+     impostor p95/max .107/.229, margin +0.294, J=1.000.
+   - finals domain (raw vs canon v16 1x slots, centre-guided):
+     genuine .459/.598/.736, impostor p95/max .109/.239, margin +0.220.
+   - range255 configs collapse in both domains (margin -0.090..-0.119,
+     J 0.36-0.56): genuine level alone would have picked them.
+   - all 11 finals ROI verdicts OK; cores 11/11 both domains.
+2) Official arcface_calibrate.py run 20261228T225712Z_7695:
+   chosen cfg ('RGB','m127.5') by probe (J=1.000, sep_margin 0.416);
+   PROBE_AMBIGUOUS printed (top-2 J tie, sep within 0.02 vs BGR) —
+   resolved by (1): in the finals domain RGB/m127.5 also has the best
+   margin (+0.220 vs BGR +0.175) and higher genuine min (.459 vs .429).
+   SEPARABLE: genuine min .523 vs impostor max .229 (110 directed),
+   threshold = separable-gap midpoint 0.376134..., adopted as 0.376.
+   Manifest: faces_output/arcface_calibration_manifest_20261228T225712Z_7695.json
+3) Step-4 finals validation (arcface_gate.py, new pins) on canon v16:
+   - 1x manifest 20261228T225737Z_7738: 11/11 A+D+, arc min p10 .459
+     (max p04 .736), dlib .942-.979; p09 BLOCKED_NO_CLEAN_REF +
+     OCCLUDED_CANON_MATCH flag preserved.
+   - 2x manifest 20261228T225747Z_7791: 11/11 A+D+, arc min p10 .476,
+     dlib .940-.978; p09 BLOCKED as above.
+   Control reproduced at both scales under the new model. Canon file
+   sha256 unchanged by gating (1x 0dc15db2..., 2x 72e6d72e...).
+
+PINS CHANGED (comparability break — explicit)
+- arcface_calibrate.py: MODEL w600k_mbf.onnx, EXPECT_SHA
+  9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f,
+  EXPECT_SIZE 13616099. Provenance string now "pinned EXPECT_SHA"
+  (Route B sha = content address shared by 6 public repos, not the
+  Route A publisher oid c625ca68...).
+- arcface_gate.py: CFG ('BGR','range255') -> ('RGB','m127.5'),
+  THR_ARC 0.358 -> 0.376, docstring rewritten with Route B run id;
+  historical 0.358 kept only as a labelled superseded note.
+- tests/test_arcface_gate_extraction.py: weights path + real anchors
+  (p01 genuine cal .655 band .555-.755; impostor anchor .055 bound
+  .20; channel cross .949) under m127.5. Default run 7 passed/3
+  skipped (unchanged); TEST_MODE=runtime-executed: 10 passed.
+- models/README.md: Route B status banner; Route A recipe retained
+  as fallback documentation.
+WARNING: cosines/thresholds across Route A and Route B are NOT
+comparable. Every new manifest records cfg/thr/model sha; never mix
+rows across models.
+
+REVERSIBILITY / RESTORING ROUTE A
+Revert the pins in arcface_calibrate.py, arcface_gate.py and the test
+anchors, supply the exact file via assemble_weights.sh, recalibrate,
+and revalidate on finals. assemble_weights.sh is retained unchanged.
+
+CAVEATS
+- MobileFaceNet < ResNet100-int8 in absolute recognition strength;
+  acceptable for this regression gate given measured margins, but
+  borderline seats must still go to human quadrant review (protocol).
+- Cross-host numeric variance unmeasured (test anchors keep wide bands).
+- w600k_mbf.onnx stays gitignored (internal gate use, not redistributed);
+  buffalo license terms were not re-verified at landing in this pass.
+
+NOT DONE / NEXT (deliberately unchanged this pass)
+- v17 and the p04soft candidates were deleted on 2026-12-28 per owner
+  cleanup and were NOT regenerated here. Next iteration: rebuild them
+  deterministically from retained scripts (outputs are now gitignored),
+  assert slot_count == 12, gate canon -> v17 -> p04 candidates, then
+  promote/reject. Promotion of any candidate remains blocked until
+  that candidate gating passes. Canon v16 was NOT overwritten.
+- p09 remains BLOCKED_NO_CLEAN_REF (terminal; no identity fabrication).
+- Costume / stained-glass work stays deferred until candidate gating
+  is green.

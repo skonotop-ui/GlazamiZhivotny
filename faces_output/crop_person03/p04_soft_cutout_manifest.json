@@ -1,0 +1,56 @@
+{
+  "source": "faces_input/new_20261226/person_04_regen1500.jpg",
+  "side_dir": 1,
+  "info": {
+    "crop_box_xyxy": [
+      173,
+      57,
+      971,
+      1024
+    ],
+    "trimap_fg": 0.5889,
+    "trimap_unk": 0.0227,
+    "trimap_bg": 0.3884,
+    "knn_seconds": 9.5,
+    "soft_selfie_mean": 0.4697
+  },
+  "binary_cutout_shape": [
+    926,
+    717,
+    3
+  ],
+  "soft_cutout_shape": [
+    926,
+    717,
+    3
+  ],
+  "metrics_full_frame": [
+    {
+      "name": "binary production (control)",
+      "semi": 0.0,
+      "outer_halo": 0.0,
+      "inner_eaten": 0.0,
+      "fg05": 0.4364
+    },
+    {
+      "name": "soft selfie raw (restricted)",
+      "semi": 0.0193,
+      "outer_halo": 0.0,
+      "inner_eaten": 0.0629,
+      "fg05": 0.4369
+    },
+    {
+      "name": "SOFT+PyMatting narrow (candidate)",
+      "semi": 0.0123,
+      "outer_halo": 0.0037,
+      "inner_eaten": 0.001,
+      "fg05": 0.4388
+    }
+  ],
+  "sheet": "faces_output/crop_person03/p04_soft_vs_binary_sheet.png",
+  "thresholds": {
+    "outer_halo_max": 0.01,
+    "inner_eaten_max": 0.01
+  },
+  "pass_source_metrics": true
+}

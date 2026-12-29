@@ -1,0 +1,35 @@
+P6 FINAL REPORT — 2026-12-29. Project state at close of session.
+
+FINAL CANON (owner decision: NO headwear/coverings in final photo):
+  faces_output/masterpiece_hall_costumed.jpg    sha256 40aa7e5b4e1e91fbe0243e4a70f6790504bf783ee8e5dda9e2df3b1446b8e208
+  faces_output/masterpiece_hall_costumed_2x.jpg sha256 db6ad10e47bb246cd855818b55ec97c38376bf75b7154516854859f063597320
+  (= v22e: colour pilots p10 red velvet + p11 blue Schaube in lineage;
+  p12 beret reverted with v23; p03 haube / p04+p09 kruseler veils never
+  added — diffusion track cancelled by owner, see
+  REVERT_TO_V22_NO_HEADWEAR_2026-12-29.txt). Superseded candidates
+  retained in workspace (gitignored images): v19/v20b/v22e/v23b.
+
+Controls on final canon: slot_audit_12 PASS 12/12; ArcFace 1x 11/11
+(manifest 20261229T013902Z_12391) + 2x 11/11 (20261229T013911Z_12445),
+p09 BLOCKED_NO_CLEAN_REF; far_row_grade registry = v22, guard REFUSED
+exit 1 verified; pytest runtime-executed 159 passed / 3 skipped
+(system python3 has no pytest module in this sandbox).
+
+P6 commit scope (this commit, pushed to origin
+arena/cf1e1453-glazamizhivotny): all session changes — modified
+canon/scripts/tests/.gitignore/defect-log + untracked records, scripts
+and gate manifests accumulated over the session.
+EXCLUDED on purpose (cancelled headwear render kit, local-only,
+never published): .github/workflows/p5-headwear-render.yml,
+faces_output/crop_person03/p5_headwear_api_render.py,
+faces_output/crop_person03/p5_headwear_composite_v24.py,
+faces_output/crop_person03/inpaint_render/** (tiles/masks).
+Gitignored generated images/packages likewise stay out of git
+by design (.gitignore guardrails).
+
+Lineage closed: 12-slot package -> v17 -> v19/v20 (P3 D1+D2) -> v21/v22
+(P5 colour) -> v23 beret REVERTED to v22 (owner: no headwear).
+Open/deferred by owner decision: headwear (cancelled, not parked);
+RF circuit (needs band/station); F2-F5 minor crops; P4 texture A/B
+(needs owner-side weights/GPU). Variant-A GHOST swapper remains
+reserved protocol (trigger: bust identity-gate failure).

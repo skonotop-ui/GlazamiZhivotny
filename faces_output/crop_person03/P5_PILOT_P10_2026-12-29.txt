@@ -1,0 +1,48 @@
+P5 PILOT (slot p10 garment colour) — 2026-12-29. Base canon v20
+(1x 31cf1c5d…d85e / 2x ff393872…e24), UNTOUCHED (candidate only).
+
+DIRECTION CORRECTION (evidence over memo wording): owner memo said
+"red -> green", but references say the opposite — costume_refs README
+line 37: p10 = p10_woman_housebook_red_dress_c1490.jpg (RED dress,
+square neckline); board cell caption "p10 c1490 housebook red dress"
+(overlay numbering verified against captions). Canon v20 p10 garment
+= deep GREEN velvet + gold brocade sleeve + fur collar (100% crop
+p5_p10_sleeve_grid.png). Audit gap "p10 green-vs-red" = canon green vs
+ref red. Pilot therefore recolours green velvet -> red, toward ref.
+Hair (long blonde vs ref net) is identity, out of P5 garment scope.
+
+Recon measurements (canon 1x HSV): gold brocade H13-25 S120-190;
+green velvet measurable highlights H48-95 but bulk is dark (V8-25,
+point A sleeve: H83 S85 V12). First classification (V>=20) found only
+410px fragmented -> mask empty, fail-closed abort (by design). Fixed:
+classify on Gaussian-blurred (sigma 1.2*scale) HSV, H48-95 S>=20 V>=8,
+polygon [(1190,645),(1355,645),(1360,770),(1320,885),(1200,890),
+(1155,790),(1170,685)] 1x, connected components >=200px*scale^2,
+face oval (radii 0.52/0.66*faceH at (1307,574)) dilated by feather+6
+excluded from mask.
+
+Method (p5_p10_pilot.py): pure hue rotation in HSV (median H52 ->
+target red H177, delta +125), S/V preserved; feather sigma 3.5*scale
+(~14px at 2x). Gold brocade/fur/skin/goblet excluded by hue class.
+
+Results: mask 740px@1x / 3437px@2x; changed>8 415px@1x / 2011px@2x;
+escape outside dilated support (thr>8) = 0 both scales. Face oval
+maxdiff PRE-encode = 0 (asserted); post-JPEG-q95 = 3 (uniform frame
+re-encode noise, same as v20b accepted lineage — disclosed).
+Sheet p5_p10_sheet.png: velvet fields read red+gold; dark shadowed
+velvet stays near-black (faithful shading), no halo/seam at 100%.
+
+Candidate v21 (gitignored):
+  masterpiece_hall_p5p10_cand_v21.jpg    sha256 ddcd7428e350d6b247715842ecf8d1112f3aff816f79510086d514be7488e99a
+  masterpiece_hall_p5p10_cand_v21_2x.jpg sha256 a1647f6dec39c90bf21fc57d44c07f27f36a3d843eea159f9b09a002e997f1ab
+Gates: slot_audit (temp copy) PASS 12/12; ArcFace 1x 11/11 A+D+
+(p10 .455 = canon value, p04 .745) manifest …000138Z_10242.json;
+2x 11/11 (p10 .475, p04 .738) manifest …000147Z_10293.json;
+p09 BLOCKED_NO_CLEAN_REF. Identity impact: zero by construction + gate.
+
+Pilot verdict: method scales per-slot (polygon + colour class + oval
+lock + gate). Colour-only gaps remaining from audit: p11 brown-vs-blue
+ref (beard conflict: garment colour only, never add beard). Structural
+gaps (p03 haube, p04/p09 kruseler, p12 beret, p05 red slashes) are NOT
+colour transforms — need separate decision/method. Promotion of v21
+pending owner decision; canon v20 untouched.

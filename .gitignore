@@ -39,3 +39,16 @@ audit/v312_bundle.zip
 faces_output/tests/
 faces_output/versions/
 faces_output/crops/
+
+# ------------- временные агентские артефакты (чистка 2026-12-28)
+# Кандидаты и листы A/B-экспериментов пересобираются скриптами из
+# faces_output/crop_person03/ и в git не попадают, пока канон не промоучен
+# (промоушн = осознанный force-add). Скрипты/манифесты/аудиты
+# (.py/.txt/.md/.json) НЕ игнорируются и остаются видимыми.
+/masks_out/
+/masks_out_2x/
+faces_output/crop_person03/*.jpg
+faces_output/crop_person03/*.png
+faces_output/masterpiece_hall_*_v*.jpg
+faces_output/crop_person03/inpaint_pkg_*/
+faces_output/crop_person03/inpaint_pkg_*.zip

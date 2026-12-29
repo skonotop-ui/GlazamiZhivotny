@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""ArcFace (LResNet100E-IR-int8) calibration harness — verifier upgrade.
+"""ArcFace calibration harness (Route B model: w600k_mbf MobileFaceNet, pinned 2026-12-28) — verifier upgrade.
 
 Status of the two architectural blockers (2026-12-26 audit cycle):
   1. NETWORK: model weights fetch is blocked in this sandbox
      (cdn-lfs/objects HTTP 000; github.com itself is reachable).
-     One-command fetch exists in models/README.md (UNBLOCK #1).
-  2. CALIBRATION: this script closes it as a ready-to-run protocol.
-     When the weights land (models/arcfaceresnet100-11-int8.onnx,
-     gitignored), ONE run produces a defensible threshold. Until then
-     the script verifies the alignment/pair manifest and reports BLOCKED.
+  2. CALIBRATION: CLOSED for Route B on 2026-12-28 (owner-delegated
+     decision): the pinned model is models/w600k_mbf.onnx (buffalo_s
+     MobileFaceNet, gitignored, already landed + probe-validated).
+     ONE run produces a defensible threshold. Historical Route A
+     (exact arcfaceresnet100-11-int8.onnx) remains an alternative only
+     if the owner supplies that file: restoring it requires reverting
+     the MODEL/EXPECT pins below AND recalibrating; its 0.358 /
+     ('BGR', 'range255') numbers are NOT comparable to Route B.
 
-Provenance gate (non-negotiable, see models/README.md): the model file
-must have sha256 == publisher oid and exact size, else abort. Hobby
-mirrors are not accepted.
+Provenance gate (non-negotiable): the model file must have
+sha256 == pinned EXPECT_SHA and exact EXPECT_SIZE, else abort.
+For Route B that sha is the content address shared by 6 public
+repos carrying this exact file (WEIGHTS_SEARCH_2026-12-28.txt),
+not a single publisher oid; different bytes are still refused.
 
 Protocol (integration contract from models/README.md):
   - Alignment manifest FIRST (even in BLOCKED mode): every source/gen
@@ -25,14 +30,14 @@ Protocol (integration contract from models/README.md):
     ((x-127.5)/127.5, (x-127.5)/128, or [0,1]) are the two invariants
     that opset/shape metadata cannot guarantee. With weights present
     the harness measures genuine-pair cosine separation under each
-    candidate configuration on ALL genuine pairs, selects by MEDIAN
-    genuine cosine (robust to 1-2 outliers; prints min/median/mean per
-    config), and adopts it. Margin < 0.02 over runner-up prints
-    PROBE_AMBIGUOUS (mandatory human confirmation); best median < 0.35
+    candidate configuration on ALL genuine pairs, selects by Youden J
+    (genuine/impostor separation), tie-break sep_margin =
+    genuine_min - impostor_p95, and adopts it, never by genuine level
+    alone (a collapsed space inflates genuine cosines). Best J < 0.5
     aborts with PROBE_NO_SIGNAL before any stats. (--no-probe forces
-    the --norm configuration.) NOTE: the probe path has not yet been
-    exercised against real weights — the first real run MUST inspect
-    the probe table before trusting stats.
+    the --scaling configuration, channel RGB.) NOTE: the probe path first exercised
+    on real Route B weights 2026-12-28 (recal_probe_w600k.py, then
+    this harness); its probe table was inspected before trusting stats.
   - GENUINE pairs: RAW person_NN.png -> operative generation
     (side_gen for side seats, seated_gen for far row) for the 11
     persons whose raw crop meshes (p02/p03 raw pairs are legitimate:
@@ -109,10 +114,16 @@ sys.path.insert(0, os.path.join(ROOT, 'skills',
                                 'castle-banquet-uploads', 'scripts'))
 import face_tools as ft  # noqa: E402
 
+# Route B pins (owner-delegated decision 2026-12-28): buffalo_s
+# MobileFaceNet w600k_mbf (opset 11, 512-d). EXPECT_SHA is the content
+# address shared by 6 public repos carrying this exact file (see
+# faces_output/crop_person03/WEIGHTS_SEARCH_2026-12-28.txt), NOT the
+# historical Route A publisher oid for arcfaceresnet100-11-int8.
+# cfg/thresholds calibrated for the Route A model are NOT comparable.
 MODEL = os.path.join(ROOT, 'skills', 'castle-inpaint-refine', 'models',
-                     'arcfaceresnet100-11-int8.onnx')
-EXPECT_SHA = ('c625ca68a422418c48aa84f73341337e0a92b111f327909005d1eec07c95f936')
-EXPECT_SIZE = 65764892
+                     'w600k_mbf.onnx')
+EXPECT_SHA = ('9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f')
+EXPECT_SIZE = 13616099
 # Target runtime contract (pinned; sha256 already pins the exact bytes,
 # this guards the interpretation): ai.onnx opset 11, float32 NCHW input
 # with a 112 dimension. Mismatch aborts before any embedding is computed.
@@ -123,11 +134,14 @@ TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.6963],
                      [56.0252, 71.7366], [41.5493, 92.3655],
                      [70.7299, 92.3655]], np.float32)
 SIDE = {1, 2, 3, 4, 9, 10, 11, 12}
-# cfg = (channel_order, scaling). 'range255' feeds raw [0,255] floats:
+# cfg = (channel_order, scaling). Route A int8 graph: 'range255' feeds raw [0,255] floats:
 # the published graph bakes (x-127.5)/127.5 in as its first Sub/Mul
 # (scalars 127.5, 1/128 => QuantizeLinear scale 1/128, zp 128), so any
 # externally pre-scaled input collapses embeddings (measured 2026-12-27:
 # genuine .842-.872 vs impostor mean .870 under unit/[0,1] scaling).
+# Route B w600k_mbf graph does NOT bake normalization: range255
+# collapses (2026-12-28 probe: J 0.36-0.56, margin negative in both
+# domains); ('RGB', 'm127.5') is separable (see recal_probe_w600k.py).
 CONFIGS = [('RGB', 'range255'), ('BGR', 'range255'),
            ('RGB', 'm127.5'), ('BGR', 'm127.5'),
            ('RGB', 'unit'), ('BGR', 'unit')]
@@ -358,9 +372,9 @@ def main():
 
     if not os.path.exists(MODEL):
         print(f'[arc](calibrate) BLOCKED: model missing at {MODEL}')
-        print('[arc](calibrate) fetch per models/README.md UNBLOCK #1, '
-              f'then sha256 must equal {EXPECT_SHA[:16]}... '
-              f'({EXPECT_SIZE} bytes)')
+        print('[arc](calibrate) pinned model missing; '
+              f'sha256 must equal {EXPECT_SHA[:16]}... '
+              f'({EXPECT_SIZE} bytes) - see ROUTE_DECISION_2026-12-28.txt')
         dump_manifest('blocked_model_missing', 2)
         return 2
     size = os.path.getsize(MODEL)
@@ -371,7 +385,7 @@ def main():
         manifest['actual_size'] = size; manifest['actual_sha256'] = sha
         dump_manifest('provenance_fail', 2)
         return 2
-    print('[arc](calibrate) provenance OK (sha256 == publisher oid)')
+    print('[arc](calibrate) provenance OK (sha256 == pinned EXPECT_SHA)')
 
     arc = ArcFace()
     manifest['model'] = arc.manifest_info

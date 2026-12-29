@@ -1,0 +1,23 @@
+PROMOTION v22 -> canon — 2026-12-29 (owner-endorsed recommendation).
+Candidate v22e (P5 colour batch p10+p11, single-encode cumulative) copied
+byte-identical onto canon:
+  faces_output/masterpiece_hall_costumed.jpg    sha256 40aa7e5b4e1e91fbe0243e4a70f6790504bf783ee8e5dda9e2df3b1446b8e208
+  faces_output/masterpiece_hall_costumed_2x.jpg sha256 db6ad10e47bb246cd855818b55ec97c38376bf75b7154516854859f063597320
+Superseded v20 (31cf1c5d…/ff393872…) retained as
+faces_output/crop_person03/masterpiece_hall_p3d1d2_cand_v20b{,_2x}.jpg.
+
+far_row_grade.py REGISTERED_CANON_SHA256 updated v20 -> v22 (asserted
+single replacements + compile OK); superseded-note extended with v20.
+Guard verified: --files on /tmp copy of canon 2x REFUSED exit 1.
+
+Controls on promoted canon v22:
+- slot_audit_12 PASS 12/12 unique OK (exit 0)
+- arcface 1x 11/11 A+D+ (p10 .456, p11 .609) manifest …003117Z_10713.json
+- arcface 2x 11/11 (p10 .475, p11 .609) manifest …003127Z_10764.json;
+  p09 BLOCKED_NO_CLEAN_REF both scales
+- pytest default 7 passed/3 skipped; runtime-executed 10 passed
+
+P5 colour phase CLOSED in canon (p10 red velvet, p11 blue Schaube;
+residual p11 wedge under fur lapel documented in P5_PILOT_P11_V22 record).
+Next: structural batch recon done (see P5_STRUCTURAL_RECON_2026-12-29.txt).
+Session changes uncommitted (P6 at owner discretion).

@@ -1,0 +1,49 @@
+P3 BATCH D1+D2 EXECUTION RECORD — 2026-12-28 (owner-delegated choice
+«Доверяю тебе наилучший выбор»; batch = most executable queue item)
+Base: canon v19 (1x dc6e0677…b569b / 2x ee949153…36495), UNTOUCHED at end.
+
+F1 (100% native-2x crops, p3_f1_crops.py exit 0; sheets p3_f1_left/right.png):
+- Left FG knife (centre 1x (405,780), tip (427,741), handle end (383,819))
+  confirmed floating between goblets, blade tip over fur, handle over
+  hand/table — no contact anywhere.
+- Right FG knife (centre 1x (1310,800), tip (1281,777), handle end
+  (1339,823)) confirmed floating at goblet stem.
+- FG chargers large enough to carry a resting knife (left ~190px wide
+  1x; right plate with emblem). Geometry rebuilt from polish_settings
+  formulas — annotated outlines match drawn knives exactly.
+
+D1 fix (NOT inpainting): FG knives are synthetic drawings in
+polish_settings.draw_fg_cutlery, applied last in that step. Re-running
+the production chain with FG_KNIVES=[] (p3_settings_noknives.py imports
+production module, empties the global, calls main()) restores the
+chain's own pre-knife pixels incl. shadow removal.
+Proof: refined(no-knives) vs canon escape_outside_support(thr>8)=0 at
+both scales; changed px = 1309 (1x) / 5180 (2x) = knife pixels only.
+Chain reproduced byte-equivalently modulo the knife step.
+
+D2: v20 first attempt (production style, dark handle, old placement)
+rejected visually (handle unreadable on pewter; right tip over plate
+edge). v20b accepted: knives fully inside plate ellipses — left
+centre 1x (578,814) dir (1,0.10) L84; right (1262,852) dir (1,0.10)
+L84 — lighter handle [58,70,88] vs production [40,55,75], micro-blur
+0.45px + matched grain σ3.0 inside knife (production knives were drawn
+grain-free — part of the sticker look). Contact shadow same offset/
+blur as production. Honest caveat: silhouettes remain drawn-clean at
+100%; at full-frame they read as resting cutlery. Sheet:
+p3_v20b_sheet.png (candidate vs canon, both zones).
+
+Candidate v20b (gitignored):
+  masterpiece_hall_p3d1d2_cand_v20b.jpg    sha256 31cf1c5d3752053fa48f5b24c6c61fbe3e8e22d47e57b51bbb4c06274361d85e
+  masterpiece_hall_p3d1d2_cand_v20b_2x.jpg sha256 ff3938728722658403196cf92f885761b9a2f6e44a2ccfcb2699349f3de4de24
+Diff vs canon: changed>8 3123px (1x) / 11743px (2x), escape outside
+old+new knife support = 0 both scales. v20 rejected pair deleted per
+owner cleanup rule; scripts kept.
+
+Gates on v20b: slot_audit (temp copy pointed at candidate) PASS 12/12
+unique OK; arcface 1x 11/11 A+D+ (p04 .746, min p10 .455) manifest
+arcface_gate_manifest_20261228T235619Z_9705.json; 2x 11/11 (p04 .740,
+p10 .475) manifest …235630Z_9761.json; p09 BLOCKED_NO_CLEAN_REF by
+design. Canon shas re-verified dc6e0677…/ee949153… after gates.
+
+Status: D1 CLOSED. D2 CLOSED as drawn-resting (style caveat above).
+Promotion to canon v20 PENDING owner decision.

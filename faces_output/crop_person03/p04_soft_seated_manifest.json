@@ -1,0 +1,29 @@
+{
+  "canon_v16_sha256": "0dc15db229451133870843b1697c096984ce673bba34d548e8a1b48e2ae980e0",
+  "control_reseat_sha256": "e079fcad3a4ea08e15c436ce82df5009bc229e9f52ab2503a15409061a602e76",
+  "candidate_sha256": "7c5609c9174d25436dca7f9cd782411ea7545ea8bdc76e05984ec994a528a314",
+  "candidate_vs_control_thr3": {
+    "pct_gt_thr": 0.0907,
+    "maxdiff": 45,
+    "bbox_xyxy": [
+      529,
+      496,
+      734,
+      733
+    ]
+  },
+  "control_vs_canon_thr8": {
+    "pct_gt_thr": 11.2869,
+    "maxdiff": 211,
+    "bbox_xyxy": [
+      197,
+      33,
+      1625,
+      1007
+    ]
+  },
+  "slot04_face_oval_maxdiff_cand_vs_control": 6,
+  "diff_bbox_inside_slot04_zone_x430-770_y350-880": true,
+  "sheet": "faces_output/crop_person03/p04_seated_sheet.png",
+  "note": "candidate is seater-only (pre-polish); promotion requires full chain + ArcFace gate (P2, weights absent)"
+}

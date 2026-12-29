@@ -1,0 +1,59 @@
+ARCFACE WEIGHTS TRANSFER CHECKLIST — P2 gate unblock (2026-12-28)
+Do NOT send weights until the expected identity below is confirmed by the sender.
+Everything here is already pre-registered in the repo (assemble_weights.sh,
+models/README.md, arcface gate manifests) — this file only collects it.
+
+======================================================================
+EXPECTED MODEL IDENTITY (hard gates)
+======================================================================
+- File name (exact):  arcfaceresnet100-11-int8.onnx
+- Format:             ONNX, opset 11, quantized LResNet100E-IR (ArcFace),
+                      512-d embeddings. Publisher: ONNX Model Zoo,
+                      validated/vision/body_analysis/arcface/model/
+- sha256 (publisher git-LFS oid, MUST match exactly):
+                      c625ca68a422418c48aa84f73341337e0a92b111f327909005d1eec07c95f936
+- Size (exact):       65,764,892 bytes
+- Destination:        skills/castle-inpaint-refine/models/arcfaceresnet100-11-int8.onnx
+                      (gitignored — never commit the .onnx itself)
+- Provenance rule:    only sources whose assembled file hits the sha above.
+                      Hobby mirrors with unknown provenance were already
+                      rejected in-repo (models/README.md); sha match is the
+                      sole acceptance test, filename/size alone are not.
+
+======================================================================
+TRANSFER FORMAT (either route)
+======================================================================
+Route A — single file (preferred if the channel allows ~66 MB):
+  [ ] file literally named arcfaceresnet100-11-int8.onnx (or any name; renamed on landing)
+  [ ] sender runs sha256sum and confirms c625ca68...f936 + size 65764892 BEFORE sending
+  [ ] receiver re-verifies both after arrival; mismatch = discard, no rename games
+
+Route B — split parts (the pre-registered protocol, assemble_weights.sh):
+  [ ] parts delivered in concatenation order (historically 5 parts)
+  [ ] manifest.sha256 in sha256sum format ("HASH  FILENAME" lines, concat order)
+  [ ] receiver runs:
+        skills/castle-inpaint-refine/scripts/assemble_weights.sh <parts_dir> <manifest.sha256>
+      Script hard-aborts with cleanup on ANY mismatch (per-part sha, count,
+      total size, final sha vs publisher oid) and only then atomically moves
+      the file to the destination above. Originals in parts_dir untouched.
+  [ ] never concatenate by hand without the script's gates
+
+======================================================================
+POST-LANDING ACCEPTANCE (before any candidate is judged)
+======================================================================
+[ ] sha256sum of landed file == c625ca68a422418c48aa84f73341337e0a92b111f327909005d1eec07c95f936
+[ ] stat size == 65764892
+[ ] onnxruntime loads it (InferenceSession) without error; input spec is the
+    gate's contract: CFG ('BGR','range255'), thr_arc 0.358 is BOUND to this
+    model+cfg — do not reuse 0.358 for any other model (insightface etc.)
+    without recalibration via arcface_calibrate.py
+[ ] CONTROL run first: arcface_gate.py on canon v16 (1x+2x) must reproduce the
+    registered v16 result (11/11 measurable A+D+, p09 BLOCKED_NO_CLEAN_REF;
+    p04 final-vs-raw 1x .700 / 2x .692 per defect-log 2026-12-27). If the
+    control does not reproduce, STOP — environment/model mismatch, candidates
+    judged against a broken gate prove nothing.
+[ ] Only then judge, in order: v17 candidates, p04-soft full-chain candidate
+    (and its 2x build). Promotion decision recorded in defect-log.
+
+Sender confirmation requested (one line is enough):
+  "arcfaceresnet100-11-int8.onnx, sha256 c625ca68...f936, 65764892 bytes, Route A/B"

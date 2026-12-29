@@ -1,0 +1,27 @@
+PROMOTION v20 -> canon — 2026-12-28 (owner-delegated decision
+«Доверяю тебе наилучший выбор»; recommended by assistant: promote)
+
+Candidate v20b (P3 batch D1+D2; see P3_BATCH_D1D2_2026-12-28.txt)
+copied byte-identical onto canon:
+  faces_output/masterpiece_hall_costumed.jpg    sha256 31cf1c5d3752053fa48f5b24c6c61fbe3e8e22d47e57b51bbb4c06274361d85e
+  faces_output/masterpiece_hall_costumed_2x.jpg sha256 ff3938728722658403196cf92f885761b9a2f6e44a2ccfcb2699349f3de4de24
+Superseded v19 (dc6e0677…/ee949153…) retained as
+faces_output/crop_person03/masterpiece_hall_p04soft_plus_v17_cand_v19{,_2x}.jpg
+(gitignored candidates); v16 remains in git history.
+
+far_row_grade.py REGISTERED_CANON_SHA256 updated v19 -> v20 (asserted
+single replacements + compile OK); guard verified: --files on /tmp
+copy of canon 2x REFUSED exit 1.
+
+Controls on promoted canon v20:
+- slot_audit_12 PASS 12/12 unique OK locks (exit 0)
+- arcface gate 1x 11/11 A+D+ (p04 .746, min p10 .455) manifest
+  arcface_gate_manifest_20261228T235824Z_9914.json
+- arcface gate 2x 11/11 A+D+ (p04 .740, p10 .475) manifest
+  …235832Z_9965.json; p09 BLOCKED_NO_CLEAN_REF both scales
+- pytest default 7 passed/3 skipped; TEST_MODE=runtime-executed
+  10 passed
+
+Defects D1/D2 from P3 freeze: CLOSED in canon v20. Remaining queue:
+P5 garment batch (start p10 green-vs-red), F2-F5 crops, P4 face/
+texture, P6 commits. RF concrete design still awaits owner band choice.

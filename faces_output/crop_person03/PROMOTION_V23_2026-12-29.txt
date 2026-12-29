@@ -1,0 +1,24 @@
+PROMOTION v23 -> canon — 2026-12-29 (owner-endorsed). Candidate v23b
+(P5 structural pilot p12 beret, gated) copied byte-identical onto canon:
+  faces_output/masterpiece_hall_costumed.jpg    sha256 9aab007f37aed5f960bb881db700ff5d2ded3744e02d2ed17fbcf98e9eebcd4b
+  faces_output/masterpiece_hall_costumed_2x.jpg sha256 db210c21c40fc0a04dea3b6d0104d5481f438e0aff46f9c114f18cbc9b2e4b18
+Superseded v22 (40aa7e5b…/db6ad10e…) retained as
+faces_output/crop_person03/masterpiece_hall_p5batch_cand_v22e{,_2x}.jpg.
+
+far_row_grade.py REGISTERED_CANON_SHA256 updated v22 -> v23 (asserted
+single replacements + compile OK); superseded-note extended with v22.
+Guard verified: --files on /tmp copy of canon 2x REFUSED exit 1.
+
+Controls on promoted canon v23:
+- slot_audit_12 PASS 12/12 unique OK (p12 iris unchanged (1546,526))
+- arcface 1x 11/11 A+D+ (p12 .631) manifest …010532Z_11475.json
+- arcface 2x 11/11 (p12 .624) manifest …010541Z_11526.json;
+  p09 BLOCKED_NO_CLEAN_REF both scales
+- pytest default 7 passed/3 skipped; runtime-executed 10 passed
+
+P5 status: colour phase in canon (v22); structural: p12 beret in canon
+(v23); p04/p09 kruseler + p03 haube PARKED pending diffusion-inpaint
+weights (procedural ceiling reached, see P5_PILOT_P04_KRUSELER record).
+Weights spec: DIFFUSION_INPAINT_WEIGHTS_SPEC_2026-12-29.txt (sandbox measured
+3.8GB RAM / 2 CPU / no GPU / no torch -> inpaint runs on owner side,
+tiles+masks exchanged, composite+gates here). Session uncommitted (P6).

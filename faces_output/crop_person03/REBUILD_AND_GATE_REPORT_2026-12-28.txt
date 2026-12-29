@@ -1,0 +1,103 @@
+REBUILD + GATE CHAIN REPORT — 2026-12-28
+Scope (owner-approved continuation): audit refine scripts -> slot audit ->
+masks -> deterministic rebuild of v17 + p04 candidates -> ArcFace gate
+(Route B pins: w600k_mbf, cfg ('RGB','m127.5'), thr 0.376) chain
+canon -> v17 -> p04 candidates, plus a combined candidate. Promotion of
+canon was NOT executed (canon sha256 verified unchanged at the end).
+
+== AUDIT of priority_v17_refine.py / build_priority_masks.py / p04_soft_candidate.py ==
+priority_v17_refine.py:
+  - IN/OUT are explicit argv paths; canon never written in place in our
+    invocation (distinct OUT). Geometry untouched; edits are photometric
+    inside (rect ∩ p04-bust ellipse) and hand rect restricted y>655*sf
+    (p10 face pixel-identical; recorded oval maxdiff 0).
+  - Slot09 safety: cluster 08-09-10 rebuild is NOT in the code path
+    (documented in docstring; masks builder only). Slot09 pixels are
+    outside both edit masks (slot04 ellipse x<=700 @1x; hand y>655, AO
+    ellipse y~737-763 x~1232-1328 vs p09 face y~543-621). Ellipse gate
+    protects slot05 face (median unchanged in every run).
+  - Gates printed per run: outside-edit maxdiff (1 = feather-tail
+    rounding), slot03/04/05 medians+RMS before/after, hand gradmean.
+  - Notes (no tuning applied): B-channel gain sits at clip 0.88 (achieved
+    medians within ~2.5/255 of the 03/05 interpolation target — accepted
+    in the recorded manifest); feather sigma 6*sf (6 @1x, 12 @2x);
+    face_stats lock has no ROI verdict (measurement only; locks verified
+    by slot_audit_12.py + unchanged neighbour medians).
+build_priority_masks.py:
+  - Pure rectangle-mask generator from image size; writes masks + boxes.json.
+    No internal slot_count assert -> mitigated by running slot_audit_12.py
+    BEFORE masks in this rebuild (acceptance constraint order restored).
+    Refine does not consume mask PNGs (constants duplicated in refine) —
+    masks rebuilt as package evidence; 1x boxes match the v17 manifest.
+p04_soft_candidate.py:
+  - Explicit seat_receding_hall.main(cutout_impl=dispatch_soft_p04,
+    out_path=...) injection (no monkeypatch). run_seat always passes an
+    explicit out_path — seater default OUT (canon) is never invoked.
+  - Soft cutout cropped to production binary bounds (documented fix for
+    the 1-2px seating shift); RGB pixels never modified by alpha path.
+  - seat module parses OUT_SCALE from sys.argv[1] at import: new driver
+    rebuild_p04_seat.py sets argv=[prog, scale] before importing, one
+    scale per process. Cosmetic only: compare-mode manifest note still
+    says "weights absent" (stale text; compare mode not used here).
+polish_tabletop.py / polish_settings.py / far_row_grade.py (chain):
+  - Distinct IN/OUT paths in our invocations; far grade applied only to
+    /tmp copies via --files path:scale (in-place write on the copy);
+    grade() canon-sha refusal guard protects registered canon finals.
+TUNING DECISION: no parameter changes. The recorded parameter sets are
+the ones validated by medians/dlib spot-checks, and byte-identical
+rebuild (below) is a stronger regression proof than any retune; any
+change would invalidate the recorded evidence and require fresh
+spot-checks. Audit verdict: scripts fit to run as-is.
+
+== SLOT AUDIT (before masks) ==
+slot_audit_12.py on canon 1x: slot_count==12 asserted; 12/12 slots lock
+nearest-own-centre faces with ROI verdict OK, unique iris locks (no
+duplicates). Exit 0.
+
+== DETERMINISTIC REBUILD (sha256 rebuilt == recorded) ==
+  v17 1x        7c7eea3f134e654b7bbba3bc33026146be5bebe787356c0051c39139d567f1c8  MATCH
+  v17 2x        be0fce2ebe6d9ddfdbbb96b69f9d8c196a76bcafa4f095553666e5f5d8b14100  MATCH
+  p04 seat 1x   7c5609c9174d25436dca7f9cd782411ea7545ea8bdc76e05984ec994a528a314  MATCH (seater-only)
+  p04 ctrl 1x   e079fcad3a4ea08e15c436ce82df5009bc229e9f52ab2503a15409061a602e76  MATCH (control reseat)
+  p04 full 1x   05d58a990faf7fe59912c2ca18a9c7eb1e9814946f5d7131d407aa89cacebeea  MATCH (far 1.819->1.139 PASS)
+  p04 full 2x   c5edf8ea042daa68f4d9335b5dfc718516e8bcffbd3bffd565a0b6b06abd02ee  MATCH (far 1.833->1.153 PASS)
+  p04 seat 2x intermediate (no prior recorded sha): 7035e0bafe823abd866b646470b6bd9b87e6cda6aa87df59501367ca2692036e
+  v17 refine metrics repeated exactly (slot04 1x [81,108,162] RMS39.2 ->
+  [70,93,147] RMS30.0, gains [0.88,0.884,0.926] k0.83; hand grad 61.4->54.3).
+Combined candidate (NEW this pass: p04 full-chain + v17 refine on top,
+mirroring v17-on-canon stacking; slot04 input medians differed by <=1):
+  combined 1x   dc6e0677d4d8fa86f3b55592c5f52ea026df0ceac9182a9623a72dabfe0b569b
+  combined 2x   ee9491534c25cf1ad83a0e8dc0a57b7841078cee578aa5ca448351c276a36495
+  (outside-edit maxdiff 1 both scales; slot04 after [70,93,148]/[69,93,150].)
+
+== GATE CHAIN (Route B, thr 0.376; p09 BLOCKED_NO_CLEAN_REF +
+== OCCLUDED_CANON_MATCH in every run) ==
+  canon control (prev. pass): 1x 11/11 A+D+ (min p10 .459) manifest ...225737Z_7738
+                              2x 11/11 A+D+ (min p10 .476) manifest ...225747Z_7791
+  v17            1x 11/11 A+D+ (p04 .752, p10 .457) manifest ...230233Z_8264
+                 2x 11/11 A+D+ (p04 .744, p10 .453) manifest ...230244Z_8318
+  p04 fullchain  1x 11/11 A+D+ (p04 .734 vs canon .736) manifest ...230256Z_8372
+                 2x 11/11 A+D+ (p04 .730 vs canon .731) manifest ...230307Z_8426
+  combined v19   1x 11/11 A+D+ (p04 .744, p10 .457) manifest ...230335Z_8538
+                 2x 11/11 A+D+ (p04 .741, p10 .453) manifest ...230344Z_8589
+All ROI verdicts OK; dlib mins ~.940 (p10). Thinnest measurable margin
+is p10 arc (~+0.077..0.100 over thr) — still A+D+ at both scales/models
+of extraction, dlib .940-.942.
+
+== CONCLUSION ==
+Gate is GREEN for v17, p04-fullchain and the combined candidate at both
+scales; slot_count==12 asserted pre-masks. Promotion is unblocked but
+NOT executed: canon v16 sha256 unchanged (0dc15db2... / 72e6d72e...).
+Recommended promotion artifact: combined v19 (contains both accepted
+improvements: soft-alpha slot04 edge + v17 tone/hand alignment) —
+promotion step = replace canon finals with combined bytes, record new
+canon shas + defect-log promotion entry, re-run control gate on the
+promoted finals. Costume/stained-glass (P5) gate condition (count +
+biometric green) is now satisfied on candidates; sequence it after the
+promotion decision per P3->P5 order. p09 remains terminal BLOCKED.
+
+Artifacts: candidates gitignored (faces_output/masterpiece_hall_*_v17*,
+crop_person03/*.jpg incl. combined); masks_out*/ regenerated (gitignored);
+gate manifests faces_output/arcface_gate_manifest_20261228T23*.json;
+new scripts slot_audit_12.py + rebuild_p04_seat.py retained;
+ /tmp/rebuild_gate intermediates removed after sha verification.
